@@ -9,12 +9,16 @@ import coil3.request.crossfade
 import dev.anilbeesetti.nextplayer.core.common.di.DispatchersModule
 import dev.anilbeesetti.nextplayer.core.data.DataModule
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
+import dev.anilbeesetti.nextplayer.core.data.update.AppUpdateNotifier
+import dev.anilbeesetti.nextplayer.core.data.update.AppUpdateRepository
+import dev.anilbeesetti.nextplayer.core.data.update.AppUpdateSessionManager
 import dev.anilbeesetti.nextplayer.core.model.ThumbnailGenerationStrategy
 import dev.anilbeesetti.nextplayer.feature.network.NetworkModule
 import dev.anilbeesetti.nextplayer.feature.player.PlayerModule
 import dev.anilbeesetti.nextplayer.feature.playlist.PlaylistModule
 import dev.anilbeesetti.nextplayer.feature.videopicker.VideoPickerModule
 import dev.anilbeesetti.nextplayer.settings.SettingsModule
+import dev.anilbeesetti.nextplayer.update.AndroidAppUpdateNotifier
 import okio.FileSystem
 import org.koin.core.annotation.ComponentScan
 import org.koin.core.annotation.KoinViewModel
@@ -35,9 +39,20 @@ import org.koin.core.annotation.Single
 @ComponentScan("dev.anilbeesetti.nextplayer.feature.more")
 class AppModule {
 
+    @Single
+    fun provideAppUpdateNotifier(context: Context): AppUpdateNotifier =
+        AndroidAppUpdateNotifier(context = context)
+
     @KoinViewModel
-    fun provideMainViewModel(preferencesRepository: PreferencesRepository) =
-        MainViewModel(preferencesRepository = preferencesRepository)
+    fun provideMainViewModel(
+        preferencesRepository: PreferencesRepository,
+        appUpdateRepository: AppUpdateRepository,
+        appUpdateSessionManager: AppUpdateSessionManager,
+    ) = MainViewModel(
+        preferencesRepository = preferencesRepository,
+        appUpdateRepository = appUpdateRepository,
+        appUpdateSessionManager = appUpdateSessionManager,
+    )
 
     @Single
     fun provideImageLoader(

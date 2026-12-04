@@ -8,12 +8,24 @@ import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.CropLandscape
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.OndemandVideo
+import androidx.compose.material.icons.outlined.ScreenRotation
+import androidx.compose.material.icons.outlined.ScreenRotationAlt
+import androidx.compose.material.icons.outlined.StayCurrentLandscape
+import androidx.compose.material.icons.outlined.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Announcement
 import androidx.compose.material.icons.rounded.AppSettingsAlt
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -25,6 +37,7 @@ import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.CropLandscape
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Delete
@@ -34,8 +47,10 @@ import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.DoubleArrow
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.FilterFrames
@@ -54,6 +69,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocalMovies
 import androidx.compose.material.icons.rounded.LocationOn
@@ -62,6 +78,8 @@ import androidx.compose.material.icons.rounded.MiscellaneousServices
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PanToolAlt
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
@@ -72,6 +90,8 @@ import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.ResetTv
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.ScreenRotationAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
@@ -79,6 +99,8 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SmartButton
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.StayCurrentLandscape
+import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Style
@@ -111,6 +133,11 @@ object NextIcons {
     val CheckBoxOutline = Icons.Rounded.RadioButtonUnchecked
     val Contrast = Icons.Rounded.Contrast
     val DarkMode = Icons.Rounded.DarkMode
+    val DarkModeOutline = Icons.Outlined.DarkMode
+    val LightMode = Icons.Rounded.LightMode
+    val LightModeOutline = Icons.Outlined.LightMode
+    val ThemeSystem = Icons.Rounded.BrightnessAuto
+    val ThemeSystemOutline = Icons.Outlined.BrightnessAuto
     val DashBoard = Icons.Rounded.Dashboard
     val Decoder = Icons.Rounded.DeveloperBoard
     val Delete = Icons.Rounded.Delete
@@ -147,6 +174,18 @@ object NextIcons {
     val Replay = Icons.Rounded.Replay10
     val Resume = Icons.Rounded.ResetTv
     val Rotation = Icons.Rounded.ScreenRotationAlt
+    val RotationOutline = Icons.Outlined.ScreenRotationAlt
+    val Landscape = Icons.Rounded.StayCurrentLandscape
+    val LandscapeOutline = Icons.Outlined.StayCurrentLandscape
+    val LandscapeReverse = Icons.Rounded.CropLandscape
+    val LandscapeReverseOutline = Icons.Outlined.CropLandscape
+    val LandscapeAuto = Icons.Rounded.ScreenRotation
+    val LandscapeAutoOutline = Icons.Outlined.ScreenRotation
+    val Portrait = Icons.Rounded.StayCurrentPortrait
+    val PortraitOutline = Icons.Outlined.StayCurrentPortrait
+    val VideoOrientation = Icons.Rounded.OndemandVideo
+    val VideoOrientationOutline = Icons.Outlined.OndemandVideo
+    val ExpandMore = Icons.Rounded.ExpandMore
     val Search = Icons.Rounded.Search
     val Selection = Icons.Rounded.DoneAll
     val Settings = Icons.Rounded.Settings
@@ -157,6 +196,11 @@ object NextIcons {
     val Size = Icons.AutoMirrored.Rounded.CompareArrows
     val Sensitivity = Icons.Rounded.Tune
     val Speed = Icons.Rounded.Speed
+    val Autorenew = Icons.Rounded.Autorenew
+    val Notifications = Icons.Rounded.Notifications
+    val Science = Icons.Rounded.Science
+    val Announcement = Icons.Rounded.Announcement
+    val Download = Icons.Rounded.Download
     val SwipeHorizontal = Icons.Rounded.Swipe
     val SwipeVertical = Icons.Rounded.SwipeVertical
     val Tap = Icons.Rounded.TouchApp

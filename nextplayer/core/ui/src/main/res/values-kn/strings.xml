@@ -63,8 +63,6 @@
     <string name="largest">ಅತಿ ದೊಡ್ಡದಾದ</string>
     <string name="dark_theme">ಕಪ್ಪು ಪರದೆ</string>
     <string name="video_zoom">ವೀಡಿಯೊ ಜೂಮ್</string>
-    <string name="dynamic_theme">ಸಮಯದಾರಿತ ಬಣ್ಣದ ಪರದೆ</string>
-    <string name="dynamic_theme_description">ಸಿಸ್ಟಮ್ ವಾಲ್‌ಪೇಪರ್‌ನಿಂದ ಅಪ್ಲಿಕೇಶನ್ ಥೀಮ್‌ಗೆ ಬಣ್ಣಗಳನ್ನು ಅನ್ವಯಿಸಿ</string>
     <string name="controls_lock">ಲಾಕ್ ನಿಯಂತ್ರಣಗಳು</string>
     <string name="controls_unlock">ಅನ್‌ಲಾಕ್ ನಿಯಂತ್ರಣಗಳು</string>
     <string name="select_playback_speed">ಪ್ಲೇಬ್ಯಾಕ್ ವೇಗವನ್ನು ಆಯ್ಕೆಮಾಡಿ</string>

@@ -47,8 +47,6 @@
     <string name="largest">Μεγαλύτερο</string>
     <string name="dark_theme">Σκοτεινό θέμα</string>
     <string name="video_zoom">Μεγέθυνση βίντεο</string>
-    <string name="dynamic_theme">Δυναμικό χρώμα</string>
-    <string name="dynamic_theme_description">Εφαρμογή χρωμάτων ταπετσαρίας στο θέμα</string>
     <string name="controls_lock">Κλείδωμα χειριστηρίων</string>
     <string name="controls_unlock">Ξεκλείδωμα χειριστηρίων</string>
     <string name="select_playback_speed">Επιλογή ταχύτητας αναπαραγωγής</string>
@@ -211,12 +209,7 @@
     <string name="loop_mode_one">Επανάληψη: Ενός</string>
     <string name="libraries">Βιβλιοθήκες</string>
     <string name="github">Github</string>
-    <string name="donate">Δωρεά</string>
     <string name="error_opening_link">Δε βρέθηκε εφαρμογή για τη διαχείριση αυτού του συνδέσμου</string>
-    <string name="support_the_developer_on">Υποστηρίξτε τον προγραμματιστή στο %1$s</string>
-    <string name="upi">UPI</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
     <string name="list">Λίστα</string>
     <string name="media_layout">Διάταξη μέσων</string>
     <string name="grid">Πλέγμα</string>
@@ -534,7 +527,6 @@
     <string name="network_watch_history_desc">Συμπερίληψη βίντεο που αναπαράγονται μέσω δικτύου στο ιστορικό παρακολούθησης.</string>
     <string name="playlist_shortcut_failed">Αδυναμία προσθήκης της συντόμευσης της λίστας. Προσπαθήστε ξανά.</string>
     <string name="add_to_home_screen">Προσθήκη στην αρχική οθόνη</string>
-    <string name="github_sponsors">Δωρητές GitHub</string>
     <string name="settings_export">Εξαγωγή ρυθμίσεων</string>
     <string name="settings_export_description">Αποθήκευση ρυθμίσεων σε αρχείο JSON</string>
     <string name="settings_import">Εισαγωγή ρυθμίσεων</string>

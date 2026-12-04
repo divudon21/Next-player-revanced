@@ -54,7 +54,6 @@
     <string name="a_z">A-Z</string>
     <string name="z_a">Z-A</string>
     <string name="dark_theme">深色主题</string>
-    <string name="dynamic_theme">动态配色主题</string>
     <string name="sort">排序</string>
     <string name="title_activity_player">Next Player 活动</string>
     <string name="unknown_error">发生未知错误</string>
@@ -65,7 +64,6 @@
     <string name="smallest">最小到最大</string>
     <string name="largest">最大到最小</string>
     <string name="video_zoom">视频缩放</string>
-    <string name="dynamic_theme_description">将系统壁纸的颜色应用到应用主题中</string>
     <string name="controls_lock">锁定控件</string>
     <string name="controls_unlock">解锁控件</string>
     <string name="select_playback_speed">选择播放速度</string>
@@ -224,15 +222,10 @@
     <string name="loop_mode_all">循环：全部</string>
     <string name="loop_mode_off">循环：关</string>
     <string name="loop_mode">循环模式</string>
-    <string name="donate">捐助</string>
     <string name="libraries">程序库</string>
     <string name="by">由 %1$s 开发</string>
-    <string name="support_the_developer_on">通过 %1$s 支持开发者</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
     <string name="github">GitHub</string>
     <string name="error_opening_link">未找到可打开此链接的应用</string>
-    <string name="upi">UPI</string>
     <string name="list">列表</string>
     <string name="media_layout">媒体布局</string>
     <string name="grid">网格</string>
@@ -539,7 +532,6 @@
     <string name="tunneled_playback_description">设备和媒体支持时使用隧道式播放。可能改善 Android 电视上杜比视界和 HDR10+ 的播放效果。仅应用于新的播放会话。</string>
     <string name="add_to_home_screen">添加到主屏幕</string>
     <string name="playlist_shortcut_failed">无法添加播放列表快捷方式。请重试。</string>
-    <string name="github_sponsors">GitHub Sponsors</string>
     <string name="reset_subtitle_position">重置字幕位置</string>
     <string name="reset_subtitle_position_desc">播放时上下拖动字幕可移动它们</string>
 </resources>

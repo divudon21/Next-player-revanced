@@ -38,6 +38,7 @@ import dev.anilbeesetti.nextplayer.settings.screens.medialibrary.MediaLibraryPre
 import dev.anilbeesetti.nextplayer.settings.screens.player.PlayerPreferencesViewModel
 import dev.anilbeesetti.nextplayer.settings.screens.subtitle.SubtitlePreferencesViewModel
 import dev.anilbeesetti.nextplayer.settings.screens.thumbnail.ThumbnailPreferencesViewModel
+import dev.anilbeesetti.nextplayer.settings.screens.updates.UpdatesPreferencesViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -245,6 +246,10 @@ class KoinGraphTest {
                 viewModel<ThumbnailPreferencesViewModel>(
                     store = store,
                     ThumbnailPreferencesViewModel.Output(navigateUp = {}),
+                )
+                viewModel<UpdatesPreferencesViewModel>(
+                    store = store,
+                    UpdatesPreferencesViewModel.Output(navigateUp = {}),
                 )
 
                 val output = MediaPickerViewModel.Output(

@@ -63,8 +63,6 @@
     <string name="remember_selections_description">Сохранять настройки для каждого файла, такие как звуковая дорожка, субтитры и так далее.</string>
     <string name="interface_name">Интерфейс</string>
     <string name="a_z">А-Я</string>
-    <string name="dynamic_theme">Динамическая тема</string>
-    <string name="dynamic_theme_description">Использовать динамическую Material You тему</string>
     <string name="audio">Аудио</string>
     <string name="preferred_audio_lang">Предпочтительный язык аудио</string>
     <string name="preferred_audio_lang_description">Язык звуковой дорожки, который вы хотите использовать по умолчанию</string>
@@ -211,12 +209,7 @@
     <string name="loop_mode_off">Цикл: выключен</string>
     <string name="libraries">Библиотеки</string>
     <string name="github">GitHub</string>
-    <string name="donate">Поддержка</string>
     <string name="error_opening_link">Не найдено ни одного приложения для работы с этой ссылкой</string>
-    <string name="support_the_developer_on">Поддержите разработчика на %1$s</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
     <string name="media_layout">Отображение медиа</string>
     <string name="list">Список</string>
     <string name="grid">Сетка</string>
@@ -554,5 +547,4 @@
     </plurals>
     <string name="add_to_home_screen">Добавить на главный экран</string>
     <string name="playlist_shortcut_failed">Не удалось добавить ярлык плейлиста. Попробуйте ещё раз.</string>
-    <string name="github_sponsors">Спонсоры GitHub</string>
 </resources>

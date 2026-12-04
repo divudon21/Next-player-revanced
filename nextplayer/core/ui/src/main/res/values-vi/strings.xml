@@ -5,7 +5,6 @@
     <string name="high_contrast_dark_theme_desc">Sử dụng nền đen thuần khiết cho màu tối hơn</string>
     <string name="force_rescan_storage">Buộc quét lại bộ lưu trữ</string>
     <string name="ascending">Tăng dần</string>
-    <string name="dynamic_theme">Chủ đề màu sắc linh động</string>
     <string name="fields">Trường</string>
     <string name="navigate_up">Điều hướng lên</string>
     <string name="zoom_gesture_description">Chụm để thu phóng video</string>
@@ -159,7 +158,6 @@
     <string name="manage_folders">Quản lý thư mục</string>
     <string name="default_playback_speed">Tốc độ phát lại mặc định</string>
     <string name="subtitle_desc">Diện mạo phụ đề, tùy chọn phát lại</string>
-    <string name="dynamic_theme_description">Áp dụng màu sắc từ hình nền hệ thống cho ứng dụng</string>
     <string name="system_default">Mặc định hệ thống</string>
     <string name="decoder_priority">Bộ giải mã ưu tiên</string>
     <string name="done">Hoàn thành</string>
@@ -209,16 +207,11 @@
     <string name="loop_mode_all">Vòng lặp: Tất cả</string>
     <string name="by">bởi %1$s</string>
     <string name="libraries">Thư viện</string>
-    <string name="donate">Quyên tặng</string>
     <string name="error_opening_link">Không tìm thấy ứng dụng nào có thể xử lý liên kết này</string>
-    <string name="support_the_developer_on">Hỗ trợ nhà phát triển trên %1$s</string>
     <string name="media_layout">Bố cục phương tiện</string>
     <string name="list">Danh sách</string>
     <string name="grid">Lưới</string>
     <string name="tree">Cây</string>
     <string name="played_progress">Tiến trình chơi</string>
     <string name="github">Github</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
 </resources>

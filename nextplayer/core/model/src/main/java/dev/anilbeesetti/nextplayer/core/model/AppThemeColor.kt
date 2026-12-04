@@ -13,4 +13,10 @@ enum class AppThemeColor {
     INDIGO,
     LIME,
     SAKURA,
+    COBALT,
+    MINT,
+    LAVENDER,
+    CORAL,
+    FOREST,
+    BRONZE,
 }

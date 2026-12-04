@@ -8,6 +8,7 @@ import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import org.koin.core.annotation.Named
 import org.koin.core.annotation.Single
@@ -38,6 +39,9 @@ class LocalPreferencesRepository(
     ) {
         appPreferencesDataSource.update(transform = transform)
     }
+
+    override suspend fun readApplicationPreferences(): ApplicationPreferences =
+        appPreferencesDataSource.preferences.first()
 
     override suspend fun updatePlayerPreferences(
         transform: suspend (PlayerPreferences) -> PlayerPreferences,

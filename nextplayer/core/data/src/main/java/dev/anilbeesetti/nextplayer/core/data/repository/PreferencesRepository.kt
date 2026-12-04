@@ -20,6 +20,8 @@ interface PreferencesRepository {
         transform: suspend (ApplicationPreferences) -> ApplicationPreferences,
     )
 
+    suspend fun readApplicationPreferences(): ApplicationPreferences = applicationPreferences.value
+
     suspend fun updatePlayerPreferences(transform: suspend (PlayerPreferences) -> PlayerPreferences)
 
     suspend fun resetPreferences()

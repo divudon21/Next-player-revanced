@@ -175,7 +175,6 @@
     <string name="control_buttons_alignment">নিয়ন্ত্রণ বোতামগুলোর দিকবিন্যাস</string>
     <string name="stop_player_session">প্লেয়ার সেশন বন্ধ করুন</string>
     <string name="title_activity_player">নেক্সট প্লেয়ার কার্যকলাপ</string>
-    <string name="dynamic_theme_description">সিস্টেম ওয়ালপেপার থেকে অ্যাপ্লিকেশন থিমে রঙ প্রয়োগ করুন</string>
     <string name="force_rescan_storage">স্টোরেজ পুনঃস্ক্যান করতে বাধ্য করুন</string>
     <string name="seconds">%1$s সেকেন্ড</string>
     <string name="controller_timeout">নিয়ন্ত্রণ আড়ালের সময়সীমা</string>
@@ -188,7 +187,6 @@
     <string name="seek_gesture">সময় আগানো বা পেছানোর ইশারা</string>
     <string name="z_a">Z-A</string>
     <string name="a_z">A-Z</string>
-    <string name="dynamic_theme">ডাইনামিক কালার থিম</string>
     <string name="media_library_description">মিডিয়া লাইব্রেরি স্ক্যান এবং পরিচালনা করুন</string>
     <string name="manage_folders">ফোল্ডার পরিচালনা করুন</string>
     <string name="best_fit">সবচেয়ে উপযুক্ত</string>
@@ -213,7 +211,6 @@
     <string name="loop_mode_all">চক্র: সব</string>
     <string name="libraries">লাইব্রেরিসমূহ</string>
     <string name="github">গিটহাব</string>
-    <string name="donate">অনুদান</string>
     <string name="error_opening_link">এই লিঙ্ক পরিচালনার জন্য কোনো অ্যাপ পাওয়া যায়নি</string>
     <string name="media_layout">মিডিয়া লেআউট</string>
     <string name="list">তালিকা</string>

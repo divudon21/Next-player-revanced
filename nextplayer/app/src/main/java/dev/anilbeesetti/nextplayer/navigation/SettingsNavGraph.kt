@@ -23,10 +23,12 @@ import dev.anilbeesetti.nextplayer.settings.navigation.navigateToMediaLibraryPre
 import dev.anilbeesetti.nextplayer.settings.navigation.navigateToPlayerPreferences
 import dev.anilbeesetti.nextplayer.settings.navigation.navigateToSubtitlePreferences
 import dev.anilbeesetti.nextplayer.settings.navigation.navigateToThumbnailPreferencesScreen
+import dev.anilbeesetti.nextplayer.settings.navigation.navigateToUpdatesPreferences
 import dev.anilbeesetti.nextplayer.settings.navigation.playerPreferencesEntry
 import dev.anilbeesetti.nextplayer.settings.navigation.settingsEntry
 import dev.anilbeesetti.nextplayer.settings.navigation.subtitlePreferencesEntry
 import dev.anilbeesetti.nextplayer.settings.navigation.thumbnailPreferencesEntry
+import dev.anilbeesetti.nextplayer.settings.navigation.updatesPreferencesEntry
 
 fun EntryProviderScope<NavKey>.settingsNavGraph(backStack: NavBackStack<NavKey>) {
     settingsEntry(
@@ -40,6 +42,7 @@ fun EntryProviderScope<NavKey>.settingsNavGraph(backStack: NavBackStack<NavKey>)
                 Setting.AUDIO -> backStack.navigateToAudioPreferences()
                 Setting.SUBTITLE -> backStack.navigateToSubtitlePreferences()
                 Setting.GENERAL -> backStack.navigateToGeneralPreferences()
+                Setting.UPDATES -> backStack.navigateToUpdatesPreferences()
                 Setting.ABOUT -> backStack.navigateToAboutPreferences()
             }
         },
@@ -71,6 +74,9 @@ fun EntryProviderScope<NavKey>.settingsNavGraph(backStack: NavBackStack<NavKey>)
         onNavigateUp = { backStack.removeLastIfNotRoot() },
     )
     generalPreferencesEntry(
+        onNavigateUp = { backStack.removeLastIfNotRoot() },
+    )
+    updatesPreferencesEntry(
         onNavigateUp = { backStack.removeLastIfNotRoot() },
     )
     aboutPreferencesEntry(

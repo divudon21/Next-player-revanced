@@ -44,12 +44,10 @@
     <string name="largest">Størst</string>
     <string name="dark_theme">Mørk drakt</string>
     <string name="video_zoom">Videoforstørrelse</string>
-    <string name="dynamic_theme">Dynamisk fargedrakt</string>
     <string name="controls_lock">Lås kontroller</string>
     <string name="controls_unlock">Lås opp kontroller</string>
     <string name="select_playback_speed">Velg avspillingshastighet</string>
     <string name="unknown_error">En ukjent feil oppstod</string>
-    <string name="dynamic_theme_description">Bruk farger fra systembakgrunnen i programdrakten</string>
     <string name="sort">Sorter</string>
     <string name="title_activity_player">Avspilleraktivitet</string>
     <string name="about_description">Versjon, bidragsytere</string>

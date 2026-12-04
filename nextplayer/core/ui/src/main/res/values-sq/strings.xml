@@ -66,8 +66,6 @@
     <string name="largest">Më e madhja</string>
     <string name="dark_theme">Temë e errët</string>
     <string name="video_zoom">Zmadhimi i videos</string>
-    <string name="dynamic_theme">Temë me ngjyra dinamike</string>
-    <string name="dynamic_theme_description">Apliko ngjyrat nga sfondi i sistemit në temën e aplikacionit</string>
     <string name="controls_lock">Blloko kontrollet</string>
     <string name="controls_unlock">Zhblloko kontrollet</string>
     <string name="select_playback_speed">Zgjidh shpejtësinë e luajtjes</string>
@@ -213,12 +211,7 @@
     <string name="by">nga %1$s</string>
     <string name="libraries">Bibliotekat</string>
     <string name="github">Github</string>
-    <string name="donate">Dhuron</string>
     <string name="error_opening_link">Nuk u gjet asnjë aplikacion me trajtue ket lidhje</string>
-    <string name="support_the_developer_on">Mbështete zhvilluesin në %1$s</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
     <string name="media_layout">Paraqitja e Medias</string>
     <string name="list">Listë</string>
     <string name="grid">Rrjet</string>

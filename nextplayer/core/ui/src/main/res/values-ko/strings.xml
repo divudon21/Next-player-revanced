@@ -71,7 +71,6 @@
     <string name="play_pause">재생/일시정지</string>
     <string name="on">켬</string>
     <string name="off">끔</string>
-    <string name="dynamic_theme">동적 색상 테마</string>
     <string name="video_zoom">동영상 확대</string>
     <string name="dark_theme">어두운 테마</string>
     <string name="force_rescan_storage">저장소 강제 재스캔</string>
@@ -90,7 +89,6 @@
     <string name="audio">오디오</string>
     <string name="subtitle">자막</string>
     <string name="videos">동영상</string>
-    <string name="dynamic_theme_description">애플리케이션 테마에 시스템 배경화면 색상 사용</string>
     <string name="player_description">플레이어 모양, 재생 제어</string>
     <string name="controls_lock">재생 제어 잠금</string>
     <string name="controls_unlock">재생 제어 잠금 해제</string>
@@ -212,11 +210,6 @@
     <string name="by">%1$s 제작</string>
     <string name="libraries">라이브러리</string>
     <string name="github">GitHub</string>
-    <string name="donate">후원</string>
-    <string name="support_the_developer_on">%1$s에서 개발자에게 도움 주기</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
     <string name="media_layout">미디어 레이아웃</string>
     <string name="list">목록</string>
     <string name="grid">그리드</string>

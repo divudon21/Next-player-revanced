@@ -31,7 +31,6 @@
     <string name="done">完了</string>
     <string name="size">サイズ</string>
     <string name="force_rescan_storage">ストレージの強制再スキャン</string>
-    <string name="dynamic_theme">ダイナミックカラーテーマ</string>
     <string name="player_screen_orientation">プレーヤーの画面の向き</string>
     <string name="title">タイトル</string>
     <string name="interface_name">インターフェース</string>
@@ -105,7 +104,6 @@
     <string name="audio">オーディオ</string>
     <string name="manage_folders">フォルダーの管理</string>
     <string name="default_playback_speed">デフォルトの再生速度</string>
-    <string name="dynamic_theme_description">システムの壁紙の色をアプリケーションのテーマに適用します</string>
     <string name="system_default">システムのデフォルト</string>
     <string name="delete_file">以下のファイルは完全に削除されます</string>
     <string name="high_contrast_dark_theme_desc">ダークテーマで真っ黒な背景を使用します</string>
@@ -210,12 +208,7 @@
     <string name="loop_mode_all">ループ: すべて</string>
     <string name="by">by %1$s</string>
     <string name="github">Github</string>
-    <string name="donate">寄付</string>
     <string name="error_opening_link">このリンクを処理できるアプリが見つかりません</string>
-    <string name="support_the_developer_on">%1$s で開発者を支援する</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
     <string name="media_layout">メディアのレイアウト</string>
     <string name="list">リスト</string>
     <string name="grid">グリッド</string>
@@ -524,5 +517,4 @@
     </plurals>
     <string name="add_to_home_screen">ホーム画面に追加</string>
     <string name="playlist_shortcut_failed">プレイリストのショートカットを追加できませんでした。もう一度お試しください。</string>
-    <string name="github_sponsors">GitHub Sponsors</string>
 </resources>

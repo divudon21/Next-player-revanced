@@ -1,18 +1,14 @@
 package dev.anilbeesetti.nextplayer.core.ui.theme
 
-import android.os.Build
-import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import dev.anilbeesetti.nextplayer.core.model.AppThemeColor
 
-private val lightScheme = lightColorScheme(
+internal val lightScheme = lightColorScheme(
     primary = primaryLight,
     onPrimary = onPrimaryLight,
     primaryContainer = primaryContainerLight,
@@ -50,7 +46,7 @@ private val lightScheme = lightColorScheme(
     surfaceContainerHighest = surfaceContainerHighestLight,
 )
 
-private val darkScheme = darkColorScheme(
+internal val darkScheme = darkColorScheme(
     primary = primaryDark,
     onPrimary = onPrimaryDark,
     primaryContainer = primaryContainerDark,
@@ -244,48 +240,19 @@ private val highContrastDarkColorScheme = darkColorScheme(
 fun NextPlayerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     highContrastDarkTheme: Boolean = false,
-    dynamicColor: Boolean = true,
-    appThemeColor: dev.anilbeesetti.nextplayer.core.model.AppThemeColor = dev.anilbeesetti.nextplayer.core.model.AppThemeColor.TEAL,
+    appThemeColor: AppThemeColor = AppThemeColor.TEAL,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = when {
-        dynamicColor && supportsDynamicTheming() -> {
-            val context = LocalContext.current
-            when {
-                darkTheme && highContrastDarkTheme -> dynamicDarkColorScheme(
-                    context = context,
-                ).copy(
-                    background = backgroundPureBlack,
-                    surface = surfacePureBlack,
-                    surfaceDim = surfaceDimPureBlack,
-                    surfaceBright = surfaceBrightPureBlack,
-                    surfaceContainerLowest = surfaceContainerLowestPureBlack,
-                    surfaceContainerLow = surfaceContainerLowPureBlack,
-                    surfaceContainer = surfaceContainerPureBlack,
-                    surfaceContainerHigh = surfaceContainerHighPureBlack,
-                    surfaceContainerHighest = surfaceContainerHighestPureBlack,
-                )
-
-                darkTheme -> dynamicDarkColorScheme(context = context)
-
-                else -> dynamicLightColorScheme(context = context)
-            }
-        }
-
-        darkTheme && highContrastDarkTheme -> darkScheme.copy(
-            background = backgroundPureBlack,
-            surface = surfacePureBlack,
-            surfaceDim = surfaceDimPureBlack,
-            surfaceBright = surfaceBrightPureBlack,
-            surfaceContainerLowest = surfaceContainerLowestPureBlack,
-            surfaceContainerLow = surfaceContainerLowPureBlack,
-            surfaceContainer = surfaceContainerPureBlack,
-            surfaceContainerHigh = surfaceContainerHighPureBlack,
-            surfaceContainerHighest = surfaceContainerHighestPureBlack,
-        )
-
-        darkTheme -> {
-            val baseScheme = getAppColorScheme(appThemeColor, isDark = true)
+        darkTheme && highContrastDarkTheme -> {
+            val baseScheme = getAppColorScheme(
+                color = appThemeColor,
+                isDark = true,
+            )
+            val inverseScheme = getAppColorScheme(
+                color = appThemeColor,
+                isDark = false,
+            )
             darkScheme.copy(
                 primary = baseScheme.primary,
                 onPrimary = baseScheme.onPrimary,
@@ -299,11 +266,56 @@ fun NextPlayerTheme(
                 onTertiary = baseScheme.onTertiary,
                 tertiaryContainer = baseScheme.tertiaryContainer,
                 onTertiaryContainer = baseScheme.onTertiaryContainer,
+                surfaceTint = baseScheme.primary,
+                inversePrimary = inverseScheme.primary,
+                background = backgroundPureBlack,
+                surface = surfacePureBlack,
+                surfaceDim = surfaceDimPureBlack,
+                surfaceBright = surfaceBrightPureBlack,
+                surfaceContainerLowest = surfaceContainerLowestPureBlack,
+                surfaceContainerLow = surfaceContainerLowPureBlack,
+                surfaceContainer = surfaceContainerPureBlack,
+                surfaceContainerHigh = surfaceContainerHighPureBlack,
+                surfaceContainerHighest = surfaceContainerHighestPureBlack,
+            )
+        }
+
+        darkTheme -> {
+            val baseScheme = getAppColorScheme(
+                color = appThemeColor,
+                isDark = true,
+            )
+            val inverseScheme = getAppColorScheme(
+                color = appThemeColor,
+                isDark = false,
+            )
+            darkScheme.copy(
+                primary = baseScheme.primary,
+                onPrimary = baseScheme.onPrimary,
+                primaryContainer = baseScheme.primaryContainer,
+                onPrimaryContainer = baseScheme.onPrimaryContainer,
+                secondary = baseScheme.secondary,
+                onSecondary = baseScheme.onSecondary,
+                secondaryContainer = baseScheme.secondaryContainer,
+                onSecondaryContainer = baseScheme.onSecondaryContainer,
+                tertiary = baseScheme.tertiary,
+                onTertiary = baseScheme.onTertiary,
+                tertiaryContainer = baseScheme.tertiaryContainer,
+                onTertiaryContainer = baseScheme.onTertiaryContainer,
+                surfaceTint = baseScheme.primary,
+                inversePrimary = inverseScheme.primary,
             )
         }
 
         else -> {
-            val baseScheme = getAppColorScheme(appThemeColor, isDark = false)
+            val baseScheme = getAppColorScheme(
+                color = appThemeColor,
+                isDark = false,
+            )
+            val inverseScheme = getAppColorScheme(
+                color = appThemeColor,
+                isDark = true,
+            )
             lightScheme.copy(
                 primary = baseScheme.primary,
                 onPrimary = baseScheme.onPrimary,
@@ -317,6 +329,8 @@ fun NextPlayerTheme(
                 onTertiary = baseScheme.onTertiary,
                 tertiaryContainer = baseScheme.tertiaryContainer,
                 onTertiaryContainer = baseScheme.onTertiaryContainer,
+                surfaceTint = baseScheme.primary,
+                inversePrimary = inverseScheme.primary,
             )
         }
     }
@@ -328,6 +342,3 @@ fun NextPlayerTheme(
         content = content,
     )
 }
-
-@ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
-fun supportsDynamicTheming() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S

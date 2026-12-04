@@ -59,7 +59,6 @@
     <string name="shortest">Le plus court</string>
     <string name="longest">Le plus long</string>
     <string name="smallest">Le plus petit</string>
-    <string name="dynamic_theme_description">Appliquer les couleurs du système à l\'application</string>
     <string name="controls_lock">Vérouiller les contrôles</string>
     <string name="manage_folders_desc">Choisir les dossiers à exclure de la bibliothèque</string>
     <string name="player_screen_orientation">Orientation du lecteur</string>
@@ -93,7 +92,6 @@
     <string name="dark_theme">Thème sombre</string>
     <string name="video_zoom">Zoom vidéo</string>
     <string name="largest">Le plus gros</string>
-    <string name="dynamic_theme">Couleurs dynamiques</string>
     <string name="select_playback_speed">Vitesse de lecture</string>
     <string name="autoplay_settings">Lecture automatique</string>
     <string name="autoplay_settings_description">Lire automatiquement la vidéo suivante dans le dossier actuel</string>
@@ -211,12 +209,7 @@
     <string name="played_progress">Progression</string>
     <string name="libraries">Bibliothèques</string>
     <string name="github">GitHub</string>
-    <string name="donate">Faire un don</string>
     <string name="error_opening_link">Aucune application trouvée pour ouvrir ce lien</string>
-    <string name="support_the_developer_on">Soutiens le développeur sur %1$s</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
     <string name="channels">Canaux</string>
     <string name="list">Liste</string>
     <string name="grid">Grille</string>
@@ -535,7 +528,6 @@
     <string name="no_matching_videos">Aucune vidéo correspondante</string>
     <string name="network_watch_history">Historique de lecture réseau</string>
     <string name="network_watch_history_desc">Inclure les vidéos lues sur le réseau dans l’historique de visionnage.</string>
-    <string name="github_sponsors">Sponsors GitHub</string>
     <string name="settings_export">Exporter les paramètres</string>
     <string name="settings_export_description">Enregistrer les paramètres dans un fichier JSON</string>
     <string name="settings_import">Importer les paramètres</string>

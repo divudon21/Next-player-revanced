@@ -51,7 +51,6 @@
     <string name="smallest">சிறியது</string>
     <string name="largest">பெரிய</string>
     <string name="video_zoom">வீடியோ சூம்</string>
-    <string name="dynamic_theme">மாறும் வண்ண கருப்பொருள்</string>
     <string name="controls_lock">பூட்டு கட்டுப்பாடுகள்</string>
     <string name="controls_unlock">கட்டுப்பாடுகள் திறக்க</string>
     <string name="system_default">கணினி இயல்புநிலை</string>
@@ -152,7 +151,6 @@
     <string name="interface_name">இடைமுகம்</string>
     <string name="shortest">குறுகிய</string>
     <string name="longest">நீளமானது</string>
-    <string name="dynamic_theme_description">கணினி வால்பேப்பரிலிருந்து பயன்பாட்டு கருப்பொருளுக்கு வண்ணங்களைப் பயன்படுத்துங்கள்</string>
     <string name="select_playback_speed">பிளேபேக் வேகத்தைத் தேர்ந்தெடுக்கவும்</string>
     <string name="play_pause_ff_rewind">விளையாடு/இடைநிறுத்தம் மற்றும் வேகமாக முன்னோக்கி/முன்னாடி</string>
     <string name="auto">தானி</string>
@@ -212,12 +210,7 @@
     <string name="github">கிரப்</string>
     <string name="loop_mode_one">லூப்: ஒன்று</string>
     <string name="libraries">நூலகங்கள்</string>
-    <string name="donate">நன்கொடை</string>
     <string name="error_opening_link">இந்த இணைப்பைக் கையாள எந்த பயன்பாடும் கிடைக்கவில்லை</string>
-    <string name="support_the_developer_on">டெவலப்பரை %1$s இல் ஆதரிக்கவும்</string>
-    <string name="kofi">காபி</string>
-    <string name="paypal">பேபால்</string>
-    <string name="upi">யுபிஐ</string>
     <string name="media_layout">மீடியா தளவமைப்பு</string>
     <string name="list">பட்டியல்</string>
     <string name="grid">வலைவாய்</string>

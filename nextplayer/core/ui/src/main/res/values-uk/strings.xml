@@ -16,7 +16,6 @@
     <string name="sort">Сортувати</string>
     <string name="title_activity_player">Активність Next Player</string>
     <string name="unknown_error">Виникла невідома помилка</string>
-    <string name="dynamic_theme_description">Застосувати кольори з системних шпалер до теми застосунку</string>
     <string name="controls_unlock">Розблокувати</string>
     <string name="about_description">Версія, підтримка, подяка</string>
     <string name="cancel">Скасувати</string>
@@ -62,7 +61,6 @@
     <string name="longest">Найдовший</string>
     <string name="dark_theme">Темна тема</string>
     <string name="video_zoom">Збільшити відео</string>
-    <string name="dynamic_theme">Динамічна кольорова тема</string>
     <string name="controls_lock">Заблокувати</string>
     <string name="select_playback_speed">Виберіть швидкість відтворення</string>
     <string name="off">Вимкнена</string>
@@ -211,13 +209,8 @@
     <string name="loop_mode">Режим повтору</string>
     <string name="libraries">Бібліотеки</string>
     <string name="error_opening_link">Не знайдено застосунку для оброблення цього посилання</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
     <string name="by">від %1$s</string>
-    <string name="donate">Задонатити</string>
     <string name="github">Github</string>
-    <string name="support_the_developer_on">Підтримати розробника на %1$s</string>
-    <string name="kofi">Ko-fi</string>
     <string name="media_layout">Розміщення медіафайлів</string>
     <string name="list">Список</string>
     <string name="grid">Сітка</string>
@@ -554,5 +547,4 @@
     <string name="network_watch_history_desc">Додавати відео, відтворені через мережу, до історії переглядів.</string>
     <string name="add_to_home_screen">Додати на головний екран</string>
     <string name="playlist_shortcut_failed">Не вдалося додати ярлик добірки. Спробуйте ще раз.</string>
-    <string name="github_sponsors">Спонсори GitHub</string>
 </resources>

@@ -35,8 +35,6 @@
     <string name="largest">Maior</string>
     <string name="dark_theme">Tema escuro</string>
     <string name="video_zoom">Zoom do vídeo</string>
-    <string name="dynamic_theme">Tema dinâmico de cores</string>
-    <string name="dynamic_theme_description">Aplicar cores do papel de parede do sistema ao tema da aplicação</string>
     <string name="audio">Áudio</string>
     <string name="system_default">Padrão do sistema</string>
     <string name="off">Desligado</string>
@@ -212,12 +210,7 @@
     <string name="by">por %1$s</string>
     <string name="libraries">Bibliotecas</string>
     <string name="github">Github</string>
-    <string name="donate">Doar</string>
     <string name="error_opening_link">Nenhuma app encontrada para aceder esta ligação</string>
-    <string name="support_the_developer_on">Apoie o programador em %1$s</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
     <string name="media_layout">Layout de média</string>
     <string name="list">Lista</string>
     <string name="grid">Grade</string>
