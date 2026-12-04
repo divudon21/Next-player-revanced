@@ -94,8 +94,6 @@
     <string name="largest">Suurimad</string>
     <string name="dark_theme">Tume kujundus</string>
     <string name="video_zoom">Videosuum</string>
-    <string name="dynamic_theme">Dünaamiline kujundus</string>
-    <string name="dynamic_theme_description">Kasuta nutiseadme taustapildi värve rakenduse kujunduse värvidena</string>
     <string name="controls_lock">Lukusta juhtnupud</string>
     <string name="select_playback_speed">Vali taasesituse kiirus</string>
     <string name="audio">Heliriba</string>
@@ -209,14 +207,9 @@
     <string name="loop_mode_all">Kordus: korda kõiki</string>
     <string name="loop_mode">Korduse viis</string>
     <string name="loop_mode_one">Kordus: korda üht</string>
-    <string name="support_the_developer_on">Toeta arendajat rahaliselt: %1$s</string>
-    <string name="paypal">PayPal</string>
-    <string name="kofi">Ko-fi</string>
     <string name="github">Github</string>
     <string name="libraries">Teegid</string>
-    <string name="donate">Toeta arendajat</string>
     <string name="error_opening_link">Selle lingi avamiseks ei leidu sobilikku rakendust</string>
-    <string name="upi">UPI</string>
     <string name="media_layout">Meedia paigutus</string>
     <string name="list">Loend</string>
     <string name="grid">Ruudustik</string>
@@ -534,7 +527,6 @@
     <string name="network_watch_history_desc">Märgi üles ka sinu poolt võrgust vaadatud videote nimed.</string>
     <string name="add_to_home_screen">Lisa avalehele</string>
     <string name="playlist_shortcut_failed">Esitusloendi viite lisamine ei õnnestunud. Proovi uuesti.</string>
-    <string name="github_sponsors">Sponsorid GitHubis</string>
     <string name="settings_export">Ekspordi seadistused</string>
     <string name="settings_export_description">Salvesta seadistused JSON-faili</string>
     <string name="settings_import_description">Taasta seadistused JSON-failist</string>

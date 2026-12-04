@@ -26,7 +26,6 @@
     <string name="remember_selections">انتخاب‌ها را به خاطر بسپار</string>
     <string name="remember_selections_description">انتخاب‌ها را برای هر پرونده مانند نشانی صوتی، نشانی زیرنویس و غیره را به یاد بسپار.</string>
     <string name="seek_gesture_description">برای رفتن به جلو یا عقب، انگشت خود را به صورت افقی بکشید</string>
-    <string name="dynamic_theme_description">رنگ ها را از پس‌زمینه سامانه به پوسته برنامه اعمال کن</string>
     <string name="none">هیچکدام</string>
     <string name="manage_folders_desc">پوشه‌هایی ک میخواهید در رسانه‌ها نمایش داده نشوند انتخاب کنید</string>
     <string name="play_url">لینک ویدیو را برای پخش وارد کنید</string>
@@ -70,7 +69,6 @@
     <string name="playback">پخش</string>
     <string name="controls_lock">قفل کنترل‌ها</string>
     <string name="video_zoom">بزرگنمایی ویدیو</string>
-    <string name="dynamic_theme">پوسته پویا</string>
     <string name="controls_unlock">باز کردن کنترل‌ها</string>
     <string name="preferred_audio_lang">زبان صوتی ترجیحی</string>
     <string name="select_playback_speed">سرعت پخش را انتخاب کنید</string>
@@ -212,12 +210,7 @@
     <string name="by">به‌دست %1$s</string>
     <string name="libraries">کتابخانه‌ها</string>
     <string name="github">گیت‌هاب</string>
-    <string name="donate">حمایت مالی</string>
     <string name="error_opening_link">هیچ برنامه‌ای ندارید که این پیوند را باز کند</string>
-    <string name="support_the_developer_on">از توسعه دهنده در %1$s حمایت کنید</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">پی پال</string>
-    <string name="upi">UPI</string>
     <string name="media_layout">چیدمان رسانه</string>
     <string name="list">فهرست</string>
     <string name="grid">شبکه</string>

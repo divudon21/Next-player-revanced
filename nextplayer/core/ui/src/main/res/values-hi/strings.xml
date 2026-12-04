@@ -76,8 +76,6 @@
     <string name="largest">सबसे बड़ा</string>
     <string name="dark_theme">डार्क थीम</string>
     <string name="video_zoom">वीडियो जूम</string>
-    <string name="dynamic_theme">गतिशील रंग थीम</string>
-    <string name="dynamic_theme_description">सिस्टम वॉलपेपर से एप्लिकेशन थीम तक रंग लागू करें</string>
     <string name="controls_lock">कंट्रोल्स लॉक करें</string>
     <string name="controls_unlock">कंट्रोल्स अनलॉक करें</string>
     <string name="select_playback_speed">प्लेबैक स्पीड सेलेक्ट करें</string>
@@ -215,12 +213,7 @@
     <string name="by">%1$s द्वारा</string>
     <string name="libraries">लायब्रेरीज़</string>
     <string name="github">Github</string>
-    <string name="donate">दान करें</string>
     <string name="error_opening_link">इस लिंक को हैंडल करने के लिए कोई ऐप नहीं मिला</string>
-    <string name="support_the_developer_on">%1$s पर डेवलपर को सपोर्ट करें</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
     <string name="media_layout">मीडिया लेआउट</string>
     <string name="list">लिस्ट</string>
     <string name="grid">ग्रिड</string>
@@ -413,7 +406,6 @@
     <string name="open_audio">स्थानीय ऑडियो खोलें</string>
     <string name="error_opening_audio">यह ऑडियो फ़ाइल नहीं खुल रही है</string>
     <string name="pick_file">फ़ाइल चुनें</string>
-    <string name="github_sponsors">GitHub प्रायोजक</string>
     <string name="turn_off_watch_history">देखने का इतिहास बंद करें</string>
     <string name="turn_on_watch_history">देखने का इतिहास चालू करें</string>
     <string name="turn_off_watch_history_confirmation">वॉच हिस्ट्री बंद करने से आपकी वॉच हिस्ट्री साफ़ हो जाएगी और आपके देखे गए वीडियो रिकॉर्ड होना बंद हो जाएंगे।</string>

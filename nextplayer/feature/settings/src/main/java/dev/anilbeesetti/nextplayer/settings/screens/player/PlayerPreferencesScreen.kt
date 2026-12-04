@@ -1,12 +1,36 @@
 package dev.anilbeesetti.nextplayer.settings.screens.player
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
@@ -15,12 +39,31 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.anilbeesetti.nextplayer.core.common.extensions.isPipFeatureSupported
 import dev.anilbeesetti.nextplayer.core.model.ControlButtonsPosition
@@ -43,6 +86,7 @@ import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import dev.anilbeesetti.nextplayer.settings.composables.OptionsDialog
 import dev.anilbeesetti.nextplayer.settings.extensions.name
 import dev.anilbeesetti.nextplayer.settings.screens.player.PlayerPreferencesUiEvent.UpdatePreferredControlButtonsPosition
+import kotlinx.coroutines.delay
 
 @Composable
 fun PlayerPreferencesScreen(viewModel: PlayerPreferencesViewModel) {
@@ -95,7 +139,7 @@ private fun PlayerPreferencesScreenContent(
         ) {
             ListSectionTitle(text = stringResource(id = R.string.interface_name))
             Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                verticalArrangement = Arrangement.spacedBy(space = ListItemDefaults.SegmentedGap),
             ) {
                 PreferenceSwitch(
                     title = stringResource(id = R.string.material_you_controls),
@@ -106,9 +150,9 @@ private fun PlayerPreferencesScreenContent(
                     isFirstItem = true,
                 )
                 PreferenceSlider(
-                    title = stringResource(R.string.controller_timeout),
+                    title = stringResource(id = R.string.controller_timeout),
                     description = if (state.preferences.controllerAutoHideTimeout == 0) {
-                        stringResource(R.string.off)
+                        stringResource(id = R.string.off)
                     } else {
                         stringResource(
                             R.string.seconds,
@@ -119,12 +163,16 @@ private fun PlayerPreferencesScreenContent(
                     value = state.preferences.controllerAutoHideTimeout.toFloat(),
                     valueRange = 0.0f..600.0f,
                     onValueChange = {
-                        onAction(PlayerPreferencesUiEvent.UpdateControlAutoHideTimeout(it.toInt()))
+                        onAction(
+                            PlayerPreferencesUiEvent.UpdateControlAutoHideTimeout(
+                                value = it.toInt(),
+                            ),
+                        )
                     },
                     onReset = {
                         onAction(
                             PlayerPreferencesUiEvent.UpdateControlAutoHideTimeout(
-                                PlayerPreferences.DEFAULT_CONTROLLER_AUTO_HIDE_TIMEOUT,
+                                value = PlayerPreferences.DEFAULT_CONTROLLER_AUTO_HIDE_TIMEOUT,
                             ),
                         )
                     },
@@ -133,7 +181,7 @@ private fun PlayerPreferencesScreenContent(
                         FilledIconButton(onClick = {
                             onAction(
                                 PlayerPreferencesUiEvent.UpdateControlAutoHideTimeout(
-                                    PlayerPreferences.DEFAULT_CONTROLLER_AUTO_HIDE_TIMEOUT,
+                                    value = PlayerPreferences.DEFAULT_CONTROLLER_AUTO_HIDE_TIMEOUT,
                                 ),
                             )
                         }) {
@@ -150,7 +198,7 @@ private fun PlayerPreferencesScreenContent(
 
             ListSectionTitle(text = stringResource(id = R.string.playback))
             Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                verticalArrangement = Arrangement.spacedBy(space = ListItemDefaults.SegmentedGap),
             ) {
                 ClickablePreferenceItem(
                     title = stringResource(id = R.string.resume),
@@ -244,20 +292,20 @@ private fun PlayerPreferencesScreenContent(
                     isChecked = state.preferences.rememberSelections,
                     onClick = { onAction(PlayerPreferencesUiEvent.ToggleRememberSelections) },
                 )
-                ClickablePreferenceItem(
-                    title = stringResource(id = R.string.player_screen_orientation),
-                    description = state.preferences.playerScreenOrientation.name(),
-                    icon = NextIcons.Rotation,
-                    onClick = {
+                PlayerScreenOrientationPreference(
+                    selectedOrientation = state.preferences.playerScreenOrientation,
+                    onOrientationSelected = { orientation ->
                         onAction(
-                            PlayerPreferencesUiEvent.ShowDialog(
-                                value = PlayerPreferenceDialog.PlayerScreenOrientationDialog,
+                            PlayerPreferencesUiEvent.UpdatePreferredPlayerOrientation(
+                                value = orientation,
                             ),
                         )
                     },
                     isLastItem = true,
                 )
             }
+
+            Spacer(modifier = Modifier.height(height = 16.dp))
         }
 
         state.showDialog?.let { showDialog ->
@@ -276,30 +324,6 @@ private fun PlayerPreferencesScreenContent(
                                 onClick = {
                                     onAction(
                                         PlayerPreferencesUiEvent.UpdatePlaybackResume(resume = it),
-                                    )
-                                    onAction(PlayerPreferencesUiEvent.ShowDialog(value = null))
-                                },
-                            )
-                        }
-                    }
-                }
-
-                PlayerPreferenceDialog.PlayerScreenOrientationDialog -> {
-                    OptionsDialog(
-                        text = stringResource(id = R.string.player_screen_orientation),
-                        onDismissClick = {
-                            onAction(PlayerPreferencesUiEvent.ShowDialog(value = null))
-                        },
-                    ) {
-                        items(ScreenOrientation.entries.toTypedArray()) {
-                            RadioTextButton(
-                                text = it.name(),
-                                selected = it == state.preferences.playerScreenOrientation,
-                                onClick = {
-                                    onAction(
-                                        PlayerPreferencesUiEvent.UpdatePreferredPlayerOrientation(
-                                            value = it,
-                                        ),
                                     )
                                     onAction(PlayerPreferencesUiEvent.ShowDialog(value = null))
                                 },
@@ -334,6 +358,259 @@ private fun PlayerPreferencesScreenContent(
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PlayerScreenOrientationPreference(
+    selectedOrientation: ScreenOrientation,
+    onOrientationSelected: (ScreenOrientation) -> Unit,
+    modifier: Modifier = Modifier,
+    isFirstItem: Boolean = false,
+    isLastItem: Boolean = false,
+) {
+    var expanded by rememberSaveable { mutableStateOf(value = false) }
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    LaunchedEffect(key1 = expanded) {
+        if (expanded) {
+            delay(timeMillis = 220)
+            bringIntoViewRequester.bringIntoView()
+        }
+    }
+
+    val itemColors = ListItemDefaults.segmentedColors()
+    val defaultBaseShape = ListItemDefaults.shapes().shape
+    val overrideShape = MaterialTheme.shapes.large
+    val cardShape = remember(
+        isFirstItem,
+        isLastItem,
+        defaultBaseShape,
+        overrideShape,
+    ) {
+        if (defaultBaseShape is CornerBasedShape) {
+            defaultBaseShape.copy(
+                topStart = overrideShape.topStart.takeIf { isFirstItem }
+                    ?: defaultBaseShape.topStart,
+                topEnd = overrideShape.topEnd.takeIf { isFirstItem }
+                    ?: defaultBaseShape.topEnd,
+                bottomStart = overrideShape.bottomStart.takeIf { isLastItem }
+                    ?: defaultBaseShape.bottomStart,
+                bottomEnd = overrideShape.bottomEnd.takeIf { isLastItem }
+                    ?: defaultBaseShape.bottomEnd,
+            )
+        } else {
+            defaultBaseShape
+        }
+    }
+
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "orientationChevronRotation",
+    )
+    val headerInteractionSource = remember { MutableInteractionSource() }
+    val isHeaderFocused by headerInteractionSource.collectIsFocusedAsState()
+    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoViewRequester = bringIntoViewRequester),
+        shape = cardShape,
+        color = itemColors.containerColor,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        other = if (isHeaderFocused) {
+                            Modifier.border(
+                                width = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = overrideShape,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clickable(
+                        interactionSource = headerInteractionSource,
+                        onClick = { expanded = !expanded },
+                    )
+                    .padding(all = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(space = 16.dp),
+            ) {
+                Icon(
+                    imageVector = NextIcons.Rotation,
+                    contentDescription = null,
+                    tint = itemColors.leadingContentColor,
+                    modifier = Modifier.size(size = 24.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(weight = 1f),
+                    verticalArrangement = Arrangement.spacedBy(space = 2.dp),
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.player_screen_orientation),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = itemColors.contentColor,
+                    )
+                    Text(
+                        text = selectedOrientation.name(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = itemColors.supportingContentColor,
+                    )
+                }
+                Icon(
+                    imageVector = NextIcons.ExpandMore,
+                    contentDescription = null,
+                    tint = itemColors.trailingContentColor,
+                    modifier = Modifier
+                        .size(size = 24.dp)
+                        .rotate(degrees = chevronRotation),
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(animationSpec = spatialSpec) +
+                    fadeIn(animationSpec = effectsSpec),
+                exit = shrinkVertically(animationSpec = spatialSpec) +
+                    fadeOut(animationSpec = effectsSpec),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            bottom = 16.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(space = 6.dp),
+                ) {
+                    val orientationRows = listOf(
+                        listOf(
+                            ScreenOrientation.AUTOMATIC,
+                            ScreenOrientation.LANDSCAPE,
+                            ScreenOrientation.LANDSCAPE_REVERSE,
+                        ),
+                        listOf(
+                            ScreenOrientation.LANDSCAPE_AUTO,
+                            ScreenOrientation.PORTRAIT,
+                            ScreenOrientation.VIDEO_ORIENTATION,
+                        ),
+                    )
+                    orientationRows.forEach { rowOptions ->
+                        ButtonGroup(
+                            overflowIndicator = {},
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(intrinsicSize = IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(
+                                space = ButtonGroupDefaults.ConnectedSpaceBetween,
+                            ),
+                        ) {
+                            rowOptions.forEachIndexed { index, orientation ->
+                                customItem(
+                                    buttonGroupContent = {
+                                        val interactionSource =
+                                            remember { MutableInteractionSource() }
+                                        val isSelected = selectedOrientation == orientation
+                                        ToggleButton(
+                                            checked = isSelected,
+                                            onCheckedChange = {
+                                                if (!isSelected) {
+                                                    onOrientationSelected(orientation)
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .weight(weight = 1f)
+                                                .fillMaxHeight()
+                                                .defaultMinSize(minHeight = 62.dp)
+                                                .animateWidth(interactionSource = interactionSource)
+                                                .semantics { role = Role.RadioButton },
+                                            shapes = when (index) {
+                                                0 ->
+                                                    ButtonGroupDefaults
+                                                        .connectedLeadingButtonShapes()
+
+                                                rowOptions.lastIndex ->
+                                                    ButtonGroupDefaults
+                                                        .connectedTrailingButtonShapes()
+
+                                                else ->
+                                                    ButtonGroupDefaults
+                                                        .connectedMiddleButtonShapes()
+                                            },
+                                            colors = ToggleButtonDefaults.toggleButtonColors(),
+                                            contentPadding = PaddingValues(
+                                                horizontal = 6.dp,
+                                                vertical = 8.dp,
+                                            ),
+                                            interactionSource = interactionSource,
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(
+                                                    space = 4.dp,
+                                                    alignment = Alignment.CenterVertically,
+                                                ),
+                                            ) {
+                                                Icon(
+                                                    imageVector = orientation.toggleIcon(
+                                                        selected = isSelected,
+                                                    ),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(
+                                                        size = ToggleButtonDefaults.IconSize,
+                                                    ),
+                                                )
+                                                Text(
+                                                    text = orientation.name(),
+                                                    style = MaterialTheme.typography.labelMedium
+                                                        .copy(
+                                                            lineHeight = 14.sp,
+                                                            letterSpacing = 0.1.sp,
+                                                        ),
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    },
+                                    menuContent = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun ScreenOrientation.toggleIcon(selected: Boolean): ImageVector = when (this) {
+    ScreenOrientation.AUTOMATIC ->
+        if (selected) NextIcons.Rotation else NextIcons.RotationOutline
+
+    ScreenOrientation.LANDSCAPE ->
+        if (selected) NextIcons.Landscape else NextIcons.LandscapeOutline
+
+    ScreenOrientation.LANDSCAPE_REVERSE ->
+        if (selected) NextIcons.LandscapeReverse else NextIcons.LandscapeReverseOutline
+
+    ScreenOrientation.LANDSCAPE_AUTO ->
+        if (selected) NextIcons.LandscapeAuto else NextIcons.LandscapeAutoOutline
+
+    ScreenOrientation.PORTRAIT ->
+        if (selected) NextIcons.Portrait else NextIcons.PortraitOutline
+
+    ScreenOrientation.VIDEO_ORIENTATION ->
+        if (selected) NextIcons.VideoOrientation else NextIcons.VideoOrientationOutline
 }
 
 @DayNightPreview

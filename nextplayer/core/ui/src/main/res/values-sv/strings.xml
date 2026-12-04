@@ -43,8 +43,6 @@
     <string name="longest">Längst</string>
     <string name="dark_theme">Mörkt tema</string>
     <string name="video_zoom">Videozoom</string>
-    <string name="dynamic_theme">Dynamiskt färgtema</string>
-    <string name="dynamic_theme_description">Använd färger från systembakgrunden i applikationstemat</string>
     <string name="controls_lock">Lås kontroller</string>
     <string name="controls_unlock">Lås upp kontroller</string>
     <string name="preferred_audio_lang_description">Språk på ljudspår du vill använda som standard</string>

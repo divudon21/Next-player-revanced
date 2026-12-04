@@ -65,7 +65,6 @@
     <string name="delete">Elimina</string>
     <string name="delete_file">Il file seguente sarà eliminato permanentemente</string>
     <string name="pip_settings">Modalità Picture in Picture</string>
-    <string name="dynamic_theme">Tema colore dinamico</string>
     <string name="seek_gesture_description">Scorri orizzontalmente per cercare avanti o indietro</string>
     <string name="controls_lock">Blocca controlli</string>
     <string name="controls_unlock">Sblocca controlli</string>
@@ -135,7 +134,6 @@
     <string name="title_activity_player">Attività Next Player</string>
     <string name="shortest">Più breve</string>
     <string name="smallest">Più piccolo</string>
-    <string name="dynamic_theme_description">Applica colori dallo sfondo di sistema al tema dell\'applicazione</string>
     <string name="preferred_audio_lang_description">Lingua della traccia audio che vuoi usare di default</string>
     <string name="force_rescan_storage_desc">Attenzione: L\'avvio di una ri-scansione completa dell\'archiviazione può causare un aumento dell\'utilizzo delle risorse sul tuo dispositivo</string>
     <string name="media_library_description">Scansiona e gestisci libreria media</string>
@@ -215,12 +213,7 @@
     <string name="by">da%1$s</string>
     <string name="libraries">Librerie</string>
     <string name="github">Github</string>
-    <string name="donate">Dona</string>
     <string name="error_opening_link">Non è stata trovata alcuna app in grado di gestire questo link</string>
-    <string name="support_the_developer_on">Supporta lo sviluppatore su%1$s</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
     <string name="media_layout">Layout multimediale</string>
     <string name="list">Lista</string>
     <string name="grid">Griglia</string>
@@ -305,7 +298,6 @@
     <string name="decoder_system_software_description">Solo decoder software MediaCodec Android</string>
     <string name="video_decoder_mode_not_supported">%1$s ilbdecoder video non è supportato</string>
     <string name="audio_decoder_mode_not_supported">%1$s il decoder audio non è supportato</string>
-    <string name="github_sponsors">Sponsor GitHub</string>
     <string name="crash_screen_logcat">Logcat:</string>
     <string name="delete_thumbnail_cache_description">Elimina tutte le miniature memorizzate nella cache. Le miniature verranno generate nuovamente all\'apertura dell\'elenco dei contenuti multimediali</string>
     <string name="delete_thumbnail_cache_confirmation">Sei sicuro di voler eliminare tutte le miniature?</string>

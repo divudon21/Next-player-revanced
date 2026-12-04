@@ -11,7 +11,6 @@
     <string name="done">Terminat</string>
     <string name="size">Mărime</string>
     <string name="force_rescan_storage">Forțați rescanarea stocării</string>
-    <string name="dynamic_theme">Temă culoare dinamică</string>
     <string name="navigate_up">Navigați în sus</string>
     <string name="player_screen_orientation">Orientarea ecranului player-ului</string>
     <string name="subtitle_text_size">Mărimea textului pentru subtitrare</string>
@@ -120,7 +119,6 @@
     <string name="manage_folders">Gestionați dosarele</string>
     <string name="default_playback_speed">Viteza de redare implicit</string>
     <string name="subtitle_desc">Aparență, opțiuni de redare pentru subtitrări</string>
-    <string name="dynamic_theme_description">Aplică culorile de la imaginea de fundal de sistem în tema aplicației</string>
     <string name="system_default">Implicit Sistem</string>
     <string name="delete_file">Următorul fișier va fi șters permanent</string>
     <string name="high_contrast_dark_theme_desc">Utilizați fundalul negru pur pentru tema întunecată</string>

@@ -81,6 +81,7 @@ class TvSettingsFocusTest {
             R.string.audio,
             R.string.subtitle,
             R.string.general_name,
+            R.string.updates,
             R.string.about_name,
         )
         rows.forEachIndexed { index, row ->

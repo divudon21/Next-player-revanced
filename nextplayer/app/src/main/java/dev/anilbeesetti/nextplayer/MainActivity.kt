@@ -50,6 +50,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
@@ -64,12 +65,15 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import dev.anilbeesetti.nextplayer.core.common.extensions.isTelevision
 import dev.anilbeesetti.nextplayer.core.common.service.system.SystemService
 import dev.anilbeesetti.nextplayer.core.media.services.MediaOperationsService
+import dev.anilbeesetti.nextplayer.core.model.AppThemeColor
 import dev.anilbeesetti.nextplayer.core.model.ThemeConfig
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationBottomPadding
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelBottomBarVisibleSetter
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelFabSetter
 import dev.anilbeesetti.nextplayer.core.ui.components.TopLevelFabState
+import dev.anilbeesetti.nextplayer.core.ui.components.UpdateAvailableDialog
 import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
+import dev.anilbeesetti.nextplayer.core.ui.extensions.openUriOrShowToast
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import dev.anilbeesetti.nextplayer.feature.player.hdr.ShizukuManager
 import dev.anilbeesetti.nextplayer.navigation.NextNavigationBar
@@ -143,6 +147,7 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
+            val pendingUpdateRelease by viewModel.pendingUpdateRelease.collectAsStateWithLifecycle()
             val shouldUseDarkTheme = shouldUseDarkTheme(state = state)
 
             LaunchedEffect(key1 = shouldUseDarkTheme) {
@@ -159,13 +164,14 @@ class MainActivity : FragmentActivity() {
             NextPlayerTheme(
                 darkTheme = shouldUseDarkTheme,
                 highContrastDarkTheme = shouldUseHighContrastDarkTheme(state = state),
-                dynamicColor = shouldUseDynamicTheming(state = state),
+                appThemeColor = shouldUseAppThemeColor(state = state),
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     val navState = rememberTopLevelNavState()
+                    val uriHandler = LocalUriHandler.current
 
                     LaunchedEffect(key1 = pendingPlaylistId) {
                         pendingPlaylistId?.let { playlistId ->
@@ -201,6 +207,21 @@ class MainActivity : FragmentActivity() {
                             backStack = moreStack,
                         )
                         settingsNavGraph(backStack = navState.currentStack)
+                    }
+
+                    pendingUpdateRelease?.let { release ->
+                        UpdateAvailableDialog(
+                            release = release,
+                            installedVersion = viewModel.installedVersion,
+                            onDismiss = viewModel::dismissUpdatePopup,
+                            onDownload = { url ->
+                                viewModel.dismissUpdatePopup()
+                                uriHandler.openUriOrShowToast(
+                                    uri = url,
+                                    context = this@MainActivity,
+                                )
+                            },
+                        )
                     }
 
                     val topLevelFabStates =
@@ -394,11 +415,8 @@ fun shouldUseHighContrastDarkTheme(state: MainActivityUiState): Boolean = when (
     is MainActivityUiState.Success -> state.preferences.useHighContrastDarkTheme
 }
 
-/**
- * Returns `true` if the dynamic color is disabled, as a function of the [state].
- */
 @Composable
-fun shouldUseDynamicTheming(state: MainActivityUiState): Boolean = when (state) {
-    MainActivityUiState.Loading -> false
-    is MainActivityUiState.Success -> state.preferences.useDynamicColors
+fun shouldUseAppThemeColor(state: MainActivityUiState): AppThemeColor = when (state) {
+    MainActivityUiState.Loading -> AppThemeColor.TEAL
+    is MainActivityUiState.Success -> state.preferences.appThemeColor
 }

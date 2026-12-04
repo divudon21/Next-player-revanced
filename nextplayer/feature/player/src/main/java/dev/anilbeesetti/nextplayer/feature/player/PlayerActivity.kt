@@ -260,7 +260,8 @@ class PlayerActivity : ComponentActivity() {
                     .collectAsStateWithLifecycle()
                 NextPlayerTheme(
                     darkTheme = true,
-                    dynamicColor = preferences.useDynamicColors,
+                    highContrastDarkTheme = preferences.useHighContrastDarkTheme,
+                    appThemeColor = preferences.appThemeColor,
                 ) {
                     MediaPlayerScreen(
                         viewModel = viewModel,

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="video_zoom">Видео мащабиране</string>
-    <string name="dynamic_theme_description">Приложи цветове от системния тапет към темата на приложението</string>
     <string name="preferred_audio_lang_description">Език на аудиото, което искате да използвате по подразбиране</string>
     <string name="subtitle">Субтитри</string>
     <string name="preferred_subtitle_lang_description">Език на субтитрите, който искате да използвате по подразбиране</string>
@@ -57,7 +56,6 @@
     <string name="smallest">Най-малък</string>
     <string name="largest">Най-голем</string>
     <string name="dark_theme">Тъмна тема</string>
-    <string name="dynamic_theme">Динамична цветова тема</string>
     <string name="controls_unlock">Отключи контролите</string>
     <string name="controls_lock">Заключи контролите</string>
     <string name="select_playback_speed">Избери скорост на възпроизвеждане</string>
@@ -212,12 +210,7 @@
     <string name="by">от %1$s</string>
     <string name="libraries">Библиотеки</string>
     <string name="github">Github</string>
-    <string name="donate">Дарете</string>
     <string name="error_opening_link">Не е намерено приложение, което да обработва тази връзка</string>
-    <string name="support_the_developer_on">Подкрепете разработчика на %1$s</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
     <string name="media_layout">Медийно оформление</string>
     <string name="list">Списък</string>
     <string name="grid">Решетка</string>

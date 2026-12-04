@@ -63,8 +63,6 @@
     <string name="largest">Terbesar</string>
     <string name="dark_theme">Tema Gelap</string>
     <string name="video_zoom">Perbesar video</string>
-    <string name="dynamic_theme">Tema warna dinamis</string>
-    <string name="dynamic_theme_description">Terapkan warna dari wallpaper sistem ke tema aplikasi</string>
     <string name="controls_lock">Kunci kontrol</string>
     <string name="controls_unlock">Buka kunci kontrol</string>
     <string name="select_playback_speed">Pilih kecepatan pemutaran</string>
@@ -211,12 +209,7 @@
     <string name="loop_mode_all">Ulangi: Semua</string>
     <string name="by">oleh %1$s</string>
     <string name="github">Github</string>
-    <string name="donate">Donasi</string>
     <string name="error_opening_link">Tidak ada aplikasi yang ditemukan untuk menangani tautan ini</string>
-    <string name="support_the_developer_on">Mendukung pengembang di %1$s</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
     <string name="media_layout">Tata Letak Media</string>
     <string name="list">Daftar</string>
     <string name="grid">Kisi</string>

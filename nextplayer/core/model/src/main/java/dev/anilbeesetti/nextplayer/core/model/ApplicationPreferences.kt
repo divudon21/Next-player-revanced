@@ -8,7 +8,6 @@ data class ApplicationPreferences(
     val sortOrder: Sort.Order = Sort.Order.ASCENDING,
     val themeConfig: ThemeConfig = ThemeConfig.SYSTEM,
     val useHighContrastDarkTheme: Boolean = false,
-    val useDynamicColors: Boolean = true,
     val appThemeColor: AppThemeColor = AppThemeColor.TEAL,
     val markLastPlayedMedia: Boolean = true,
     val isHistoryPaused: Boolean = false,
@@ -38,6 +37,11 @@ data class ApplicationPreferences(
     val thumbnailGenerationStrategy: ThumbnailGenerationStrategy =
         ThumbnailGenerationStrategy.FRAME_AT_PERCENTAGE,
     val thumbnailFramePosition: Float = DEFAULT_THUMBNAIL_FRAME_POSITION,
+
+    val autoCheckUpdates: Boolean = true,
+    val updateNotificationsEnabled: Boolean = true,
+    val includeBetaUpdates: Boolean = false,
+    val showUpdatePopup: Boolean = true,
 ) {
 
     companion object {

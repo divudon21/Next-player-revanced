@@ -60,11 +60,9 @@
     <string name="title_activity_player">Actividad de Next Player</string>
     <string name="longest">El más largo</string>
     <string name="largest">El más pesado</string>
-    <string name="dynamic_theme">Tema de colores dinámicos</string>
     <string name="shortest">El más corto</string>
     <string name="dark_theme">Tema oscuro</string>
     <string name="video_zoom">Zoom del vídeo</string>
-    <string name="dynamic_theme_description">Aplicar los colores del fondo de pantalla del sistema al tema de la aplicación</string>
     <string name="auto">Automático</string>
     <string name="enable">Activado</string>
     <string name="yes">Sí</string>
@@ -212,12 +210,7 @@
     <string name="by">por %1$s</string>
     <string name="libraries">Librerías</string>
     <string name="github">Github</string>
-    <string name="donate">Donar</string>
     <string name="error_opening_link">No se encontró ninguna aplicación para abrir este enlace</string>
-    <string name="support_the_developer_on">Apoya al desarrollador en %1$s</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
     <string name="list">Lista</string>
     <string name="grid">Cuadrícula</string>
     <string name="media_layout">Diseño de medios</string>
@@ -544,7 +537,6 @@
     <string name="network_watch_history_desc">Incluir en el historial los videos reproducidos en red.</string>
     <string name="add_to_home_screen">Añadir a la pantalla de inicio</string>
     <string name="playlist_shortcut_failed">No se pudo añadir el acceso directo a la lista de reproducción. Inténtalo de nuevo.</string>
-    <string name="github_sponsors">Patrocinadores de GitHub</string>
     <string name="settings_export_description">Guardar configuración en un archivo JSON</string>
     <string name="settings_import">Importar configuración</string>
     <string name="settings_export">Exportar configuración</string>

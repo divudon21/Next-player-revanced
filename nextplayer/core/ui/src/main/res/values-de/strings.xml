@@ -36,8 +36,6 @@
     <string name="shortest">Kürzestes</string>
     <string name="dark_theme">Dunkles Thema</string>
     <string name="video_zoom">Video-Zoom</string>
-    <string name="dynamic_theme">Dynamisches Farbthema</string>
-    <string name="dynamic_theme_description">Farben des Systemhintergrundbildes auf das Thema der App anwenden</string>
     <string name="controls_unlock">Steuerung entsperren</string>
     <string name="controls_lock">Steuerung sperren</string>
     <string name="select_playback_speed">Wiedergabegeschwindigkeit wählen</string>
@@ -211,12 +209,7 @@
     <string name="by">Von %1$s</string>
     <string name="libraries">Bibliotheken</string>
     <string name="github">GitHub</string>
-    <string name="donate">Spenden</string>
     <string name="error_opening_link">Keine App zum Öffnen des Links gefunden</string>
-    <string name="support_the_developer_on">Unterstütze den Entwickler auf %1$s</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
     <string name="media_layout">Medienlayout</string>
     <string name="list">Liste</string>
     <string name="grid">Raster</string>
@@ -551,5 +544,4 @@
     <string name="settings_import_invalid">Diese Datei konnte nicht gelesen werden oder enthält keine unterstützten JSON-Einstellungen</string>
     <string name="reset_subtitle_position">Untertitelposition zurücksetzen</string>
     <string name="reset_subtitle_position_desc">Ziehe die Untertitel während der Wiedergabe nach oben oder unten, um sie zu verschieben.</string>
-    <string name="github_sponsors">GitHub Sponsors</string>
 </resources>

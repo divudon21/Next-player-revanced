@@ -47,7 +47,6 @@
     <string name="a_z">א-ת</string>
     <string name="z_a">ת-א</string>
     <string name="shortest">הקצר ביותר</string>
-    <string name="dynamic_theme_description">החל צבעים מטפט המערכת על ערכת נושא האפליקציה</string>
     <string name="controls_lock">נעל פקדים</string>
     <string name="scan">סרוק</string>
     <string name="media_library">ספריית מדיה</string>
@@ -71,7 +70,6 @@
     <string name="video_zoom">וידאו זום</string>
     <string name="audio">שמע</string>
     <string name="preferred_audio_lang">שפת שמע מועדפת</string>
-    <string name="dynamic_theme">ערכת נושא צבע דינמית</string>
     <string name="select_playback_speed">בחר מהירות ניגון</string>
     <string name="ff_rewind">הרצה קדימה/אחורה</string>
     <string name="yes">כן</string>

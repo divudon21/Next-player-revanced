@@ -26,7 +26,6 @@
     <string name="duration">Duration</string>
     <string name="audio">Audio</string>
     <string name="system_default">Predefinite del systema</string>
-    <string name="dynamic_theme">Thema de colores dynamic</string>
     <string name="zoom_gesture_description">Pinciar pro aggrandir le video</string>
     <string name="about_description">Version, creditos</string>
     <string name="player_controls_play_pause">Reproductor reproducer pausa</string>
@@ -139,7 +138,6 @@
     <string name="group_videos">Assemblar le videos per dossier</string>
     <string name="navigate_up">Navigar in alto</string>
     <string name="player_controls_exit">Navigar in alto</string>
-    <string name="dynamic_theme_description">Applicar colores ab le fundo de schermo de systema al thema de application</string>
     <string name="ff_rewind">Avantiar rapidemente/Rebobinar</string>
     <string name="play_pause_ff_rewind">Reproducer/Pausar e Avantiar rapidemente/Rebobinar</string>
     <string name="force_rescan_storage">Fortiar le rescandimento de immagazinage</string>

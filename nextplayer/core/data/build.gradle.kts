@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.androidLibrary)
     alias(libs.plugins.koin.compiler)
+    alias(libs.plugins.kotlinSerialization)
 }
 
 android {
@@ -35,6 +36,7 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.github.anilbeesetti.nextlib.mediainfo)
 
     // Koin

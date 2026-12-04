@@ -51,8 +51,6 @@
     <string name="playback">ਪਲੇਬੈਕ</string>
     <string name="dark_theme">ਗੂੜ੍ਹਾ ਥੀਮ</string>
     <string name="video_zoom">ਵੀਡੀਓ ਜ਼ੂਮ</string>
-    <string name="dynamic_theme">ਗਤੀਸ਼ੀਲ ਰੰਗ ਥੀਮ</string>
-    <string name="dynamic_theme_description">ਸਿਸਟਮ ਵਾਲਪੇਪਰ ਤੋਂ ਐਪਲੀਕੇਸ਼ਨ ਥੀਮ \'ਤੇ ਰੰਗ ਲਾਗੂ ਕਰੋ</string>
     <string name="controls_lock">ਕੰਟਰੋਲਜ਼ ਲਾਕ ਕਰੋ</string>
     <string name="controls_unlock">ਕੰਟਰੋਲਜ਼ ਲਾਕ ਖੋਲ੍ਹੋ</string>
     <string name="select_playback_speed">ਪਲੇਬੈਕ ਸਪੀਡ ਚੁਣੋ</string>
@@ -215,12 +213,7 @@
     <string name="by">%1$s ਦੁਆਰਾ</string>
     <string name="libraries">ਲਾਇਬ੍ਰੇਰੀਆਂ</string>
     <string name="github">Github</string>
-    <string name="donate">ਦਾਨ ਕਰੋ</string>
     <string name="error_opening_link">ਇਸ ਲਿੰਕ ਨੂੰ ਸੰਭਾਲਣ ਲਈ ਕੋਈ ਐਪ ਨਹੀਂ ਮਿਲੀ</string>
-    <string name="support_the_developer_on">%1$s \'ਤੇ ਡਿਵੈਲਪਰ ਨੂੰ ਸਪੋਰਟ ਕਰੋ</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
     <string name="media_layout">ਮੀਡੀਆ ਲੇਆਉਟ</string>
     <string name="list">ਲਿਸਟ</string>
     <string name="grid">ਗਰਿੱਡ</string>

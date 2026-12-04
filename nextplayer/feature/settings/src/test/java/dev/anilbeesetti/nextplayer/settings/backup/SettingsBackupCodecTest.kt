@@ -356,6 +356,26 @@ class SettingsBackupCodecTest {
         codec.parse("{broken")
     }
 
+    @Test
+    fun updatePreferencesRoundTripThroughBackupCodec() {
+        val modified = application.copy(
+            autoCheckUpdates = false,
+            updateNotificationsEnabled = false,
+            includeBetaUpdates = true,
+            showUpdatePopup = false,
+        )
+        val encoded = codec.encode(
+            applicationPreferences = modified,
+            playerPreferences = player,
+        )
+        val restored = decode(content = encoded).applicationPreferences
+
+        assertEquals(
+            modified,
+            restored,
+        )
+    }
+
     private fun decode(content: String) = codec.decode(
         codec.parse(content),
         application,

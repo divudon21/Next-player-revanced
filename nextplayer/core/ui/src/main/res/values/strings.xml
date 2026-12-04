@@ -86,8 +86,6 @@
     <string name="largest">Largest</string>
     <string name="dark_theme">Dark theme</string>
     <string name="video_zoom">Video zoom</string>
-    <string name="dynamic_theme">Dynamic color theme</string>
-    <string name="dynamic_theme_description">Apply colors from system wallpaper to the application theme</string>
     <string name="controls_lock">Lock controls</string>
     <string name="controls_unlock">Unlock controls</string>
     <string name="select_playback_speed">Select playback speed</string>
@@ -259,17 +257,13 @@
     <string name="loop_mode_off">Loop: Off</string>
     <string name="loop_mode_one">Loop: One</string>
     <string name="loop_mode_all">Loop: All</string>
-    <string name="app_developer" translatable="false">anilbeesetti</string>
+    <string name="app_developer" translatable="false">divudon21</string>
+    <string name="original_developer" translatable="false">anilbeesetti</string>
+    <string name="credit">Credit</string>
     <string name="by">by %1$s</string>
     <string name="libraries">Libraries</string>
     <string name="github">Github</string>
-    <string name="donate">Donate</string>
     <string name="error_opening_link">No app found to handle this link</string>
-    <string name="support_the_developer_on">Support the developer on %1$s</string>
-    <string name="github_sponsors">GitHub Sponsors</string>
-    <string name="kofi">Ko-fi</string>
-    <string name="paypal">PayPal</string>
-    <string name="upi">UPI</string>
     <string name="media_layout">Media Layout</string>
     <string name="list">List</string>
     <string name="grid">Grid</string>
@@ -580,4 +574,38 @@
     <string name="color_indigo">Electric Indigo</string>
     <string name="color_lime">Vibrant Lime</string>
     <string name="color_sakura">Sakura</string>
+    <string name="color_cobalt">Cobalt Blue</string>
+    <string name="color_mint">Fresh Mint</string>
+    <string name="color_lavender">Soft Lavender</string>
+    <string name="color_coral">Coral Red</string>
+    <string name="color_forest">Forest Green</string>
+    <string name="color_bronze">Warm Bronze</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="updates">Updates</string>
+    <string name="updates_desc">Check for updates and release settings</string>
+    <string name="check_for_updates">Check for updates</string>
+    <string name="check_for_updates_desc">Find the latest available version</string>
+    <string name="checking_for_updates">Checking for updates…</string>
+    <string name="auto_check_updates">Auto check updates</string>
+    <string name="auto_check_updates_desc">Check when the app opens</string>
+    <string name="update_notifications">Update notifications</string>
+    <string name="update_notifications_desc">Notify when an update is found</string>
+    <string name="beta_updates">Beta updates</string>
+    <string name="beta_updates_desc">Include pre-release versions</string>
+    <string name="show_update_popup">Show pop-up</string>
+    <string name="show_update_popup_desc">Show available updates when the app opens</string>
+    <string name="up_to_date_title">You\'re up to date</string>
+    <string name="installed_version_format">Installed: %1$s</string>
+    <string name="update_available_title">Update available</string>
+    <string name="latest_version_format">Latest: %1$s</string>
+    <string name="update_check_failed">Couldn\'t check for updates</string>
+    <string name="download">Download</string>
+    <string name="later">Later</string>
+    <string name="update_notification_channel_name">App updates</string>
+    <string name="update_notification_channel_desc">Notifications when a new Next Player version is available</string>
+    <string name="update_notification_title">Update available: %1$s</string>
+    <string name="update_notification_text">Tap to view or download the latest release</string>
 </resources>
