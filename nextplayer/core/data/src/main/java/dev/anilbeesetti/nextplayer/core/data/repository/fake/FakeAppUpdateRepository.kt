@@ -7,7 +7,7 @@ import dev.anilbeesetti.nextplayer.core.model.UpdateCheckResult
 class FakeAppUpdateRepository(
     var currentInstalledVersion: InstalledAppVersion = InstalledAppVersion(
         versionName = "1.0.0",
-        versionCode = 78L,
+        versionCode = 1L,
     ),
     var resultProvider: suspend (Boolean) -> UpdateCheckResult = {
         UpdateCheckResult.UpToDate(installedVersion = currentInstalledVersion)

@@ -4,8 +4,12 @@ on:
   push:
     branches:
       - main
-      - arena/62d91bc7-next-player-revanced
+      - arena/b9c21ac1-next-player-revanced
   workflow_dispatch:
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   RELEASE_TAG: v1.0.0
@@ -18,8 +22,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          ref: arena/62d91bc7-next-player-revanced
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -39,10 +41,20 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build APKs (arm64-v8a, armeabi-v7a, universal)
+      - name: Run ktlintCheck
         working-directory: nextplayer
         run: |
           chmod +x gradlew
+          ./gradlew ktlintCheck --stacktrace --no-configuration-cache
+
+      - name: Run unit tests
+        working-directory: nextplayer
+        run: |
+          ./gradlew test --stacktrace --no-configuration-cache
+
+      - name: Build APKs (arm64-v8a, armeabi-v7a, x86_64, universal)
+        working-directory: nextplayer
+        run: |
           ./gradlew :app:assembleRelease-with-debug-signing --stacktrace --no-configuration-cache
 
       - name: Collect APKs
@@ -54,6 +66,7 @@ jobs:
           mkdir -p release-apks
           cp "$APK_DIR"/app-arm64-v8a-*.apk "release-apks/NextPlayer-v1.0.0-arm64-v8a.apk"
           cp "$APK_DIR"/app-armeabi-v7a-*.apk "release-apks/NextPlayer-v1.0.0-armeabi-v7a.apk"
+          cp "$APK_DIR"/app-x86_64-*.apk "release-apks/NextPlayer-v1.0.0-x86_64.apk"
           cp "$APK_DIR"/app-universal-*.apk "release-apks/NextPlayer-v1.0.0-universal.apk"
           echo "=== Release APKs ==="
           ls -la release-apks
@@ -65,29 +78,56 @@ jobs:
           path: release-apks/*.apk
 
       - name: Create / update GitHub Release v1.0.0
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f "$RELEASE_TAG" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$RELEASE_TAG"
           NOTES=$(cat <<'EOF'
-          ## NextPlayer v1.0.0
+          ## NextPlayer v1.0.0 (build 1)
+
+          ### Changelog
+          - **In-App Updates (`Settings -> Updates`)**:
+            - Added GitHub Releases update checker for `divudon21/Next-player-revanced` with ABI-aware APK download link selection.
+            - Added settings for auto-checking updates on launch, startup update popup, update notifications (`POST_NOTIFICATIONS`), and beta/pre-release opt-in.
+            - Updated app version metadata to `1.0.0 (build 1)` (`versionCode = 1`, `versionName = "1.0.0"`).
+            - Added update preferences support to settings backup/restore.
+          - **Appearance & Theme Revamp**:
+            - Replaced theme dialog with Material 3 Expressive segmented button selector (`System`, `Light`, `Dark`).
+            - Expanded custom App Theme Colors to 18 palettes (added Cobalt Blue, Fresh Mint, Soft Lavender, Coral Red, Forest Green, and Warm Bronze) with an inline expandable color picker.
+            - Unified theme palette rendering across light, dark, and high-contrast pure black modes (removed system Dynamic Color dependency).
+          - **Player & Subtitle Settings**:
+            - Upgraded player screen orientation and subtitle font pickers to Material 3 Expressive inline controls.
+          - **About & Credits**:
+            - Updated About screen attribution and links to `divudon21/Next-player-revanced` with credit link to upstream `anilbeesetti/nextplayer`.
+          - **CI/CD & Builds**:
+            - Added `x86_64` APK output alongside `arm64-v8a`, `armeabi-v7a`, and `universal`.
 
           ### APK files
-          - **NextPlayer-v1.0.0-universal.apk** — sabhi phones ke liye (saare ABIs)
-          - **NextPlayer-v1.0.0-arm64-v8a.apk** — modern 64-bit phones (recommended, sabse chhota size)
-          - **NextPlayer-v1.0.0-armeabi-v7a.apk** — purane 32-bit phones
+          - **NextPlayer-v1.0.0-universal.apk** — sabhi devices ke liye (all ABIs)
+          - **NextPlayer-v1.0.0-arm64-v8a.apk** — modern 64-bit phones (recommended, smallest size)
+          - **NextPlayer-v1.0.0-armeabi-v7a.apk** — older 32-bit phones
+          - **NextPlayer-v1.0.0-x86_64.apk** — 64-bit x86 tablets, Chromebooks, and emulators
 
-          Release build (minify + shrink) signed with bundled debug signing config.
+          > **Note:** Since `versionCode` was reset to `1` (`1.0.0 (build 1)`), please uninstall any previous `v1.0.0 (build 78)` build before installing this APK.
+          > Release build (minify + shrink) signed with bundled debug signing config.
           EOF
           )
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG exists, uploading assets (clobber)"
+            echo "Release $RELEASE_TAG exists, updating notes and uploading assets (clobber)"
+            gh release edit "$RELEASE_TAG" \
+              --title "NextPlayer v1.0.0" \
+              --notes "$NOTES"
             gh release upload "$RELEASE_TAG" release-apks/*.apk --clobber
           else
             echo "Creating release $RELEASE_TAG"
             gh release create "$RELEASE_TAG" release-apks/*.apk \
               --title "NextPlayer v1.0.0" \
-              --target "${GITHUB_REF_NAME}" \
+              --target "$GITHUB_SHA" \
               --notes "$NOTES"
           fi
           gh release view "$RELEASE_TAG"
