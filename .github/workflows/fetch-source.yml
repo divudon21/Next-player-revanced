@@ -1,0 +1,303 @@
+name: Fetch Source from Gofile
+
+on:
+  push:
+    branches:
+      - arena/b9c21ac1-next-player-revanced
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: arena/b9c21ac1-next-player-revanced
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright
+        run: |
+          pip install --quiet playwright requests
+          if [ ! -x /usr/bin/google-chrome ] && [ ! -x /usr/bin/chromium ]; then
+            playwright install chromium
+          fi
+
+      - name: Download zip from Gofile
+        id: download
+        run: |
+          cat <<'PYEOF' > /tmp/dl_gofile.py
+          import hashlib
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          import time
+          import requests
+
+          CONTENT_ID = "GVl6GUFD"
+          PAGE_URL = f"https://gofile.io/d/{CONTENT_ID}"
+          OUT_ZIP = "/tmp/src.zip"
+          LOG_LINES = []
+
+          def log(msg):
+              print(msg, flush=True)
+              LOG_LINES.append(str(msg))
+
+          def verify_zip(path):
+              if not os.path.exists(path) or os.path.getsize(path) < 10000:
+                  return False
+              res = subprocess.run(["unzip", "-t", path], capture_output=True)
+              return res.returncode == 0
+
+          def extract_links_from_json(data):
+              links = []
+              def walk(obj):
+                  if isinstance(obj, dict):
+                      if obj.get("type") == "file" and obj.get("link"):
+                          links.append((obj.get("name", ""), obj["link"]))
+                      for v in obj.values():
+                          walk(v)
+                  elif isinstance(obj, list):
+                      for v in obj:
+                          walk(v)
+              walk(data)
+              return links
+
+          def try_curl_download(link, token, ua):
+              log(f"Downloading via curl: {link}")
+              cmd = [
+                  "curl", "-fSL", "--retry", "3", "--connect-timeout", "30",
+                  "-A", ua,
+                  "-H", "Referer: https://gofile.io/",
+                  "-H", f"Cookie: accountToken={token}",
+                  link, "-o", OUT_ZIP
+              ]
+              res = subprocess.run(cmd, capture_output=True, text=True)
+              log(f"curl exit={res.returncode}, size={os.path.getsize(OUT_ZIP) if os.path.exists(OUT_ZIP) else 0}")
+              if verify_zip(OUT_ZIP):
+                  return True
+              if res.stderr:
+                  log(res.stderr[:500])
+              return False
+
+          # Method 1: API with dynamic wt.obf.js salt extraction
+          try:
+              ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+              lang = "en-US"
+              acc = requests.post("https://api.gofile.io/accounts", headers={"User-Agent": ua}, timeout=20).json()
+              token = acc.get("data", {}).get("token", "")
+              log(f"API account status={acc.get('status')} token_len={len(token)}")
+              if token:
+                  wt_js = requests.get("https://gofile.io/dist/js/wt.obf.js", headers={"User-Agent": ua}, timeout=20).text
+                  # Find candidate salts (hex strings or short strings) or evaluate generateWT via node if possible
+                  salts = list(dict.fromkeys(re.findall(r'["\']([0-9a-fA-F]{10,32})["\']', wt_js)))
+                  log(f"Found {len(salts)} candidate salts in wt.obf.js")
+                  bucket = str(int(time.time() // 14400))
+                  for salt in salts[:10]:
+                      raw = f"{ua}::{lang}::{token}::{bucket}::{salt}"
+                      wt = hashlib.sha256(raw.encode()).hexdigest()
+                      resp = requests.get(
+                          f"https://api.gofile.io/contents/{CONTENT_ID}",
+                          params={"contentFilter": "", "page": "1", "pageSize": "1000", "sortField": "name", "sortDirection": "1"},
+                          headers={
+                              "User-Agent": ua,
+                              "Accept": "*/*",
+                              "Authorization": f"Bearer {token}",
+                              "X-Website-Token": wt,
+                              "X-BL": lang,
+                              "Origin": "https://gofile.io",
+                              "Referer": "https://gofile.io/",
+                          },
+                          timeout=20,
+                      )
+                      j = resp.json()
+                      log(f"Salt {salt[:6]}... -> status={j.get('status')}")
+                      if j.get("status") == "ok":
+                          links = extract_links_from_json(j)
+                          log(f"Extracted links: {links}")
+                          for name, link in links:
+                              if try_curl_download(link, token, ua):
+                                  log("SUCCESS via Method 1!")
+                                  sys.exit(0)
+                          break
+          except Exception as e:
+              log(f"Method 1 exception: {e}")
+
+          # Method 2: Playwright headless browser
+          try:
+              from playwright.sync_api import sync_playwright
+
+              with sync_playwright() as p:
+                  launch_kwargs = {
+                      "headless": True,
+                      "args": ["--no-sandbox", "--disable-dev-shm-usage", "--disable-blink-features=AutomationControlled"],
+                  }
+                  if os.path.exists("/usr/bin/google-chrome"):
+                      launch_kwargs["executable_path"] = "/usr/bin/google-chrome"
+                  elif os.path.exists("/usr/bin/chromium"):
+                      launch_kwargs["executable_path"] = "/usr/bin/chromium"
+
+                  browser = p.chromium.launch(**launch_kwargs)
+                  ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                  context = browser.new_context(user_agent=ua, accept_downloads=True)
+                  page = context.new_page()
+
+                  captured_json = []
+                  captured_tokens = []
+
+                  def on_request(req):
+                      if "api.gofile.io/contents" in req.url:
+                          auth = req.headers.get("authorization", "")
+                          if auth.startswith("Bearer "):
+                              captured_tokens.append(auth.split(" ", 1)[1])
+
+                  def on_response(resp):
+                      if "api.gofile.io/contents" in resp.url:
+                          try:
+                              captured_json.append(resp.json())
+                          except Exception as ex:
+                              log(f"JSON parse err: {ex}")
+
+                  page.on("request", on_request)
+                  page.on("response", on_response)
+
+                  log(f"Navigating to {PAGE_URL}...")
+                  page.goto(PAGE_URL, wait_until="networkidle", timeout=60000)
+                  page.wait_for_timeout(4000)
+
+                  token = ""
+                  if captured_tokens:
+                      token = captured_tokens[-1]
+                  if not token:
+                      for c in context.cookies():
+                          if c.get("name") == "accountToken":
+                              token = c.get("value", "")
+                  if not token:
+                      token = page.evaluate("() => localStorage.getItem('accountToken') || ''") or ""
+
+                  log(f"Captured responses={len(captured_json)}, token_len={len(token)}")
+
+                  for j in captured_json:
+                      log(f"Captured API status={j.get('status')}")
+                      links = extract_links_from_json(j)
+                      for name, link in links:
+                          if try_curl_download(link, token, ua):
+                              log("SUCCESS via Method 2 (API intercept)!")
+                              browser.close()
+                              sys.exit(0)
+
+                  # Fallback: click Download button via Playwright
+                  log("Trying UI Download button fallback...")
+                  selectors = [
+                      "button:has-text('Download')",
+                      "a:has-text('Download')",
+                      "[title='Download']",
+                      ".item_download",
+                  ]
+                  for sel in selectors:
+                      loc = page.locator(sel)
+                      if loc.count() > 0:
+                          try:
+                              with page.expect_download(timeout=60000) as dl_info:
+                                  loc.first.click()
+                              dl = dl_info.value
+                              dl.save_as(OUT_ZIP)
+                              log(f"Saved Playwright download: {os.path.getsize(OUT_ZIP)} bytes")
+                              if verify_zip(OUT_ZIP):
+                                  log("SUCCESS via Method 2 (UI download)!")
+                                  browser.close()
+                                  sys.exit(0)
+                          except Exception as ex:
+                              log(f"Selector {sel} click failed: {ex}")
+
+                  log("Page title: " + page.title())
+                  log("Body text snippet: " + page.inner_text("body")[:500])
+                  browser.close()
+          except Exception as e:
+              log(f"Method 2 exception: {e}")
+
+          with open("/tmp/fetch-error.log", "w") as f:
+              f.write("\n".join(LOG_LINES))
+          sys.exit(1)
+          PYEOF
+          python3 /tmp/dl_gofile.py
+
+      - name: Commit debug log on download failure
+        if: failure()
+        run: |
+          cp /tmp/fetch-error.log fetch-error.log || echo "No log" > fetch-error.log
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add fetch-error.log
+          git commit -m "Debug: gofile download error log [skip ci]" || true
+          git push origin HEAD:arena/b9c21ac1-next-player-revanced
+
+      - name: Extract and sync source into repository
+        run: |
+          set -euo pipefail
+          rm -f fetch-error.log
+          rm -rf /tmp/src && mkdir -p /tmp/src
+          unzip -o -q /tmp/src.zip -d /tmp/src
+          rm -f /tmp/src.zip
+
+          echo "=== Top-level extracted entries ==="
+          ls -la /tmp/src
+
+          COUNT=$(ls -A /tmp/src | wc -l)
+          FIRST=$(ls -A /tmp/src | head -n 1)
+          if [ "$COUNT" = "1" ] && [ -d "/tmp/src/$FIRST" ] && [ "$FIRST" != "nextplayer" ]; then
+            SRCROOT="/tmp/src/$FIRST"
+          else
+            SRCROOT="/tmp/src"
+          fi
+
+          echo "SRCROOT=$SRCROOT"
+          ls -la "$SRCROOT"
+
+          if [ -d "$SRCROOT/.github" ]; then
+            rm -rf "$GITHUB_WORKSPACE/.gofile_github_backup"
+            cp -r "$SRCROOT/.github" "$GITHUB_WORKSPACE/.gofile_github_backup"
+          fi
+
+          if [ -d "$SRCROOT/nextplayer" ] && [ -f "$SRCROOT/nextplayer/settings.gradle.kts" ]; then
+            echo "Syncing nextplayer/ subdirectory..."
+            rsync -a --delete --exclude='.git' "$SRCROOT/nextplayer/" "$GITHUB_WORKSPACE/nextplayer/"
+            for item in "$SRCROOT"/* "$SRCROOT"/.[!.]*; do
+              [ -e "$item" ] || continue
+              base=$(basename "$item")
+              case "$base" in
+                .|..|.git|.github|nextplayer) continue ;;
+                *) cp -rf "$item" "$GITHUB_WORKSPACE/" ;;
+              esac
+            done
+          elif [ -f "$SRCROOT/settings.gradle.kts" ]; then
+            echo "Zip root is Gradle project; syncing into nextplayer/..."
+            rsync -a --delete --exclude='.git' --exclude='.github' "$SRCROOT/" "$GITHUB_WORKSPACE/nextplayer/"
+          else
+            echo "Unknown zip layout; copying into gofile_extracted/"
+            rm -rf "$GITHUB_WORKSPACE/gofile_extracted"
+            mkdir -p "$GITHUB_WORKSPACE/gofile_extracted"
+            rsync -a --exclude='.git' --exclude='.github' "$SRCROOT/" "$GITHUB_WORKSPACE/gofile_extracted/"
+          fi
+
+          rm -f "$GITHUB_WORKSPACE/.github/workflows/fetch-source.yml"
+
+      - name: Commit and push updated source
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Fetch Next-player-revanced-source.zip from Gofile"
+          git push origin HEAD:arena/b9c21ac1-next-player-revanced
