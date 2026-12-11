@@ -1,4 +1,4 @@
-![Next player banner](fastlane/metadata/android/en-US/images/featureGraphic.png)
+![Next player banner](nextplayer/fastlane/metadata/android/en-US/images/tvBanner.png)
 
 # Next Player
 
