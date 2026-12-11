@@ -274,6 +274,7 @@ private fun CheckForUpdatesPreference(
 
     val subtitleText = when {
         isChecking -> stringResource(id = R.string.checking_for_updates)
+
         checkResult is UpdateCheckResult.UpToDate ->
             stringResource(id = R.string.up_to_date_title)
 

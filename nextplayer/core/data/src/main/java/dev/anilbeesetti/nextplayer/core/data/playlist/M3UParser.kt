@@ -385,6 +385,7 @@ private fun PendingEntryMetadata.withExtVlcOpt(line: String): PendingEntryMetada
         -> mapOf(rawKey to value)
 
         "http-header" -> HttpHeaderSanitizer.parseHeaderBlock(value)
+
         else -> return this
     }
     return copy(
