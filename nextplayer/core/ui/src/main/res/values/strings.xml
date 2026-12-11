@@ -631,4 +631,23 @@
     <string name="update_notification_channel_desc">Notifications when a new Next Player version is available</string>
     <string name="update_notification_title">Update available: %1$s</string>
     <string name="update_notification_text">Tap to view or download the latest release</string>
+    <string name="hdr_format_dolby_vision">Dolby Vision</string>
+    <string name="hdr_format_hdr10_plus">HDR10+</string>
+    <string name="hdr_format_hdr10">HDR10</string>
+    <string name="hdr_format_hlg">HLG</string>
+    <string name="hdr_format_hdr">HDR</string>
+    <string name="hdr_format_sdr">SDR</string>
+    <string name="shizuku_permission">Shizuku permission</string>
+    <string name="shizuku_permission_allow">Allow</string>
+    <string name="shizuku_permission_open">Open</string>
+    <string name="shizuku_permission_setup">Setup</string>
+    <string name="shizuku_permission_allow_desc">Allow Shizuku permission to enable Tunneled playback and hardware HDR assistance.</string>
+    <string name="shizuku_permission_open_manager_desc">Authorization is needed in Shizuku. Tap to open Shizuku and allow Next Player.</string>
+    <string name="shizuku_permission_not_running_desc">Shizuku is not running. Tap to open Shizuku and start the service.</string>
+    <string name="shizuku_permission_not_installed_desc">Shizuku permission is required for Tunneled playback. Install and start Shizuku, then tap to allow.</string>
+    <string name="tunneled_playback_requires_shizuku">Requires Shizuku permission. %1$s</string>
+    <string name="shizuku_start_service_toast">Start the Shizuku service, then return and allow permission.</string>
+    <string name="shizuku_authorize_in_manager_toast">Allow Next Player inside Shizuku, then return.</string>
+    <string name="shizuku_not_installed_toast">Install and start Shizuku to grant permission.</string>
+    <string name="shizuku_update_required_toast">Update Shizuku to version 11 or higher.</string>
 </resources>

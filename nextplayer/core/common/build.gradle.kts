@@ -26,6 +26,8 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.rikka.shizuku.api)
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.ktx)
     implementation(libs.kotlinx.coroutines.android)

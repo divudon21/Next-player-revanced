@@ -39,8 +39,8 @@ kotlin {
 
 dependencies {
 
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
+    implementation(libs.rikka.shizuku.api)
+    implementation(libs.rikka.shizuku.provider)
 
     implementation(project(":core:common"))
     implementation(project(":core:ui"))

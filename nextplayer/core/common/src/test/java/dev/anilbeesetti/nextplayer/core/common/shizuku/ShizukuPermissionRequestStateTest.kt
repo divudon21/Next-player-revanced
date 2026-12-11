@@ -1,4 +1,4 @@
-package dev.anilbeesetti.nextplayer.feature.player.hdr
+package dev.anilbeesetti.nextplayer.core.common.shizuku
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

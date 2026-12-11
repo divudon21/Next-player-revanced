@@ -1,11 +1,13 @@
 package dev.anilbeesetti.nextplayer.feature.player.service
 
 import android.os.Bundle
+import dev.anilbeesetti.nextplayer.feature.player.model.ActiveHdrFormat
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderRecoveryStatus
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderTrackType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -88,5 +90,39 @@ class DecoderServiceStateTest {
             "invalid",
         )
         assertNull(extras.decoderMode(CustomCommands.AUDIO_DECODER_MODE_KEY))
+    }
+
+    @Test
+    fun extrasCarryActiveStreamInfoBadges() {
+        val extras = Bundle().apply {
+            putString(
+                CustomCommands.ACTIVE_STREAM_HDR_FORMAT_KEY,
+                ActiveHdrFormat.HDR10_PLUS.name,
+            )
+            putString(
+                CustomCommands.ACTIVE_STREAM_CODEC_NAME_KEY,
+                "HEVC",
+            )
+            putLong(
+                CustomCommands.ACTIVE_STREAM_BITRATE_BPS_KEY,
+                18_500_000L,
+            )
+        }
+        val state = extras.decoderServiceState()
+        assertEquals(
+            ActiveHdrFormat.HDR10_PLUS,
+            state.activeStreamInfo.hdrFormat,
+        )
+        assertEquals(
+            "HEVC",
+            state.activeStreamInfo.codecName,
+        )
+        assertEquals(
+            18_500_000L,
+            state.activeStreamInfo.bitrateBps,
+        )
+
+        val emptyState = Bundle().decoderServiceState()
+        assertTrue(emptyState.activeStreamInfo.isEmpty)
     }
 }

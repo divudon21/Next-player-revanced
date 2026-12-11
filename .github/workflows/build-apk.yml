@@ -124,7 +124,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
               echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
@@ -139,8 +139,9 @@ jobs:
           ## NextPlayer ${VERSION_NAME} (build ${VERSION_CODE})
 
           ### Changelog
-          - Added a **Video Quality** button in the player top bar right next to the **HW/Decoder** button with **Auto** (adaptive bitrate), **None** (disable video track while keeping audio and subtitles active), and real stream quality options, plus automatic reset to **Auto** when switching videos or IPTV channels.
-          - Made all 18 **App color** selector buttons uniform in size (matching the compact single-line button height) and slightly increased top and bottom grid padding for balanced spacing.
+          - Added live boxed stream badges beside **Select decoders** showing the active HDR/SDR output format (**HDR**, **HDR10**, **HDR10+**, **HLG**, **Dolby Vision**, or **SDR**), video codec, and bitrate based on what the device, active decoder, and display are actually running.
+          - Disabled the **High contrast dark theme** switch in **Appearance** settings whenever light theme is active so it cannot be toggled on or off in light mode.
+          - Added a conditional **Shizuku permission** setting in **Player** settings (visible only until granted, and opening Shizuku Manager or showing setup guidance when Shizuku is stopped or not installed) and prevented **Tunneled playback** from being enabled without Shizuku permission.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then

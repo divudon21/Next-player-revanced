@@ -5,6 +5,8 @@ import android.os.Bundle
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
+import dev.anilbeesetti.nextplayer.feature.player.model.ActiveHdrFormat
+import dev.anilbeesetti.nextplayer.feature.player.model.ActiveStreamInfo
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderRecoveryState
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderRecoveryStatus
@@ -63,6 +65,9 @@ enum class CustomCommands(val customAction: String) {
         const val DECODER_RECOVERY_STATUS_KEY = "decoder_recovery_status"
         const val DECODER_RECOVERY_TRACK_TYPE_KEY = "decoder_recovery_track_type"
         const val UNSUPPORTED_DECODER_MODE_KEY = "unsupported_decoder_mode"
+        const val ACTIVE_STREAM_HDR_FORMAT_KEY = "active_stream_hdr_format"
+        const val ACTIVE_STREAM_CODEC_NAME_KEY = "active_stream_codec_name"
+        const val ACTIVE_STREAM_BITRATE_BPS_KEY = "active_stream_bitrate_bps"
     }
 }
 
@@ -255,6 +260,14 @@ internal fun Bundle.decoderServiceState(): DecoderServiceState {
         ?: DecoderRecoveryStatus.NONE
     val trackType = getString(CustomCommands.DECODER_RECOVERY_TRACK_TYPE_KEY)
         ?.let { value -> DecoderTrackType.entries.find { it.name == value } }
+    val hdrFormat = getString(CustomCommands.ACTIVE_STREAM_HDR_FORMAT_KEY)
+        ?.let { value -> ActiveHdrFormat.entries.find { it.name == value } }
+    val codecName = getString(CustomCommands.ACTIVE_STREAM_CODEC_NAME_KEY)
+        ?.takeIf { it.isNotBlank() }
+    val bitrateBps = getLong(
+        CustomCommands.ACTIVE_STREAM_BITRATE_BPS_KEY,
+        -1L,
+    ).takeIf { it > 0L }
     return DecoderServiceState(
         videoMode = videoMode,
         audioMode = audioMode,
@@ -262,6 +275,11 @@ internal fun Bundle.decoderServiceState(): DecoderServiceState {
             status = status,
             trackType = trackType,
             unsupportedMode = decoderMode(CustomCommands.UNSUPPORTED_DECODER_MODE_KEY),
+        ),
+        activeStreamInfo = ActiveStreamInfo(
+            hdrFormat = hdrFormat,
+            codecName = codecName,
+            bitrateBps = bitrateBps,
         ),
     )
 }

@@ -70,6 +70,9 @@ class AppearancePreferencesViewModel(
 
     private fun toggleUseHighContrastDarkTheme() {
         viewModelScope.launch {
+            if (preferencesRepository.applicationPreferences.value.themeConfig == ThemeConfig.OFF) {
+                return@launch
+            }
             preferencesRepository.updateApplicationPreferences {
                 it.copy(useHighContrastDarkTheme = !it.useHighContrastDarkTheme)
             }

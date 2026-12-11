@@ -3,6 +3,9 @@ package dev.anilbeesetti.nextplayer.core.ui.components
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.tooling.preview.Preview
 import dev.anilbeesetti.nextplayer.core.ui.designsystem.NextIcons
 
@@ -19,7 +22,9 @@ fun PreferenceSwitch(
     isLastItem: Boolean = false,
 ) {
     PreferenceItem(
-        modifier = modifier,
+        modifier = modifier.semantics {
+            toggleableState = ToggleableState(isChecked)
+        },
         title = title,
         description = description,
         icon = icon,

@@ -6,6 +6,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import dev.anilbeesetti.nextplayer.core.common.Logger
 import dev.anilbeesetti.nextplayer.core.common.di.DiQualifiers
+import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuPermissionController
 import dev.anilbeesetti.nextplayer.core.data.repository.NetworkConnectionRepository
 import dev.anilbeesetti.nextplayer.core.media.network.keys.SshKeyStore
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +28,8 @@ class NextPlayerApplication :
 
     private val sshKeyStore: SshKeyStore by inject()
 
+    private val shizukuPermissionController: ShizukuPermissionController by inject()
+
     private val applicationScope: CoroutineScope by inject(
         qualifier = named(DiQualifiers.APPLICATION_SCOPE),
     )
@@ -37,6 +40,7 @@ class NextPlayerApplication :
             allowOverride(override = false)
             androidContext(androidContext = this@NextPlayerApplication)
         }
+        shizukuPermissionController.refresh()
         applicationScope.launch {
             runCatching {
                 initializeSshKeyStore(

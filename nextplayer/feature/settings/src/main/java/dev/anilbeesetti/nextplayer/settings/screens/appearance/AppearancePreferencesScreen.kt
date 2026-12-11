@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -151,10 +152,16 @@ internal fun AppearancePreferencesScreenContent(
                     },
                     isFirstItem = true,
                 )
+                val isDarkTheme = when (state.preferences.themeConfig) {
+                    ThemeConfig.SYSTEM -> isSystemInDarkTheme()
+                    ThemeConfig.OFF -> false
+                    ThemeConfig.ON -> true
+                }
                 PreferenceSwitch(
                     title = stringResource(id = R.string.high_contrast_dark_theme),
                     description = stringResource(id = R.string.high_contrast_dark_theme_desc),
                     icon = NextIcons.Contrast,
+                    enabled = isDarkTheme,
                     isChecked = state.preferences.useHighContrastDarkTheme,
                     onClick = {
                         onAction(AppearancePreferencesEvent.ToggleUseHighContrastDarkTheme)

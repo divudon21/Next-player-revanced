@@ -15,8 +15,8 @@ android {
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         applicationId = "dev.anilbeesetti.nextplayer"
-        versionCode = 6
-        versionName = "1.0.3"
+        versionCode = 7
+        versionName = "1.0.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
     }
@@ -108,7 +108,7 @@ kotlin {
 
 dependencies {
 
-    implementation("dev.rikka.shizuku:provider:13.1.5")
+    implementation(libs.rikka.shizuku.provider)
 
     implementation(project(":core:common"))
     implementation(project(":core:data"))

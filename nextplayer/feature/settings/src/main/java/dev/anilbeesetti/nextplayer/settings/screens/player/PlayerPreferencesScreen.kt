@@ -1,5 +1,8 @@
 package dev.anilbeesetti.nextplayer.settings.screens.player
 
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -27,6 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonGroup
@@ -44,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,8 +69,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.anilbeesetti.nextplayer.core.common.extensions.isPipFeatureSupported
+import dev.anilbeesetti.nextplayer.core.common.shizuku.SHIZUKU_MANAGER_PACKAGE_NAME
+import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuRequestOutcome
+import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuStatus
 import dev.anilbeesetti.nextplayer.core.model.ControlButtonsPosition
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import dev.anilbeesetti.nextplayer.core.model.Resume
@@ -74,6 +85,7 @@ import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.components.ClickablePreferenceItem
 import dev.anilbeesetti.nextplayer.core.ui.components.ListSectionTitle
 import dev.anilbeesetti.nextplayer.core.ui.components.NextTopAppBar
+import dev.anilbeesetti.nextplayer.core.ui.components.PreferenceItem
 import dev.anilbeesetti.nextplayer.core.ui.components.PreferenceSlider
 import dev.anilbeesetti.nextplayer.core.ui.components.PreferenceSwitch
 import dev.anilbeesetti.nextplayer.core.ui.components.RadioTextButton
@@ -91,9 +103,47 @@ import kotlinx.coroutines.delay
 @Composable
 fun PlayerPreferencesScreen(viewModel: PlayerPreferencesViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isShizukuInstalled by remember {
+        mutableStateOf(isShizukuManagerInstalled(context))
+    }
+
+    DisposableEffect(
+        lifecycleOwner,
+        context,
+    ) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isShizukuInstalled = isShizukuManagerInstalled(context)
+                viewModel.onAction(PlayerPreferencesUiEvent.RefreshShizukuStatus)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(
+        viewModel,
+        context,
+    ) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is PlayerPreferencesUiEffect.ShizukuRequestResult -> {
+                    handleShizukuRequestOutcome(
+                        context = context,
+                        outcome = effect.outcome,
+                    )
+                }
+            }
+        }
+    }
 
     PlayerPreferencesScreenContent(
         state = state,
+        isShizukuInstalled = isShizukuInstalled,
         onAction = viewModel::onAction,
     )
 }
@@ -103,8 +153,9 @@ fun PlayerPreferencesScreen(viewModel: PlayerPreferencesViewModel) {
     ExperimentalMaterial3ExpressiveApi::class,
 )
 @Composable
-private fun PlayerPreferencesScreenContent(
+internal fun PlayerPreferencesScreenContent(
     state: PlayerPreferencesUiState,
+    isShizukuInstalled: Boolean = true,
     onAction: (PlayerPreferencesUiEvent) -> Unit,
 ) {
     val listFocusRequester = rememberTvListFocusRequester()
@@ -249,11 +300,28 @@ private fun PlayerPreferencesScreenContent(
                     isChecked = state.preferences.autoplay,
                     onClick = { onAction(PlayerPreferencesUiEvent.ToggleAutoplay) },
                 )
+                if (!state.shizukuStatus.isPermissionGranted) {
+                    ShizukuPermissionPreference(
+                        shizukuStatus = state.shizukuStatus,
+                        isShizukuInstalled = isShizukuInstalled,
+                        onClick = { onAction(PlayerPreferencesUiEvent.RequestShizukuPermission) },
+                    )
+                }
+                val tunneledDescription = if (state.shizukuStatus.isPermissionGranted) {
+                    stringResource(id = R.string.tunneled_playback_description)
+                } else {
+                    stringResource(
+                        id = R.string.tunneled_playback_requires_shizuku,
+                        stringResource(id = R.string.tunneled_playback_description),
+                    )
+                }
                 PreferenceSwitch(
                     title = stringResource(id = R.string.tunneled_playback),
-                    description = stringResource(id = R.string.tunneled_playback_description),
+                    description = tunneledDescription,
                     icon = NextIcons.Decoder,
-                    isChecked = state.preferences.enableTunneledPlayback,
+                    enabled = state.shizukuStatus.isPermissionGranted,
+                    isChecked = state.preferences.enableTunneledPlayback &&
+                        state.shizukuStatus.isPermissionGranted,
                     onClick = { onAction(PlayerPreferencesUiEvent.ToggleTunneledPlayback) },
                 )
                 if (LocalContext.current.isPipFeatureSupported) {
@@ -611,6 +679,120 @@ private fun ScreenOrientation.toggleIcon(selected: Boolean): ImageVector = when 
 
     ScreenOrientation.VIDEO_ORIENTATION ->
         if (selected) NextIcons.VideoOrientation else NextIcons.VideoOrientationOutline
+}
+
+@Composable
+private fun ShizukuPermissionPreference(
+    shizukuStatus: ShizukuStatus,
+    isShizukuInstalled: Boolean,
+    onClick: () -> Unit,
+) {
+    val description = when {
+        !shizukuStatus.isBinderAlive -> stringResource(
+            id = if (isShizukuInstalled) {
+                R.string.shizuku_permission_not_running_desc
+            } else {
+                R.string.shizuku_permission_not_installed_desc
+            },
+        )
+
+        shizukuStatus.shouldShowRationale -> stringResource(
+            id = R.string.shizuku_permission_open_manager_desc,
+        )
+
+        else -> stringResource(id = R.string.shizuku_permission_allow_desc)
+    }
+    val actionLabel = stringResource(
+        id = when {
+            !shizukuStatus.isBinderAlive && !isShizukuInstalled -> R.string.shizuku_permission_setup
+
+            !shizukuStatus.isBinderAlive || shizukuStatus.shouldShowRationale ->
+                R.string.shizuku_permission_open
+
+            else -> R.string.shizuku_permission_allow
+        },
+    )
+    PreferenceItem(
+        title = stringResource(id = R.string.shizuku_permission),
+        description = description,
+        icon = NextIcons.Security,
+        enabled = true,
+        onClick = onClick,
+        trailingContent = {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(
+                        horizontal = 12.dp,
+                        vertical = 6.dp,
+                    ),
+                )
+            }
+        },
+    )
+}
+
+private fun isShizukuManagerInstalled(context: Context): Boolean = context.packageManager
+    .getLaunchIntentForPackage(SHIZUKU_MANAGER_PACKAGE_NAME) != null
+
+private fun handleShizukuRequestOutcome(context: Context, outcome: ShizukuRequestOutcome) {
+    when (outcome) {
+        ShizukuRequestOutcome.ALREADY_GRANTED,
+        ShizukuRequestOutcome.REQUEST_SENT,
+        -> Unit
+
+        ShizukuRequestOutcome.BINDER_UNAVAILABLE -> {
+            if (!launchShizukuManager(context)) {
+                Toast.makeText(
+                    context,
+                    R.string.shizuku_not_installed_toast,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                Toast.makeText(
+                    context,
+                    R.string.shizuku_start_service_toast,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+
+        ShizukuRequestOutcome.RATIONALE_REQUIRED -> {
+            launchShizukuManager(context)
+            Toast.makeText(
+                context,
+                R.string.shizuku_authorize_in_manager_toast,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+
+        ShizukuRequestOutcome.UNSUPPORTED_VERSION -> {
+            launchShizukuManager(context)
+            Toast.makeText(
+                context,
+                R.string.shizuku_update_required_toast,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+}
+
+private fun launchShizukuManager(context: Context): Boolean {
+    val intent = context.packageManager
+        .getLaunchIntentForPackage(SHIZUKU_MANAGER_PACKAGE_NAME)
+        ?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        ?: return false
+    return runCatching {
+        context.startActivity(intent)
+        true
+    }.getOrDefault(false)
 }
 
 @DayNightPreview
