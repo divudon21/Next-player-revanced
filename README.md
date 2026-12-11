@@ -6,11 +6,6 @@
 [![Latest Release](https://img.shields.io/github/v/release/divudon21/Next-player-revanced?label=Latest&color=238636&labelColor=24292F&logo=github&style=for-the-badge)](https://github.com/divudon21/Next-player-revanced/releases/latest)
 [![All Releases](https://img.shields.io/badge/Releases-Browse%20All-1F6FEB?labelColor=24292F&logo=github&style=for-the-badge)](https://github.com/divudon21/Next-player-revanced/releases)
 
-## Releases
-
-- **[Pre-release (Beta) Builds](https://github.com/divudon21/Next-player-revanced/releases?q=prerelease%3Atrue)** — Opens the GitHub Pre-releases section ([`v1.0.1-beta.1`](https://github.com/divudon21/Next-player-revanced/releases/tag/v1.0.1-beta.1)) with beta APK downloads.
-- **[Latest Stable Release](https://github.com/divudon21/Next-player-revanced/releases/latest)** — Opens the stable release ([`v1.0.0`](https://github.com/divudon21/Next-player-revanced/releases/tag/v1.0.0)).
-
 ## Player intent API
 
 Next Player supports MX Player-compatible VIEW intents, with additional playback
@@ -58,15 +53,9 @@ and compatibility details.
 ## Contributing
 
 Contributions are welcome!
-## Credits
 
-### Open Source Projects
-
-- [Findroid](https://github.com/jarnedemeulemeester/findroid)
-- [Just (Video) Player](https://github.com/moneytoo/Player)
-- [LibreTube](https://github.com/libre-tube/LibreTube)
-- [ReadYou](https://github.com/Ashinch/ReadYou)
-- [Seal](https://github.com/JunkFood02/Seal)
+## Main Repository
+(https://github.com/anilbeesetti/nextplayer)
 
 ## License
 
