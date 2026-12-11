@@ -1,31 +1,49 @@
 package dev.anilbeesetti.nextplayer.feature.player.service
 
 import android.media.MediaDrm
+import android.net.Uri
 import android.os.Looper
+import android.os.SystemClock
+import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.DrmInitData
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSourceInputStream
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.StatsDataSource
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.drm.DefaultDrmSessionManager
 import androidx.media3.exoplayer.drm.DrmSession
 import androidx.media3.exoplayer.drm.DrmSessionEventListener
 import androidx.media3.exoplayer.drm.DrmSessionManager
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
+import androidx.media3.exoplayer.drm.DrmUtil
 import androidx.media3.exoplayer.drm.ErrorStateDrmSession
+import androidx.media3.exoplayer.drm.ExoMediaDrm
 import androidx.media3.exoplayer.drm.FrameworkMediaDrm
 import androidx.media3.exoplayer.drm.HttpMediaDrmCallback
 import androidx.media3.exoplayer.drm.LocalMediaDrmCallback
+import androidx.media3.exoplayer.drm.MediaDrmCallback
+import androidx.media3.exoplayer.drm.MediaDrmCallbackException
 import androidx.media3.exoplayer.drm.UnsupportedDrmException
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.extractor.mp4.PsshAtomUtil
+import dev.anilbeesetti.nextplayer.core.model.ClearKeyParser
 import dev.anilbeesetti.nextplayer.core.model.HttpHeaderSanitizer
 import dev.anilbeesetti.nextplayer.core.model.StreamPlaybackSpec
 import dev.anilbeesetti.nextplayer.feature.player.utils.clearKeyPayloadJson
 import dev.anilbeesetti.nextplayer.feature.player.utils.streamPlaybackSpec
+import java.nio.ByteBuffer
+import java.util.Base64
 import java.util.Locale
 import java.util.UUID
+import org.json.JSONObject
 
 @UnstableApi
 internal class StreamDrmSessionManagerProvider(
@@ -39,7 +57,7 @@ internal class StreamDrmSessionManagerProvider(
 
         if (!clearKeyJson.isNullOrBlank()) {
             val callback = LocalMediaDrmCallback(clearKeyJson.toByteArray(Charsets.UTF_8))
-            return DefaultDrmSessionManager.Builder()
+            val manager = DefaultDrmSessionManager.Builder()
                 .setUuidAndExoMediaDrmProvider(
                     C.CLEARKEY_UUID,
                     FrameworkMediaDrm.DEFAULT_PROVIDER,
@@ -47,6 +65,11 @@ internal class StreamDrmSessionManagerProvider(
                 .setMultiSession(drmConfig?.multiSession ?: true)
                 .setPlayClearSamplesWithoutKeys(true)
                 .build(callback)
+            return ClearKeyCompatDrmSessionManager(
+                delegate = manager,
+                clearKeyJson = clearKeyJson,
+                hasRemoteLicense = false,
+            )
         }
 
         if (drmConfig != null) {
@@ -59,6 +82,27 @@ internal class StreamDrmSessionManagerProvider(
                 drmConfig = drmConfig,
                 spec = spec,
             )
+            if (resolvedUuid == C.CLEARKEY_UUID) {
+                val callback = ResilientClearKeyMediaDrmCallback(
+                    defaultLicenseUrl = drmConfig.licenseUri?.toString(),
+                    forceDefaultLicenseUrl = drmConfig.forceDefaultLicenseUri,
+                    dataSourceFactory = licenseDataSourceFactory,
+                    initialProperties = drmConfig.licenseRequestHeaders,
+                )
+                val manager = DefaultDrmSessionManager.Builder()
+                    .setUuidAndExoMediaDrmProvider(
+                        C.CLEARKEY_UUID,
+                        FrameworkMediaDrm.DEFAULT_PROVIDER,
+                    )
+                    .setMultiSession(drmConfig.multiSession)
+                    .setPlayClearSamplesWithoutKeys(drmConfig.playClearContentWithoutKey)
+                    .build(callback)
+                return ClearKeyCompatDrmSessionManager(
+                    delegate = manager,
+                    clearKeyJson = null,
+                    hasRemoteLicense = drmConfig.licenseUri != null,
+                )
+            }
             val callback = HttpMediaDrmCallback(
                 drmConfig.licenseUri?.toString(),
                 drmConfig.forceDefaultLicenseUri,
@@ -104,6 +148,305 @@ internal class StreamDrmSessionManagerProvider(
                 licenseHeaders,
             )
         }
+    }
+}
+
+@UnstableApi
+internal class ResilientClearKeyMediaDrmCallback(
+    private val defaultLicenseUrl: String?,
+    private val forceDefaultLicenseUrl: Boolean,
+    private val dataSourceFactory: DataSource.Factory,
+    initialProperties: Map<String, String> = emptyMap(),
+) : MediaDrmCallback {
+    private val keyRequestProperties = LinkedHashMap<String, String>().apply {
+        putAll(initialProperties)
+    }
+
+    init {
+        require(!(forceDefaultLicenseUrl && defaultLicenseUrl.isNullOrBlank()))
+    }
+
+    override fun executeProvisionRequest(
+        uuid: UUID,
+        request: ExoMediaDrm.ProvisionRequest,
+    ): MediaDrmCallback.Response {
+        val signedRequest = String(
+            request.data,
+            Charsets.UTF_8,
+        )
+        val body = "{\"signedRequest\":\"$signedRequest\"}".toByteArray(Charsets.UTF_8)
+        return DrmUtil.executePost(
+            dataSourceFactory.createDataSource(),
+            request.defaultUrl,
+            body,
+            mapOf(
+                "Content-Type" to "application/json; charset=utf-8",
+                "Content-Length" to body.size.toString(),
+            ),
+        )
+    }
+
+    override fun executeKeyRequest(
+        uuid: UUID,
+        request: ExoMediaDrm.KeyRequest,
+    ): MediaDrmCallback.Response {
+        val url = resolveLicenseUrl(request.licenseServerUrl)
+        val postHeaders = LinkedHashMap<String, String>().apply {
+            put(
+                "Content-Type",
+                "application/json",
+            )
+            synchronized(keyRequestProperties) {
+                putAll(keyRequestProperties)
+            }
+        }
+        val postAttempt = runCatching {
+            DrmUtil.executePost(
+                dataSourceFactory.createDataSource(),
+                url,
+                request.data,
+                postHeaders,
+            )
+        }
+        postAttempt.getOrNull()?.let { response ->
+            normalizeClearKeyResponse(response)?.let { return it }
+        }
+
+        val getHeaders = postHeaders.filterKeys {
+            !it.equals(
+                "Content-Type",
+                ignoreCase = true,
+            )
+        }
+        val getAttempt = runCatching {
+            executeGet(
+                url = url,
+                requestProperties = getHeaders,
+            )
+        }
+        getAttempt.getOrNull()?.let { response ->
+            normalizeClearKeyResponse(response)?.let { return it }
+            return response
+        }
+
+        postAttempt.getOrNull()?.let { return it }
+        val error = postAttempt.exceptionOrNull() ?: getAttempt.exceptionOrNull()
+        throw (error as? MediaDrmCallbackException) ?: MediaDrmCallbackException(
+            DataSpec.Builder().setUri(url).build(),
+            url.toUri(),
+            emptyMap(),
+            0L,
+            error ?: IllegalStateException("ClearKey license request failed"),
+        )
+    }
+
+    private fun resolveLicenseUrl(requestLicenseUrl: String?): String {
+        val resolved = if (forceDefaultLicenseUrl || requestLicenseUrl.isNullOrBlank()) {
+            defaultLicenseUrl
+        } else {
+            requestLicenseUrl
+        }
+        if (resolved.isNullOrBlank()) {
+            throw MediaDrmCallbackException(
+                DataSpec.Builder().setUri(Uri.EMPTY).build(),
+                Uri.EMPTY,
+                emptyMap(),
+                0L,
+                IllegalStateException("No license URL"),
+            )
+        }
+        return resolved
+    }
+
+    private fun normalizeClearKeyResponse(
+        response: MediaDrmCallback.Response,
+    ): MediaDrmCallback.Response? {
+        val rawBody = String(
+            response.data,
+            Charsets.UTF_8,
+        )
+        val parsed = ClearKeyParser.parse(rawBody) ?: return null
+        val normalizedBytes = parsed.jwkJson.toByteArray(Charsets.UTF_8)
+        return MediaDrmCallback.Response.Builder(normalizedBytes)
+            .apply {
+                response.loadEventInfo?.let(::setLoadEventInfo)
+            }
+            .build()
+    }
+
+    private fun executeGet(
+        url: String,
+        requestProperties: Map<String, String>,
+    ): MediaDrmCallback.Response {
+        val statsDataSource = StatsDataSource(dataSourceFactory.createDataSource())
+        var dataSpec = DataSpec.Builder()
+            .setUri(url)
+            .setHttpRequestHeaders(requestProperties)
+            .setHttpMethod(DataSpec.HTTP_METHOD_GET)
+            .setFlags(DataSpec.FLAG_ALLOW_GZIP)
+            .build()
+        val originalDataSpec = dataSpec
+        var manualRedirectCount = 0
+        try {
+            while (true) {
+                val inputStream = DataSourceInputStream(
+                    statsDataSource,
+                    dataSpec,
+                )
+                try {
+                    val response = inputStream.readBytes()
+                    val loadEventInfo = LoadEventInfo.Builder(
+                        -1,
+                        originalDataSpec,
+                        SystemClock.elapsedRealtime(),
+                    )
+                        .setUri(statsDataSource.lastOpenedUri)
+                        .setResponseHeaders(statsDataSource.lastResponseHeaders)
+                        .setBytesLoaded(response.size.toLong())
+                        .build()
+                    return MediaDrmCallback.Response.Builder(response)
+                        .setLoadEventInfo(loadEventInfo)
+                        .build()
+                } catch (e: HttpDataSource.InvalidResponseCodeException) {
+                    val location = if ((e.responseCode == 307 || e.responseCode == 308) &&
+                        manualRedirectCount < MAX_MANUAL_REDIRECTS
+                    ) {
+                        e.headerFields?.entries?.firstOrNull {
+                            it.key.equals(
+                                "Location",
+                                ignoreCase = true,
+                            )
+                        }?.value?.firstOrNull()
+                    } else {
+                        null
+                    } ?: throw e
+                    manualRedirectCount++
+                    dataSpec = dataSpec.buildUpon().setUri(location).build()
+                } finally {
+                    inputStream.close()
+                }
+            }
+        } catch (e: Exception) {
+            throw MediaDrmCallbackException(
+                originalDataSpec,
+                statsDataSource.lastOpenedUri,
+                statsDataSource.responseHeaders,
+                statsDataSource.bytesRead,
+                e,
+            )
+        }
+    }
+
+    private companion object {
+        const val MAX_MANUAL_REDIRECTS = 5
+    }
+}
+
+@UnstableApi
+internal class ClearKeyCompatDrmSessionManager(
+    private val delegate: DrmSessionManager,
+    private val clearKeyJson: String? = null,
+    private val hasRemoteLicense: Boolean = false,
+) : DrmSessionManager {
+    private val fallbackKids: Array<UUID> by lazy {
+        extractKidsFromClearKeyJson(clearKeyJson)
+    }
+
+    override fun prepare() = delegate.prepare()
+
+    override fun release() = delegate.release()
+
+    override fun setPlayer(playbackLooper: Looper, playerId: PlayerId) = delegate.setPlayer(
+        playbackLooper,
+        playerId,
+    )
+
+    override fun preacquireSession(
+        eventDispatcher: DrmSessionEventListener.EventDispatcher?,
+        format: Format,
+    ): DrmSessionManager.DrmSessionReference = delegate.preacquireSession(
+        eventDispatcher,
+        withClearKeySchemeDataIfNeeded(format),
+    )
+
+    override fun acquireSession(
+        eventDispatcher: DrmSessionEventListener.EventDispatcher?,
+        format: Format,
+    ): DrmSession? = delegate.acquireSession(
+        eventDispatcher,
+        withClearKeySchemeDataIfNeeded(format),
+    )
+
+    override fun getCryptoType(format: Format): Int =
+        delegate.getCryptoType(withClearKeySchemeDataIfNeeded(format))
+
+    internal fun withClearKeySchemeDataIfNeeded(format: Format): Format {
+        val drmInitData = format.drmInitData ?: return format
+        val existingSchemes = (0 until drmInitData.schemeDataCount).map { drmInitData.get(it) }
+        val alreadyHasClearKeyData = existingSchemes.any {
+            it.matches(C.CLEARKEY_UUID) || it.matches(C.COMMON_PSSH_UUID)
+        }
+        if (alreadyHasClearKeyData) return format
+
+        val extractedKids = existingSchemes.flatMap { schemeData ->
+            val bytes = schemeData.data ?: return@flatMap emptyList()
+            PsshAtomUtil.parsePsshAtom(bytes)?.keyIds?.toList().orEmpty()
+        }.distinct()
+        val keyIds = when {
+            extractedKids.isNotEmpty() -> extractedKids.toTypedArray()
+
+            fallbackKids.isNotEmpty() -> fallbackKids
+
+            hasRemoteLicense -> arrayOf(
+                UUID(
+                    0L,
+                    0L,
+                ),
+            )
+
+            else -> return format
+        }
+        val commonPssh = PsshAtomUtil.buildPsshAtom(
+            C.COMMON_PSSH_UUID,
+            keyIds,
+            null,
+        )
+        val mimeType = existingSchemes.firstOrNull()?.mimeType ?: MimeTypes.VIDEO_MP4
+        val updatedInitData = DrmInitData(
+            drmInitData.schemeType,
+            existingSchemes + DrmInitData.SchemeData(
+                C.COMMON_PSSH_UUID,
+                mimeType,
+                commonPssh,
+            ),
+        )
+        return format.buildUpon()
+            .setDrmInitData(updatedInitData)
+            .build()
+    }
+
+    private fun extractKidsFromClearKeyJson(rawJson: String?): Array<UUID> {
+        if (rawJson.isNullOrBlank()) return emptyArray()
+        return runCatching {
+            val keysArray = JSONObject(rawJson).optJSONArray("keys")
+                ?: return@runCatching emptyArray()
+            val decoder = Base64.getUrlDecoder()
+            val result = mutableListOf<UUID>()
+            for (index in 0 until keysArray.length()) {
+                val kidBase64 = keysArray.optJSONObject(index)?.optString("kid")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: continue
+                val bytes = runCatching { decoder.decode(kidBase64) }.getOrNull() ?: continue
+                if (bytes.size == 16) {
+                    val buffer = ByteBuffer.wrap(bytes)
+                    result += UUID(
+                        buffer.long,
+                        buffer.long,
+                    )
+                }
+            }
+            result.toTypedArray()
+        }.getOrDefault(emptyArray())
     }
 }
 
@@ -188,12 +531,20 @@ internal class AutoManifestDrmSessionManager(
     private fun ensureDelegate(drmInitData: DrmInitData): DrmSessionManager? {
         delegate?.let { return it }
         val uuid = selectSupportedUuid(drmInitData) ?: return null
-        val callback = HttpMediaDrmCallback(
-            null,
-            false,
-            licenseDataSourceFactory,
-        )
-        val manager = DefaultDrmSessionManager.Builder()
+        val callback: MediaDrmCallback = if (uuid == C.CLEARKEY_UUID) {
+            ResilientClearKeyMediaDrmCallback(
+                defaultLicenseUrl = null,
+                forceDefaultLicenseUrl = false,
+                dataSourceFactory = licenseDataSourceFactory,
+            )
+        } else {
+            HttpMediaDrmCallback(
+                null,
+                false,
+                licenseDataSourceFactory,
+            )
+        }
+        val baseManager = DefaultDrmSessionManager.Builder()
             .setUuidAndExoMediaDrmProvider(
                 uuid,
                 FrameworkMediaDrm.DEFAULT_PROVIDER,
@@ -201,6 +552,15 @@ internal class AutoManifestDrmSessionManager(
             .setMultiSession(true)
             .setPlayClearSamplesWithoutKeys(true)
             .build(callback)
+        val manager = if (uuid == C.CLEARKEY_UUID) {
+            ClearKeyCompatDrmSessionManager(
+                delegate = baseManager,
+                clearKeyJson = null,
+                hasRemoteLicense = true,
+            )
+        } else {
+            baseManager
+        }
         val looper = playbackLooper
         val id = playerId
         if (looper != null && id != null) {
@@ -216,10 +576,25 @@ internal class AutoManifestDrmSessionManager(
         return manager
     }
 
-    private fun selectSupportedUuid(drmInitData: DrmInitData): UUID? {
+    internal fun selectSupportedUuid(drmInitData: DrmInitData): UUID? {
+        val schemes = (0 until drmInitData.schemeDataCount).map { drmInitData.get(it) }
+        val schemesWithLicenseUrl = schemes.filter { !it.licenseServerUrl.isNullOrBlank() }
+        if (schemesWithLicenseUrl.isNotEmpty()) {
+            for (preferredUuid in LICENSE_URL_PRIORITY_ORDER) {
+                val matched = schemesWithLicenseUrl.any { schemeData ->
+                    schemeData.matches(preferredUuid) ||
+                        (
+                            preferredUuid == C.CLEARKEY_UUID &&
+                                schemeData.matches(C.COMMON_PSSH_UUID)
+                            )
+                }
+                if (matched && supportedSchemeChecker(preferredUuid)) {
+                    return preferredUuid
+                }
+            }
+        }
         for (preferredUuid in PREFERRED_SCHEME_ORDER) {
-            val hasMatchingScheme = (0 until drmInitData.schemeDataCount).any { index ->
-                val schemeData = drmInitData.get(index)
+            val hasMatchingScheme = schemes.any { schemeData ->
                 schemeData.matches(preferredUuid) || schemeData.matches(C.COMMON_PSSH_UUID)
             }
             if (hasMatchingScheme && supportedSchemeChecker(preferredUuid)) {
@@ -230,6 +605,11 @@ internal class AutoManifestDrmSessionManager(
     }
 
     private companion object {
+        val LICENSE_URL_PRIORITY_ORDER = listOf(
+            C.CLEARKEY_UUID,
+            C.WIDEVINE_UUID,
+            C.PLAYREADY_UUID,
+        )
         val PREFERRED_SCHEME_ORDER = listOf(
             C.WIDEVINE_UUID,
             C.CLEARKEY_UUID,

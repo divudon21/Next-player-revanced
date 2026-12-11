@@ -124,7 +124,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
               echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
@@ -139,8 +139,9 @@ jobs:
           ## NextPlayer ${VERSION_NAME} (build ${VERSION_CODE})
 
           ### Changelog
-          - Added full DRM and HTTP header stream playback support: OkHttp per-stream cookie jar (\`Set-Cookie\` persistence across redirects, manifests, segments, and license POSTs), cross-protocol redirects, case-insensitive \`User-Agent\` / \`Cookie\` / \`Referer\` / \`Origin\` / custom headers, ClearKey (hex \`kid:key\`, multi-key, JWK, data URI, license URL), Widevine, PlayReady, manifest-embedded DRM fallback, M3U \`#KODIPROP\` / \`#EXTVLCOPT\` / \`#EXTHTTP\` & pipe-URL parsing, and expandable stream Headers & DRM options in Network Stream.
-          - Updated Settings -> Updates so clicking **Check for updates** expands inline with Material 3 Expressive motion instead of opening a pop-up dialog.
+          - Fixed playback of M3U/IPTV streams using percent-encoded pipe delimiters (\`%7C\`, \`?%7C\`, chained \`%7C\`), Akamai/HMAC \`Cookie\` values (preserving \`%2f\` and raw \`=\` tokens), quoted headers, and ignored \`domain=\` options.
+          - Hardened M3U parsing across commented stream entries (\`#https://...\`), blank \`#KODIPROP\` DRM resets, \`#EXTM3U\` default \`User-Agent\`/\`Referer\`/\`Origin\` attributes, nested \`#EXTHTTP\` headers, \`inpustream.\` typos, \`drm_legacy\`, \`manifest_headers\`, \`http-user-referer\`, and unescaped URL/artwork whitespace.
+          - Added \`ResilientClearKeyMediaDrmCallback\` (POST with GET fallback, unpadded Base64URL W3C JWK normalization for API 27+ \`FrameworkMediaDrm\`, BOM/\`{"data":...}\`/\`{"kid":"key"}\`/\`kid:key\` support) and ClearKey \`COMMON_PSSH_UUID\` synthesis when manifests omit \`default_KID\`, plus license-URL prioritization for multi-DRM manifests.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then

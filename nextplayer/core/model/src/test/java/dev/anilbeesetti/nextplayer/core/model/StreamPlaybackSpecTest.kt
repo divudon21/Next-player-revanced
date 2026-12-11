@@ -213,4 +213,110 @@ class StreamPlaybackSpecTest {
             item.supportingText,
         )
     }
+
+    @Test
+    fun splitsPercentEncodedPipeDelimitersAndPreservesRawHmacCookies() {
+        val pathEncodedPipe = "https://jiotvmblive.cdn.jio.com/bpk-tv/Channel/WDVLive/index.mpd" +
+            "%7Ccookie=__hdnea__=st=1~exp=2~acl=/*~hmac=abc&User-Agent=plaYtv/7.1.3"
+        val pathSpec = StreamUriParser.parse(pathEncodedPipe)
+        assertEquals(
+            "https://jiotvmblive.cdn.jio.com/bpk-tv/Channel/WDVLive/index.mpd",
+            pathSpec.streamUri,
+        )
+        assertEquals(
+            "__hdnea__=st=1~exp=2~acl=/*~hmac=abc",
+            pathSpec.headers["Cookie"],
+        )
+        assertEquals(
+            "plaYtv/7.1.3",
+            pathSpec.headers["User-Agent"],
+        )
+
+        val queryPipe = "https://cdn.example.com/live/stream.m3u8?%7c" +
+            "User-Agent=\"Custom/2.0\"&domain=example.com&Referer=https://example.com/"
+        val querySpec = StreamUriParser.parse(queryPipe)
+        assertEquals(
+            "https://cdn.example.com/live/stream.m3u8",
+            querySpec.streamUri,
+        )
+        assertEquals(
+            "Custom/2.0",
+            querySpec.headers["User-Agent"],
+        )
+        assertEquals(
+            "https://example.com/",
+            querySpec.headers["Referer"],
+        )
+        assertFalse(
+            querySpec.headers.keys.any {
+                it.equals(
+                    "domain",
+                    ignoreCase = true,
+                )
+            },
+        )
+
+        val repeatedEncodedPipe = "https://cdn.example.com/live/out.mpd?mblive%7C" +
+            "Cookie=hdntl=exp=100~acl=%2f*~hmac=xyz%7CUser-Agent=Hotstar%3BAndroid"
+        val repeatedSpec = StreamUriParser.parse(repeatedEncodedPipe)
+        assertEquals(
+            "https://cdn.example.com/live/out.mpd?mblive",
+            repeatedSpec.streamUri,
+        )
+        assertEquals(
+            "hdntl=exp=100~acl=%2f*~hmac=xyz",
+            repeatedSpec.headers["Cookie"],
+        )
+        assertEquals(
+            "Hotstar;Android",
+            repeatedSpec.headers["User-Agent"],
+        )
+    }
+
+    @Test
+    fun normalizesBomQuotedWrappedAndHexClearKeyResponses() {
+        val wrapped = ClearKeyParser.parse(
+            "\uFEFF'{\"data\":{\"keys\":{\"00112233445566778899aabbccddeeff\":" +
+                "\"ffeeddccbbaa99887766554433221100\"}}}'",
+        )!!
+        assertEquals(
+            1,
+            wrapped.keyCount,
+        )
+        assertTrue(wrapped.jwkJson.contains("\"kty\":\"oct\""))
+
+        val hexInJwk = ClearKeyParser.parse(
+            """{"keys":[{"kid":"00112233-4455-6677-8899-aabbccddeeff",""" +
+                """"k":"ffeeddccbbaa99887766554433221100"}]}""",
+        )!!
+        assertEquals(
+            1,
+            hexInJwk.keyCount,
+        )
+        assertFalse(hexInJwk.jwkJson.contains("00112233-4455"))
+
+        val kodiPercentPipe = StreamUriParser.parseKodiLicenseKey(
+            "https://key.example.com/key.php?id=9%7CUser-Agent=AgentX&Cookie=c=1%7CR{SSM}%7C",
+        )
+        assertEquals(
+            "https://key.example.com/key.php?id=9",
+            kodiPercentPipe.licenseUri,
+        )
+        assertEquals(
+            mapOf(
+                "User-Agent" to "AgentX",
+                "Cookie" to "c=1",
+            ),
+            kodiPercentPipe.licenseHeaders,
+        )
+
+        val emptyHeaderSlot = StreamUriParser.parseKodiLicenseKey(
+            "https://license.example.com/wv||post=ignored|Response",
+        )
+        assertEquals(
+            "https://license.example.com/wv",
+            emptyHeaderSlot.licenseUri,
+        )
+        assertTrue(emptyHeaderSlot.licenseHeaders.isEmpty())
+    }
 }

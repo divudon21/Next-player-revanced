@@ -9,6 +9,11 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
+import androidx.media3.exoplayer.drm.DrmSessionManager
+import androidx.media3.exoplayer.drm.ExoMediaDrm
+import androidx.media3.exoplayer.drm.MediaDrmCallbackException
+import androidx.media3.extractor.mp4.PsshAtomUtil
+import dev.anilbeesetti.nextplayer.core.model.ClearKeyParser
 import dev.anilbeesetti.nextplayer.core.model.HttpHeaderSanitizer
 import dev.anilbeesetti.nextplayer.core.model.PlaylistItemRecord
 import dev.anilbeesetti.nextplayer.core.model.PlaylistRecord
@@ -19,11 +24,14 @@ import dev.anilbeesetti.nextplayer.feature.player.utils.buildStreamMediaItem
 import dev.anilbeesetti.nextplayer.feature.player.utils.clearKeyPayloadJson
 import dev.anilbeesetti.nextplayer.feature.player.utils.toMediaQueue
 import dev.anilbeesetti.nextplayer.feature.player.utils.withRestoredStreamConfiguration
+import java.util.UUID
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -293,5 +301,183 @@ class StreamHttpClientFactoryTest {
             C.CRYPTO_TYPE_FRAMEWORK,
             manager.getCryptoType(widevineFormat),
         )
+    }
+
+    @Test
+    fun autoManifestDrmManagerPrefersSchemeWithExplicitLicenseUrl() {
+        val manager = AutoManifestDrmSessionManager(
+            licenseDataSourceFactory = StreamHttpClientFactory.createHttpDataSourceFactory(
+                emptyMap(),
+            ),
+            supportedSchemeChecker = { it == C.WIDEVINE_UUID || it == C.CLEARKEY_UUID },
+        )
+        val initData = DrmInitData(
+            DrmInitData.SchemeData(
+                C.WIDEVINE_UUID,
+                MimeTypes.VIDEO_MP4,
+                byteArrayOf(
+                    1,
+                    2,
+                    3,
+                ),
+            ),
+            DrmInitData.SchemeData(
+                C.CLEARKEY_UUID,
+                "https://keys.example.com/clearkey",
+                MimeTypes.VIDEO_MP4,
+                null,
+            ),
+        )
+
+        assertEquals(
+            C.CLEARKEY_UUID,
+            manager.selectSupportedUuid(initData),
+        )
+    }
+
+    @Test
+    fun clearKeyCompatSynthesizesCommonPsshWhenDefaultKidIsMissing() {
+        val kid = UUID.fromString("00112233-4455-6677-8899-aabbccddeeff")
+        val widevinePsshWithKid = PsshAtomUtil.buildPsshAtom(
+            C.WIDEVINE_UUID,
+            arrayOf(kid),
+            byteArrayOf(
+                1,
+                2,
+            ),
+        )
+        val wrapper = ClearKeyCompatDrmSessionManager(
+            delegate = DrmSessionManager.DRM_UNSUPPORTED,
+            clearKeyJson = ClearKeyParser.parse(
+                "11111111222233334444555566667777:888888889999aaaabbbbccccddddeeee",
+            )!!.jwkJson,
+            hasRemoteLicense = false,
+        )
+        val formatWithoutCommonPssh = Format.Builder()
+            .setSampleMimeType(MimeTypes.VIDEO_H264)
+            .setDrmInitData(
+                DrmInitData(
+                    "cenc",
+                    DrmInitData.SchemeData(
+                        C.WIDEVINE_UUID,
+                        MimeTypes.VIDEO_MP4,
+                        widevinePsshWithKid,
+                    ),
+                ),
+            )
+            .build()
+
+        val patched = wrapper.withClearKeySchemeDataIfNeeded(formatWithoutCommonPssh)
+        val drmInitData = patched.drmInitData!!
+        val addedCommon = (0 until drmInitData.schemeDataCount)
+            .map { drmInitData.get(it) }
+            .firstOrNull { it.matches(C.COMMON_PSSH_UUID) }
+
+        assertNotNull(addedCommon)
+        val parsedCommon = PsshAtomUtil.parsePsshAtom(addedCommon!!.data!!)!!
+        assertEquals(
+            listOf(kid),
+            parsedCommon.keyIds!!.toList(),
+        )
+    }
+
+    @Test
+    fun resilientClearKeyCallbackNormalizesPostAndFallsBackToGetOn405() {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(MockResponse().setResponseCode(405))
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody(
+                        "{\"00112233445566778899aabbccddeeff\":" +
+                            "\"ffeeddccbbaa99887766554433221100\"}",
+                    ),
+            )
+
+            val licenseUrl = server.url("/key.php?id=123").toString()
+            val callback = ResilientClearKeyMediaDrmCallback(
+                defaultLicenseUrl = licenseUrl,
+                forceDefaultLicenseUrl = true,
+                dataSourceFactory = StreamHttpClientFactory.createHttpDataSourceFactory(
+                    headers = mapOf(
+                        "User-Agent" to "Denver1769",
+                        "Cookie" to "token=ok",
+                    ),
+                ),
+                initialProperties = mapOf("X-Key" to "1"),
+            )
+
+            val response = callback.executeKeyRequest(
+                C.CLEARKEY_UUID,
+                ExoMediaDrm.KeyRequest(
+                    "{\"kids\":[\"ABEiM0RVZneImaq7zN3u_w\"]}".toByteArray(),
+                    licenseUrl,
+                ),
+            )
+            val body = String(
+                response.data,
+                Charsets.UTF_8,
+            )
+            assertTrue(body.contains("\"kty\":\"oct\""))
+            assertFalse(body.contains('='))
+
+            val postReq = server.takeRequest()
+            assertEquals(
+                "POST",
+                postReq.method,
+            )
+            val getReq = server.takeRequest()
+            assertEquals(
+                "GET",
+                getReq.method,
+            )
+            assertEquals(
+                "Denver1769",
+                getReq.getHeader("User-Agent"),
+            )
+            assertEquals(
+                "token=ok",
+                getReq.getHeader("Cookie"),
+            )
+            assertEquals(
+                "1",
+                getReq.getHeader("X-Key"),
+            )
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun resilientClearKeyCallbackThrowsMediaDrmCallbackExceptionWhenAllMethodsFail() {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(MockResponse().setResponseCode(500))
+            server.enqueue(MockResponse().setResponseCode(403))
+
+            val licenseUrl = server.url("/denied").toString()
+            val callback = ResilientClearKeyMediaDrmCallback(
+                defaultLicenseUrl = licenseUrl,
+                forceDefaultLicenseUrl = true,
+                dataSourceFactory = StreamHttpClientFactory.createHttpDataSourceFactory(
+                    emptyMap(),
+                ),
+            )
+
+            assertThrows(MediaDrmCallbackException::class.java) {
+                callback.executeKeyRequest(
+                    C.CLEARKEY_UUID,
+                    ExoMediaDrm.KeyRequest(
+                        "{}".toByteArray(),
+                        licenseUrl,
+                    ),
+                )
+            }
+        } finally {
+            server.shutdown()
+        }
     }
 }

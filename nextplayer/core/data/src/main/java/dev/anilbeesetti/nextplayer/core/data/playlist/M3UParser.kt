@@ -127,12 +127,30 @@ class M3UParser(
             val entries = mutableListOf<M3UPlaylistItem>()
             val seenUris = mutableSetOf<String>()
             var playlistName: String? = null
+            var playlistDefaultHeaders = emptyMap<String, String>()
             var pending = PendingEntryMetadata()
 
             normalizedContent.lineSequence().forEach { rawLine ->
                 val line = rawLine.trim()
                 when {
                     line.isEmpty() -> Unit
+
+                    line.startsWith(
+                        prefix = "#EXTM3U",
+                        ignoreCase = true,
+                    ) -> {
+                        pending = PendingEntryMetadata()
+                        val headerAttrs = line.substringAfter(
+                            delimiter = "#EXTM3U",
+                            missingDelimiterValue = "",
+                        ).parseExtM3uDefaultHeaders()
+                        if (headerAttrs.isNotEmpty()) {
+                            playlistDefaultHeaders = HttpHeaderSanitizer.mergeHeaders(
+                                playlistDefaultHeaders,
+                                headerAttrs,
+                            )
+                        }
+                    }
 
                     line.startsWith(
                         prefix = "#PLAYLIST:",
@@ -186,7 +204,11 @@ class M3UParser(
                         pending = pending.withKodiProp(line = line)
                     }
 
-                    line.startsWith(char = '#') -> Unit
+                    line.startsWith(char = '#') -> {
+                        if (commentedStreamLineRegex.containsMatchIn(line)) {
+                            pending = PendingEntryMetadata()
+                        }
+                    }
 
                     else -> {
                         val inlineSpec = StreamUriParser.parse(line)
@@ -195,8 +217,12 @@ class M3UParser(
                             source = source,
                         )
                         if (baseUri != null) {
-                            val combinedSpec = pending
-                                .toStreamPlaybackSpec(streamUri = baseUri)
+                            val baseSpec = StreamPlaybackSpec(
+                                streamUri = baseUri,
+                                headers = playlistDefaultHeaders,
+                            )
+                            val combinedSpec = baseSpec
+                                .mergedWith(pending.toStreamPlaybackSpec(streamUri = baseUri))
                                 .mergedWith(inlineSpec.copy(streamUri = baseUri))
                             val finalUri = combinedSpec.toEncodedUriString()
                             if (seenUris.add(element = finalUri)) {
@@ -380,9 +406,14 @@ private fun PendingEntryMetadata.withExtVlcOpt(line: String): PendingEntryMetada
         "http-user-agent",
         "http-referrer",
         "http-referer",
+        "http-user-referer",
         "http-origin",
-        "http-cookie",
-        -> mapOf(rawKey to value)
+        -> mapOf(
+            (if (rawKey == "http-user-referer") "http-referer" else rawKey) to
+                value.stripMatchingQuotes(),
+        )
+
+        "http-cookie" -> mapOf(rawKey to value)
 
         "http-header" -> HttpHeaderSanitizer.parseHeaderBlock(value)
 
@@ -404,8 +435,22 @@ private fun PendingEntryMetadata.withExtHttp(line: String): PendingEntryMetadata
     }.getOrNull() ?: return this
     val added = linkedMapOf<String, String>()
     obj.forEach { (key, element) ->
-        val primitive = element as? JsonPrimitive ?: return@forEach
-        added[key] = primitive.content
+        when (element) {
+            is JsonPrimitive -> added[key] = element.content
+
+            is JsonObject -> if (key.equals(
+                    "headers",
+                    ignoreCase = true,
+                )
+            ) {
+                element.forEach { (nestedKey, nestedValue) ->
+                    val primitive = nestedValue as? JsonPrimitive ?: return@forEach
+                    added[nestedKey] = primitive.content
+                }
+            }
+
+            else -> Unit
+        }
     }
     if (added.isEmpty()) return this
     return copy(
@@ -425,43 +470,82 @@ private fun PendingEntryMetadata.withKodiProp(line: String): PendingEntryMetadat
         endIndex = equalsIndex,
     ).trim().lowercase(Locale.ROOT)
     val value = body.substring(startIndex = equalsIndex + 1).trim()
-    val normalizedKey = rawKey.removePrefix(prefix = "inputstream.adaptive.")
+    val normalizedKey = rawKey
+        .removePrefix(prefix = "inputstream.adaptive.")
+        .removePrefix(prefix = "inpustream.adaptive.")
 
     return when (normalizedKey) {
-        "license_type" -> copy(drmScheme = StreamDrmScheme.parse(value) ?: drmScheme)
-
-        "license_key" -> {
-            val parsed = StreamUriParser.parseKodiLicenseKey(value)
-            val clearKey = parsed.clearKeyPayload ?: ClearKeyParser.parse(value)
-            when {
-                clearKey != null -> copy(
-                    drmScheme = drmScheme ?: StreamDrmScheme.CLEARKEY,
-                    clearKeyJson = clearKey.jwkJson,
-                    clearKeyCount = clearKey.keyCount,
-                    drmLicenseUri = null,
-                    drmLicenseHeaders = HttpHeaderSanitizer.mergeHeaders(
-                        drmLicenseHeaders,
-                        parsed.licenseHeaders,
-                    ),
+        "license_type" -> {
+            if (value.isEmpty() ||
+                value.equals(
+                    "none",
+                    ignoreCase = true,
+                ) ||
+                value.equals(
+                    "disabled",
+                    ignoreCase = true,
                 )
+            ) {
+                copy(drmScheme = null)
+            } else {
+                copy(drmScheme = StreamDrmScheme.parse(value) ?: drmScheme)
+            }
+        }
 
-                !parsed.licenseUri.isNullOrBlank() -> copy(
-                    drmLicenseUri = parsed.licenseUri,
+        "license_key",
+        "license_url",
+        -> applyLicenseKeyValue(value)
+
+        "license_data" -> {
+            val clearKey = ClearKeyParser.parse(value) ?: return this
+            copy(
+                drmScheme = drmScheme ?: StreamDrmScheme.CLEARKEY,
+                clearKeyJson = clearKey.jwkJson,
+                clearKeyCount = clearKey.keyCount,
+                drmLicenseUri = null,
+            )
+        }
+
+        "license_url_append" -> {
+            val baseLicense = drmLicenseUri?.takeIf { it.isNotBlank() } ?: return this
+            if (value.isEmpty()) return this
+            val separator = when {
+                value.startsWith(char = '?') || value.startsWith(char = '&') -> ""
+                '?' in baseLicense -> "&"
+                else -> "?"
+            }
+            copy(drmLicenseUri = "$baseLicense$separator$value")
+        }
+
+        "drm_legacy" -> {
+            if (value.isEmpty()) {
+                copy(
+                    drmScheme = null,
+                    drmLicenseUri = null,
                     clearKeyJson = null,
                     clearKeyCount = 0,
-                    drmLicenseHeaders = HttpHeaderSanitizer.mergeHeaders(
-                        drmLicenseHeaders,
-                        parsed.licenseHeaders,
-                    ),
+                    drmLicenseHeaders = emptyMap(),
                 )
-
-                else -> this
+            } else {
+                val parts = value.split(
+                    '|',
+                    limit = 2,
+                )
+                val parsedScheme = StreamDrmScheme.parse(parts[0]) ?: drmScheme
+                val updated = copy(drmScheme = parsedScheme)
+                if (parts.size > 1) {
+                    updated.applyLicenseKeyValue(parts[1])
+                } else {
+                    updated
+                }
             }
         }
 
         "manifest_type" -> copy(manifestType = StreamManifestType.parse(value) ?: manifestType)
 
-        "stream_headers" -> copy(
+        "stream_headers",
+        "manifest_headers",
+        -> copy(
             headers = HttpHeaderSanitizer.mergeHeaders(
                 headers,
                 HttpHeaderSanitizer.parseHeaderBlock(value),
@@ -486,6 +570,70 @@ private fun PendingEntryMetadata.withKodiProp(line: String): PendingEntryMetadat
 
         else -> this
     }
+}
+
+private fun PendingEntryMetadata.applyLicenseKeyValue(value: String): PendingEntryMetadata {
+    if (value.isEmpty()) {
+        return copy(
+            drmLicenseUri = null,
+            clearKeyJson = null,
+            clearKeyCount = 0,
+            drmLicenseHeaders = emptyMap(),
+        )
+    }
+    val parsed = StreamUriParser.parseKodiLicenseKey(value)
+    val clearKey = parsed.clearKeyPayload ?: ClearKeyParser.parse(value)
+    return when {
+        clearKey != null -> copy(
+            drmScheme = drmScheme ?: StreamDrmScheme.CLEARKEY,
+            clearKeyJson = clearKey.jwkJson,
+            clearKeyCount = clearKey.keyCount,
+            drmLicenseUri = null,
+            drmLicenseHeaders = HttpHeaderSanitizer.mergeHeaders(
+                drmLicenseHeaders,
+                parsed.licenseHeaders,
+            ),
+        )
+
+        !parsed.licenseUri.isNullOrBlank() -> copy(
+            drmLicenseUri = parsed.licenseUri,
+            clearKeyJson = null,
+            clearKeyCount = 0,
+            drmLicenseHeaders = HttpHeaderSanitizer.mergeHeaders(
+                drmLicenseHeaders,
+                parsed.licenseHeaders,
+            ),
+        )
+
+        else -> this
+    }
+}
+
+private fun String.parseExtM3uDefaultHeaders(): Map<String, String> {
+    if (isBlank()) return emptyMap()
+    val attrs = parseAttributes()
+    val result = linkedMapOf<String, String>()
+    val ua = attrs["http-user-agent"] ?: attrs["user-agent"]
+    if (!ua.isNullOrBlank()) result["User-Agent"] = ua.trim()
+    val referer = attrs["http-referer"] ?: attrs["http-referrer"] ?: attrs["referer"]
+    if (!referer.isNullOrBlank()) result["Referer"] = referer.trim()
+    val origin = attrs["http-origin"] ?: attrs["origin"]
+    if (!origin.isNullOrBlank()) result["Origin"] = origin.trim()
+    return result
+}
+
+private fun String.stripMatchingQuotes(): String = if (length >= 2 &&
+    (
+        (first() == '"' && last() == '"') ||
+            (first() == '\'' && last() == '\'')
+        )
+) {
+    substring(
+        startIndex = 1,
+        endIndex = length - 1,
+    ).trim()
+} else {
+    this
 }
 
 private fun String.parseAttributes(): Map<String, String> =
@@ -573,17 +721,60 @@ private fun URI.validated(acceptedSchemes: Set<String>): String? {
     }
 }
 
-private fun String.toUriOrNull(): URI? = runCatching { URI(this) }
-    .recoverCatching {
-        require(value = ':' !in this && '\\' !in this)
-        URI(
-            null,
-            null,
-            this,
-            null,
+private fun String.toUriOrNull(): URI? {
+    val trimmed = trim()
+    return runCatching { URI(trimmed) }
+        .recoverCatching {
+            val sanitized = trimmed.sanitizeUriWhitespaceAndBraces()
+            if (sanitized != trimmed) {
+                runCatching { URI(sanitized) }.getOrNull()?.let { return@recoverCatching it }
+            }
+            require(value = ':' !in trimmed && '\\' !in trimmed)
+            URI(
+                null,
+                null,
+                trimmed,
+                null,
+            )
+        }
+        .getOrNull()
+}
+
+private fun String.sanitizeUriWhitespaceAndBraces(): String {
+    if ('\\' in this) return this
+    return replace(
+        regex = Regex(pattern = """\s+/"""),
+        replacement = "/",
+    )
+        .replace(
+            " ",
+            "%20",
         )
-    }
-    .getOrNull()
+        .replace(
+            "{",
+            "%7B",
+        )
+        .replace(
+            "}",
+            "%7D",
+        )
+        .replace(
+            "[",
+            "%5B",
+        )
+        .replace(
+            "]",
+            "%5D",
+        )
+        .replace(
+            "^",
+            "%5E",
+        )
+        .replace(
+            "`",
+            "%60",
+        )
+}
 
 private fun URI.isValidNetworkUri(schemes: Set<String>): Boolean =
     scheme?.lowercase(Locale.ROOT) in schemes && !isOpaque && !host.isNullOrBlank()
@@ -695,3 +886,6 @@ private val ARTWORK_SCHEMES = setOf(
     "file",
 )
 private val signedIntegerAtStart = Regex(pattern = """^[+-]?\d+""")
+private val commentedStreamLineRegex = Regex(
+    pattern = """^#+\s*(?i)(https?|rtsp|rtmp|mms|udp)://""",
+)

@@ -88,4 +88,43 @@ class NetworkStreamUriTest {
         )
         assertNotNull(parsed.clearKeyJson)
     }
+
+    @Test
+    fun preservesPercentEncodedPipesAndRawHmacCookieInNetworkForm() {
+        val encoded = buildNetworkStreamUri(
+            rawUrl = "https://cdn.example.com/live/index.mpd%7C" +
+                "Cookie=hdntl=exp=100~acl=%2f*~hmac=sig123&User-Agent=Hotstar%3B7.0",
+            userAgent = "",
+            cookie = "",
+            referer = "",
+            origin = "",
+            customHeaders = "",
+            licenseKey = "https://key.example.com/key.php?id=7%7CUser-Agent=KeyUA",
+            licenseHeaders = "",
+            manifestType = null,
+            drmScheme = StreamDrmScheme.CLEARKEY,
+        )
+
+        val parsed = StreamUriParser.parse(encoded)
+        assertEquals(
+            "https://cdn.example.com/live/index.mpd",
+            parsed.streamUri,
+        )
+        assertEquals(
+            "hdntl=exp=100~acl=%2f*~hmac=sig123",
+            parsed.headers["Cookie"],
+        )
+        assertEquals(
+            "Hotstar;7.0",
+            parsed.headers["User-Agent"],
+        )
+        assertEquals(
+            "https://key.example.com/key.php?id=7",
+            parsed.drmLicenseUri,
+        )
+        assertEquals(
+            mapOf("User-Agent" to "KeyUA"),
+            parsed.drmLicenseHeaders,
+        )
+    }
 }
