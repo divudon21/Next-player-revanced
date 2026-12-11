@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
@@ -35,7 +36,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(
+    sdk = [36],
+    qualifiers = "w600dp-h800dp-port",
+)
 class VideoQualitySelectorViewTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -77,7 +81,7 @@ class VideoQualitySelectorViewTest {
                 ),
             ),
         )
-        val player = FakeVideoQualityPlayer(tracks = tracks)
+        val player = composeRule.runOnIdle { FakeVideoQualityPlayer(tracks = tracks) }
         var dismissCount = 0
 
         try {
@@ -98,55 +102,73 @@ class VideoQualitySelectorViewTest {
             val label1080 = "1920 x 1080, 5.00 Mbps"
             val label720 = "1280 x 720, 2.50 Mbps"
 
-            composeRule.onNodeWithText(autoLabel).assertIsDisplayed().assertIsSelected()
-            composeRule.onNodeWithText(label1080).assertIsDisplayed().assertIsNotSelected()
-            composeRule.onNodeWithText(label720).assertIsDisplayed().assertIsNotSelected()
-            composeRule.onNodeWithText(noneLabel).assertIsDisplayed().assertIsNotSelected()
+            composeRule.onNodeWithText(autoLabel)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsSelected()
+            composeRule.onNodeWithText(label1080)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsNotSelected()
+            composeRule.onNodeWithText(label720)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsNotSelected()
+            composeRule.onNodeWithText(noneLabel)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsNotSelected()
 
-            composeRule.onNodeWithText(label720).performClick()
+            composeRule.onNodeWithText(label720).performScrollTo().performClick()
             composeRule.waitForIdle()
-            assertEquals(
-                1,
-                dismissCount,
-            )
             composeRule.onNodeWithText(label720).assertIsSelected()
             composeRule.onNodeWithText(autoLabel).assertIsNotSelected()
-            assertEquals(
-                TrackSelectionOverride(
-                    videoGroup,
+            composeRule.runOnIdle {
+                assertEquals(
                     1,
-                ),
-                player.trackSelectionParameters.overrides[videoGroup],
-            )
+                    dismissCount,
+                )
+                assertEquals(
+                    TrackSelectionOverride(
+                        videoGroup,
+                        1,
+                    ),
+                    player.trackSelectionParameters.overrides[videoGroup],
+                )
+            }
 
-            composeRule.onNodeWithText(noneLabel).performClick()
+            composeRule.onNodeWithText(noneLabel).performScrollTo().performClick()
             composeRule.waitForIdle()
-            assertEquals(
-                2,
-                dismissCount,
-            )
             composeRule.onNodeWithText(noneLabel).assertIsSelected()
             composeRule.onNodeWithText(label720).assertIsNotSelected()
-            assertTrue(
-                player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO),
-            )
+            composeRule.runOnIdle {
+                assertEquals(
+                    2,
+                    dismissCount,
+                )
+                assertTrue(
+                    player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO),
+                )
+            }
 
-            composeRule.onNodeWithText(autoLabel).performClick()
+            composeRule.onNodeWithText(autoLabel).performScrollTo().performClick()
             composeRule.waitForIdle()
-            assertEquals(
-                3,
-                dismissCount,
-            )
             composeRule.onNodeWithText(autoLabel).assertIsSelected()
             composeRule.onNodeWithText(noneLabel).assertIsNotSelected()
-            assertFalse(
-                player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO),
-            )
-            assertTrue(
-                player.trackSelectionParameters.overrides.values.none {
-                    it.type == C.TRACK_TYPE_VIDEO
-                },
-            )
+            composeRule.runOnIdle {
+                assertEquals(
+                    3,
+                    dismissCount,
+                )
+                assertFalse(
+                    player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO),
+                )
+                assertTrue(
+                    player.trackSelectionParameters.overrides.values.none {
+                        it.type == C.TRACK_TYPE_VIDEO
+                    },
+                )
+            }
         } finally {
             composeRule.runOnIdle { player.release() }
         }
@@ -178,6 +200,7 @@ class VideoQualitySelectorViewTest {
                         .build(),
                 ),
             )
+            .setPlaybackState(Player.STATE_READY)
             .build()
 
         override fun getState(): State = currentState
