@@ -58,8 +58,10 @@ and compatibility details.
 ## Contributing
 
 Contributions are welcome!
-## License
+
 ## Main Repository
-(https://github.com/anilbeesetti/nextplayer). 
+(https://github.com/anilbeesetti/nextplayer)
+
+## License
 
 Next Player is licensed under the GNU General Public License v3.0. See the [LICENSE](LICENSE) file for more information.
