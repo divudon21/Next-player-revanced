@@ -17,21 +17,19 @@ class ActiveStreamInfoResolverTest {
 
     @Test
     fun hdr10PlusPayloadParserDetectsSt209440SeiAndRejectsShortOrUnrelatedPayloads() {
-        val validPayload = byteArrayOf(
-            0x4E, 0x01, 0x04, 0x20,
-            0xB5.toByte(), 0x00, 0x3C, 0x00, 0x01, 0x04, 0x00,
-            0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
-        )
+        val validPayload = "4E010420B5003C000104000102030405060708".hexBytes()
         assertTrue(Hdr10PlusPayloadParser.containsHdr10PlusMetadata(validPayload))
 
-        val shortPayload = byteArrayOf(
-            0xB5.toByte(), 0x00, 0x3C, 0x00, 0x01, 0x04, 0x00, 0x01,
-        )
+        val shortPayload = "B5003C0001040001".hexBytes()
         assertFalse(Hdr10PlusPayloadParser.containsHdr10PlusMetadata(shortPayload))
 
         val unrelatedPayload = ByteArray(24) { 0x11 }
         assertFalse(Hdr10PlusPayloadParser.containsHdr10PlusMetadata(unrelatedPayload))
     }
+
+    private fun String.hexBytes(): ByteArray = chunked(2).map {
+        it.toInt(16).toByte()
+    }.toByteArray()
 
     @Test
     fun ffmpegDecoderReportsSdrEvenForHdr10Source() {
