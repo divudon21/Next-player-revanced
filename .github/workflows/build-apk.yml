@@ -11,9 +11,6 @@ concurrency:
   group: build-apk-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  RELEASE_TAG: v1.0.0
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,6 +19,30 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Read version metadata
+        run: |
+          set -e
+          GRADLE_FILE="nextplayer/app/build.gradle.kts"
+          VERSION_CODE=$(sed -n 's/^[[:space:]]*versionCode = \([0-9][0-9]*\).*/\1/p' "$GRADLE_FILE" | head -n 1)
+          VERSION_NAME=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' "$GRADLE_FILE" | head -n 1)
+          if [ -z "$VERSION_CODE" ] || [ -z "$VERSION_NAME" ]; then
+            echo "Failed to parse versionCode or versionName from $GRADLE_FILE"
+            exit 1
+          fi
+          RELEASE_TAG="v${VERSION_NAME}"
+          if echo "$VERSION_NAME" | grep -q '-'; then
+            IS_PRERELEASE="true"
+          else
+            IS_PRERELEASE="false"
+          fi
+          {
+            echo "VERSION_CODE=$VERSION_CODE"
+            echo "VERSION_NAME=$VERSION_NAME"
+            echo "RELEASE_TAG=$RELEASE_TAG"
+            echo "IS_PRERELEASE=$IS_PRERELEASE"
+          } >> "$GITHUB_ENV"
+          echo "Detected $RELEASE_TAG (build $VERSION_CODE, prerelease=$IS_PRERELEASE)"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -64,10 +85,10 @@ jobs:
           echo "=== Built APKs ==="
           ls -la "$APK_DIR"
           mkdir -p release-apks
-          cp "$APK_DIR"/app-arm64-v8a-*.apk "release-apks/NextPlayer-v1.0.0-arm64-v8a.apk"
-          cp "$APK_DIR"/app-armeabi-v7a-*.apk "release-apks/NextPlayer-v1.0.0-armeabi-v7a.apk"
-          cp "$APK_DIR"/app-x86_64-*.apk "release-apks/NextPlayer-v1.0.0-x86_64.apk"
-          cp "$APK_DIR"/app-universal-*.apk "release-apks/NextPlayer-v1.0.0-universal.apk"
+          cp "$APK_DIR"/app-arm64-v8a-*.apk "release-apks/NextPlayer-${RELEASE_TAG}-arm64-v8a.apk"
+          cp "$APK_DIR"/app-armeabi-v7a-*.apk "release-apks/NextPlayer-${RELEASE_TAG}-armeabi-v7a.apk"
+          cp "$APK_DIR"/app-x86_64-*.apk "release-apks/NextPlayer-${RELEASE_TAG}-x86_64.apk"
+          cp "$APK_DIR"/app-universal-*.apk "release-apks/NextPlayer-${RELEASE_TAG}-universal.apk"
           echo "=== Release APKs ==="
           ls -la release-apks
 
@@ -77,57 +98,65 @@ jobs:
           name: nextplayer-apks
           path: release-apks/*.apk
 
-      - name: Create / update GitHub Release v1.0.0
+      - name: Create / update GitHub Release
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
+          if [ "$RELEASE_TAG" = "v1.0.0" ]; then
+            EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
+            if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
+              echo "Refusing to overwrite preserved stable tag v1.0.0 ($EXISTING_SHA)"
+              exit 1
+            fi
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -f "$RELEASE_TAG" "$GITHUB_SHA"
           git push -f origin "refs/tags/$RELEASE_TAG"
-          NOTES=$(cat <<'EOF'
-          ## NextPlayer v1.0.0 (build 1)
+          NOTES=$(cat <<EOF
+          ## NextPlayer ${VERSION_NAME} (build ${VERSION_CODE})
 
           ### Changelog
-          - **In-App Updates (`Settings -> Updates`)**:
-            - Added GitHub Releases update checker for `divudon21/Next-player-revanced` with ABI-aware APK download link selection.
-            - Added settings for auto-checking updates on launch, startup update popup, update notifications (`POST_NOTIFICATIONS`), and beta/pre-release opt-in.
-            - Updated app version metadata to `1.0.0 (build 1)` (`versionCode = 1`, `versionName = "1.0.0"`).
-            - Added update preferences support to settings backup/restore.
-          - **Appearance & Theme Revamp**:
-            - Replaced theme dialog with Material 3 Expressive segmented button selector (`System`, `Light`, `Dark`).
-            - Expanded custom App Theme Colors to 18 palettes (added Cobalt Blue, Fresh Mint, Soft Lavender, Coral Red, Forest Green, and Warm Bronze) with an inline expandable color picker.
-            - Unified theme palette rendering across light, dark, and high-contrast pure black modes (removed system Dynamic Color dependency).
-          - **Player & Subtitle Settings**:
-            - Upgraded player screen orientation and subtitle font pickers to Material 3 Expressive inline controls.
-          - **About & Credits**:
-            - Updated About screen attribution and links to `divudon21/Next-player-revanced` with credit link to upstream `anilbeesetti/nextplayer`.
-          - **CI/CD & Builds**:
-            - Added `x86_64` APK output alongside `arm64-v8a`, `armeabi-v7a`, and `universal`.
+          - **Bottom Navigation Bar**:
+            - Updated the bottom navigation bar (\`Home\`, \`Playlists\`, \`Network\`, \`More\`) to use Material 3 Expressive \`ButtonGroup\` and \`ToggleButton\` controls matching the theme selector in \`Settings -> Appearance -> Theme\`.
+            - Added connected button shape morphing, expressive \`animateWidth\` press/selection transitions powered by \`MotionScheme.expressive()\`, primary active container styling, and filled/outlined icon switching across destinations.
+          - **Rollback Safety**:
+            - Stable release [v1.0.0](https://github.com/divudon21/Next-player-revanced/releases/tag/v1.0.0) remains preserved untouched for rollback.
 
           ### APK files
-          - **NextPlayer-v1.0.0-universal.apk** — sabhi devices ke liye (all ABIs)
-          - **NextPlayer-v1.0.0-arm64-v8a.apk** — modern 64-bit phones (recommended, smallest size)
-          - **NextPlayer-v1.0.0-armeabi-v7a.apk** — older 32-bit phones
-          - **NextPlayer-v1.0.0-x86_64.apk** — 64-bit x86 tablets, Chromebooks, and emulators
+          - **NextPlayer-${RELEASE_TAG}-universal.apk** — all ABIs
+          - **NextPlayer-${RELEASE_TAG}-arm64-v8a.apk** — 64-bit ARM devices (recommended)
+          - **NextPlayer-${RELEASE_TAG}-armeabi-v7a.apk** — 32-bit ARM devices
+          - **NextPlayer-${RELEASE_TAG}-x86_64.apk** — 64-bit x86 devices and emulators
 
-          > **Note:** Since `versionCode` was reset to `1` (`1.0.0 (build 1)`), please uninstall any previous `v1.0.0 (build 78)` build before installing this APK.
-          > Release build (minify + shrink) signed with bundled debug signing config.
+          > Release build (minified and resource-shrunk) signed with the project debug keystore.
           EOF
           )
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            PRERELEASE_FLAG="--prerelease"
+          else
+            PRERELEASE_FLAG="--prerelease=false"
+          fi
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG exists, updating notes and uploading assets (clobber)"
             gh release edit "$RELEASE_TAG" \
-              --title "NextPlayer v1.0.0" \
+              --title "NextPlayer ${RELEASE_TAG}" \
+              $PRERELEASE_FLAG \
               --notes "$NOTES"
             gh release upload "$RELEASE_TAG" release-apks/*.apk --clobber
           else
-            echo "Creating release $RELEASE_TAG"
-            gh release create "$RELEASE_TAG" release-apks/*.apk \
-              --title "NextPlayer v1.0.0" \
-              --target "$GITHUB_SHA" \
-              --notes "$NOTES"
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              gh release create "$RELEASE_TAG" release-apks/*.apk \
+                --title "NextPlayer ${RELEASE_TAG}" \
+                --target "$GITHUB_SHA" \
+                --prerelease \
+                --notes "$NOTES"
+            else
+              gh release create "$RELEASE_TAG" release-apks/*.apk \
+                --title "NextPlayer ${RELEASE_TAG}" \
+                --target "$GITHUB_SHA" \
+                --notes "$NOTES"
+            fi
           fi
           gh release view "$RELEASE_TAG"

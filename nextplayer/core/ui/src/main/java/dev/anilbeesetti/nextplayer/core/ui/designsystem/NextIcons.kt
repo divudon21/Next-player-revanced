@@ -1,6 +1,7 @@
 package dev.anilbeesetti.nextplayer.core.ui.designsystem
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
@@ -12,7 +13,9 @@ import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.CropLandscape
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.OndemandVideo
 import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.ScreenRotationAlt
@@ -156,6 +159,7 @@ object NextIcons {
     val Home = Icons.Rounded.Home
     val HomeOutline = Icons.Outlined.Home
     val Network = Icons.Rounded.Lan
+    val NetworkOutline = Icons.Outlined.Lan
     val Cloud = Icons.Rounded.Cloud
     val Dns = Icons.Rounded.Dns
     val Storage = Icons.Rounded.Storage
@@ -169,6 +173,7 @@ object NextIcons {
     val Play = Icons.Rounded.PlayArrow
     val Player = Icons.Rounded.PlayCircle
     val Playlist = Icons.AutoMirrored.Rounded.PlaylistPlay
+    val PlaylistOutline = Icons.AutoMirrored.Outlined.PlaylistPlay
     val PlaylistAdd = Icons.AutoMirrored.Rounded.PlaylistAdd
     val Priority = Icons.Rounded.PriorityHigh
     val Replay = Icons.Rounded.Replay10
@@ -223,6 +228,7 @@ object NextIcons {
     val ExtraSettings = Icons.Rounded.MiscellaneousServices
     val MoreVert = Icons.Rounded.MoreVert
     val More = Icons.Rounded.MoreHoriz
+    val MoreOutline = Icons.Outlined.MoreHoriz
     val DeleteSweep = Icons.Rounded.DeleteSweep
     val Image = Icons.Rounded.Image
     val Frame = Icons.Rounded.FilterFrames
