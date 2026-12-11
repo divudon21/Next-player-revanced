@@ -58,17 +58,6 @@ and compatibility details.
 ## Contributing
 
 Contributions are welcome!
-## Credits
-
-### Open Source Projects
-
-- [Findroid](https://github.com/jarnedemeulemeester/findroid)
-- [Just (Video) Player](https://github.com/moneytoo/Player)
-- [LibreTube](https://github.com/libre-tube/LibreTube)
-- [ReadYou](https://github.com/Ashinch/ReadYou)
-- [Seal](https://github.com/JunkFood02/Seal)
-- ...
-
 ## License
 
 Next Player is licensed under the GNU General Public License v3.0. See the [LICENSE](LICENSE) file for more information.
