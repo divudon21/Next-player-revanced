@@ -621,6 +621,9 @@ object StreamUriParser {
     private val percentPipeSplitRegex = Regex(
         pattern = "(?i)%7c(?=[A-Za-z0-9_.-]+\\s*=)",
     )
+    private val kodiSegmentSplitRegex = Regex(
+        pattern = """\||(?i)%7c(?=[A-Za-z0-9_.-]+\s*=|[RbJB]?\{[A-Za-z0-9_]+\}|J\[\]|$)""",
+    )
     private val json = Json { ignoreUnknownKeys = true }
 
     private data class OptionDelimiter(
@@ -674,28 +677,32 @@ object StreamUriParser {
         ClearKeyParser.parse(trimmed)?.let {
             return ParsedKodiLicense(clearKeyPayload = it)
         }
-        val parts = if ('|' in trimmed) {
-            trimmed.split('|')
+        val parts = trimmed.split(kodiSegmentSplitRegex)
+            .map { it.trim() }
+        val rawFirstPart = parts.firstOrNull().orEmpty()
+        val firstPart = if (parts.size > 1 &&
+            (rawFirstPart.endsWith(char = '?') || rawFirstPart.endsWith(char = '&'))
+        ) {
+            rawFirstPart.dropLast(1).trim()
         } else {
-            val delimiter = findOptionDelimiter(trimmed)
-            if (delimiter != null) {
-                listOf(
-                    trimmed.substring(
-                        startIndex = 0,
-                        endIndex = delimiter.baseEndIndex,
-                    ),
-                    trimmed.substring(startIndex = delimiter.optionsStartIndex),
-                )
-            } else {
-                listOf(trimmed)
-            }
+            rawFirstPart
         }
-        val firstPart = parts.firstOrNull()?.trim().orEmpty()
         ClearKeyParser.parse(firstPart)?.let {
             return ParsedKodiLicense(clearKeyPayload = it)
         }
-        val headersPart = parts.getOrNull(1)?.trim()?.takeUnless { it.isKodiPlaceholder() }
-        val licenseHeaders = headersPart?.let(::parseParameterPairs).orEmpty()
+        val optionParts = parts.drop(1).takeWhile {
+            it.isNotBlank() &&
+                !it.isKodiPlaceholder() &&
+                !it.startsWith(char = '{')
+        }
+        val licenseHeaders = if (optionParts.isNotEmpty()) {
+            parseOptionsIntoSpec(
+                baseUri = "",
+                optionSegments = optionParts,
+            ).headers
+        } else {
+            emptyMap()
+        }
         val licenseUri = firstPart.takeIf {
             it.isNotBlank() && !it.isKodiPlaceholder()
         }

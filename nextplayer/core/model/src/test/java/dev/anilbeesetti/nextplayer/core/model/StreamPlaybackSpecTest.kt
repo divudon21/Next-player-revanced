@@ -309,5 +309,14 @@ class StreamPlaybackSpecTest {
             ),
             kodiPercentPipe.licenseHeaders,
         )
+
+        val emptyHeaderSlot = StreamUriParser.parseKodiLicenseKey(
+            "https://license.example.com/wv||post=ignored|Response",
+        )
+        assertEquals(
+            "https://license.example.com/wv",
+            emptyHeaderSlot.licenseUri,
+        )
+        assertTrue(emptyHeaderSlot.licenseHeaders.isEmpty())
     }
 }
