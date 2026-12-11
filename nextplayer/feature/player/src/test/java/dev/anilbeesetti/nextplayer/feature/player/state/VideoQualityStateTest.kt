@@ -427,13 +427,12 @@ class VideoQualityStateTest {
         }
     }
 
-    private fun videoFormat(id: String, width: Int, height: Int, bitrate: Int): Format {
-        return Format.Builder()
+    private fun videoFormat(id: String, width: Int, height: Int, bitrate: Int): Format =
+        Format.Builder()
             .setId(id)
             .setSampleMimeType(MimeTypes.VIDEO_H264)
             .setWidth(width)
             .setHeight(height)
             .setPeakBitrate(bitrate)
             .build()
-    }
 }
