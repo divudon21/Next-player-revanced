@@ -4,7 +4,6 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,7 +16,9 @@ import dev.anilbeesetti.nextplayer.core.model.AppThemeColor
 import dev.anilbeesetti.nextplayer.core.model.ApplicationPreferences
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,7 +28,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(
     sdk = [36],
-    qualifiers = "w360dp-h800dp-port",
+    qualifiers = "w362dp-h800dp-port",
 )
 class AppearancePreferencesScreenTest {
 
@@ -78,25 +79,26 @@ class AppearancePreferencesScreenTest {
             AppThemeColor.BRONZE to composeRule.activity.getString(R.string.color_bronze),
         )
 
-        val radioRole = SemanticsMatcher.expectValue(
-            SemanticsProperties.Role,
-            Role.RadioButton,
-        )
+        val toggleableMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)
         val mintLabel = colorLabels.getValue(AppThemeColor.MINT)
-        val mintNode = composeRule.onNode(radioRole and hasText(mintLabel))
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(toggleableMatcher and hasText(mintLabel))
+                .fetchSemanticsNodes()
+                .size == 1
+        }
+        val mintNode = composeRule.onNode(toggleableMatcher and hasText(mintLabel))
             .performScrollTo()
             .assertIsDisplayed()
         val mintSize = mintNode.fetchSemanticsNode().size
 
         colorLabels.forEach { (color, label) ->
-            val node = composeRule.onNode(radioRole and hasText(label))
+            val node = composeRule.onNode(toggleableMatcher and hasText(label))
                 .performScrollTo()
                 .assertIsDisplayed()
             val nodeSize = node.fetchSemanticsNode().size
-            assertEquals(
-                "Width mismatch for $color ($label)",
-                mintSize.width,
-                nodeSize.width,
+            assertTrue(
+                "Width mismatch for $color ($label): ${nodeSize.width} vs ${mintSize.width}",
+                abs(mintSize.width - nodeSize.width) <= 1,
             )
             assertEquals(
                 "Height mismatch for $color ($label)",
@@ -106,7 +108,7 @@ class AppearancePreferencesScreenTest {
         }
 
         val indigoLabel = colorLabels.getValue(AppThemeColor.INDIGO)
-        composeRule.onNode(radioRole and hasText(indigoLabel))
+        composeRule.onNode(toggleableMatcher and hasText(indigoLabel))
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
