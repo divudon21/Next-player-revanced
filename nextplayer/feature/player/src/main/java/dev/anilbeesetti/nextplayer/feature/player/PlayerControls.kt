@@ -66,6 +66,7 @@ fun PlayerControls(
                     title = title,
                     videoDecoderMode = videoDecoderMode,
                     onDecoderClick = { onShowOverlay(OverlayView.DECODER_SELECTOR) },
+                    onVideoQualityClick = { onShowOverlay(OverlayView.VIDEO_QUALITY_SELECTOR) },
                     onAudioClick = { onShowOverlay(OverlayView.AUDIO_SELECTOR) },
                     onSubtitleClick = { onShowOverlay(OverlayView.SUBTITLE_SELECTOR) },
                     onPlaylistClick = { onShowOverlay(OverlayView.PLAYLIST) },

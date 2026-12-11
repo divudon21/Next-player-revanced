@@ -67,6 +67,7 @@ import dev.anilbeesetti.nextplayer.feature.player.extensions.ffmpegExtraction
 import dev.anilbeesetti.nextplayer.feature.player.extensions.getManuallySelectedTrackIndex
 import dev.anilbeesetti.nextplayer.feature.player.extensions.positionMs
 import dev.anilbeesetti.nextplayer.feature.player.extensions.reloadCurrentMediaItem
+import dev.anilbeesetti.nextplayer.feature.player.extensions.resetVideoQualityToAutoIfNeeded
 import dev.anilbeesetti.nextplayer.feature.player.extensions.setExtras
 import dev.anilbeesetti.nextplayer.feature.player.extensions.setIsScrubbingModeEnabled
 import dev.anilbeesetti.nextplayer.feature.player.extensions.subtitleDelayMilliseconds
@@ -247,11 +248,13 @@ class PlayerService : MediaSessionService() {
             if (sourceReload) {
                 pendingSourceReloadId = null
             } else {
+                pendingSourceReloadId = null
                 decoderRecoveryManager.onMediaItemChanged(
                     audioMode = mediaItem?.mediaMetadata?.audioDecoderMode ?: DecoderMode.AUTO,
                 )
                 videoDecoderSelectionTimeMs = null
                 ffmpegReaderFailed = false
+                mediaSession?.player?.resetVideoQualityToAutoIfNeeded()
             }
             restoreDecoderChoices(mediaItem)
             isMediaItemReady = false
@@ -637,6 +640,11 @@ class PlayerService : MediaSessionService() {
                             uri = currentMediaItem.mediaId,
                             subtitleUri = subtitleUri,
                         )
+                        val existingSubConfigurations =
+                            currentMediaItem.localConfiguration?.subtitleConfigurations.orEmpty()
+                        if (existingSubConfigurations.none { it.id == newSubConfiguration.id }) {
+                            pendingSourceReloadId = currentMediaItem.mediaId
+                        }
                         player.addAdditionalSubtitleConfiguration(subtitle = newSubConfiguration)
                     }
                     return@future SessionResult(SessionResult.RESULT_SUCCESS)
@@ -687,6 +695,7 @@ class PlayerService : MediaSessionService() {
                         uris = audio,
                     ).copy(positionMs = player.currentPosition)
                     val index = player.currentMediaItemIndex
+                    pendingSourceReloadId = currentItem.mediaId
                     player.addMediaItem(
                         index + 1,
                         updatedItem,
