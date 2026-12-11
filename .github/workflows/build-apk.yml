@@ -119,19 +119,8 @@ jobs:
           ## NextPlayer ${VERSION_NAME} (build ${VERSION_CODE})
 
           ### Changelog
-          - **Bottom Navigation Bar**:
-            - Updated the bottom navigation bar (\`Home\`, \`Playlists\`, \`Network\`, \`More\`) to use Material 3 Expressive \`ButtonGroup\` and \`ToggleButton\` controls matching the theme selector in \`Settings -> Appearance -> Theme\`.
-            - Added connected button shape morphing, expressive \`animateWidth\` press/selection transitions powered by \`MotionScheme.expressive()\`, primary active container styling, and filled/outlined icon switching across destinations.
-          - **Rollback Safety**:
-            - Stable release [v1.0.0](https://github.com/divudon21/Next-player-revanced/releases/tag/v1.0.0) remains preserved untouched for rollback.
-
-          ### APK files
-          - **NextPlayer-${RELEASE_TAG}-universal.apk** — all ABIs
-          - **NextPlayer-${RELEASE_TAG}-arm64-v8a.apk** — 64-bit ARM devices (recommended)
-          - **NextPlayer-${RELEASE_TAG}-armeabi-v7a.apk** — 32-bit ARM devices
-          - **NextPlayer-${RELEASE_TAG}-x86_64.apk** — 64-bit x86 devices and emulators
-
-          > Release build (minified and resource-shrunk) signed with the project debug keystore.
+          - Updated bottom navigation bar (\`Home\`, \`Playlists\`, \`Network\`, \`More\`) to Material 3 Expressive \`ButtonGroup\` and \`ToggleButton\` controls matching \`Settings -> Appearance -> Theme\`.
+          - Added connected button shape morphing, \`animateWidth\` spring transitions via \`MotionScheme.expressive()\`, primary active highlight, and filled/outlined icon switching.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then
