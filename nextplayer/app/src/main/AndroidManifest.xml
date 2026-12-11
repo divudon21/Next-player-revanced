@@ -51,7 +51,6 @@
 
         <activity android:name=".crash.CrashActivity" />
 
-        <!-- Explicit discovery marker used by Shizuku Manager's application list. -->
         <meta-data
             android:name="moe.shizuku.client.V3_SUPPORT"
             android:value="true" />

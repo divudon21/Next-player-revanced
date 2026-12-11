@@ -1024,7 +1024,6 @@ class PlayerService : MediaSessionService() {
                 this,
                 player,
             ).apply {
-                // Some Android 15 ROMs recycle shared artwork when resizing it above 500px.
                 setBitmapLoader(
                     SizeLimitedBitmapLoader(
                         DataSourceBitmapLoader.Builder(this@PlayerService)
@@ -1223,7 +1222,6 @@ class PlayerService : MediaSessionService() {
         val session = mediaSession ?: return
         val recoveryState = decoderRecoveryManager.state
         session.sessionExtras = Bundle(session.sessionExtras).apply {
-            // Analytics onEvents includes decoder input-format changes (also adaptive switches).
             putBoolean(
                 HDR_VIDEO_KEY,
                 isHdrVideo((session.player as? ExoPlayer)?.videoFormat),
@@ -1326,7 +1324,6 @@ class PlayerService : MediaSessionService() {
             } else {
                 mode
             },
-            // shortcut: use source eligibility until NextLib exposes native codec compatibility.
             retrySoftwareReader = retrySoftwareReader,
             canTryHwPlus = trackType == DecoderTrackType.VIDEO && !ffmpegReaderFailed &&
                 item.copy(videoDecoderMode = DecoderMode.HW_PLUS).usesFfmpegExtractor,

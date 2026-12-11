@@ -76,8 +76,6 @@ fun Context.getPath(uri: Uri): String? {
                 ) {
                     return Environment.getExternalStorageDirectory().path + "/" + split[1]
                 }
-
-                // TODO handle non-primary volumes
             }
 
             uri.isDownloadsDocument -> {
@@ -443,12 +441,10 @@ fun Context.isDeviceTvBox(): Boolean {
         return true
     }
 
-    // Fire tv
     if (packageManager.hasSystemFeature("amazon.hardware.fire_tv")) {
         return true
     }
 
-    // Missing Files app (DocumentsUI) means box (some boxes still have non functional app or stub)
     if (!hasStorageAccessFrameworkChooser()) {
         return true
     }

@@ -9,7 +9,7 @@
 ## Player intent API
 
 Next Player supports MX Player-compatible VIEW intents, with additional playback
-speed and direct background-play options. See the [Player intent API reference](PLAYER_API.md)
+speed and direct background-play options. See the [Player intent API reference](nextplayer/PLAYER_API.md)
 for integration examples, supported extras, URI permissions, playback results,
 and compatibility details.
 
@@ -59,4 +59,4 @@ Contributions are welcome!
 
 ## License
 
-Next Player is licensed under the GNU General Public License v3.0. See the [LICENSE](LICENSE) file for more information.
+Next Player is licensed under the GNU General Public License v3.0. See the [LICENSE](nextplayer/LICENSE) file for more information.

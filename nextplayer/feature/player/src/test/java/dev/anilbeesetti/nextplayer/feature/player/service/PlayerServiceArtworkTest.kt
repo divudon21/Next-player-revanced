@@ -163,8 +163,6 @@ class PlayerServiceArtworkTest {
                 bitmap,
             )
             .build()
-        // RisingOS Android 15 recycles the source while resizing each metadata key to 500px.
-        // Media3 puts the same bitmap in both keys, so resizing the second key crashes.
         for (key in metadata.keySet()) {
             val source = metadata.getBitmap(key) ?: continue
             if (source.width > 500 || source.height > 500) {

@@ -433,7 +433,6 @@ class PlayerActivity : ComponentActivity() {
         if (!isIntentNew &&
             (controller.currentMediaItem == null || controller.playbackState == Player.STATE_ENDED)
         ) {
-            // Completion can happen while the activity's playback listener is detached.
             isPlaybackFinished = true
             finishAndStopPlayerSession()
             return
@@ -550,7 +549,6 @@ class PlayerActivity : ComponentActivity() {
     ) {
         val controller = mediaController ?: return
         if (!request.launchInBackground) {
-            // Wait until the service has accepted the queue before handing it the grants.
             pendingGrantItems = items
             controller.setMediaItems(
                 items,
@@ -562,7 +560,6 @@ class PlayerActivity : ComponentActivity() {
             controller.prepare()
             return
         }
-        // This explicit background launch must survive activity release even when sticky=false.
         playInBackground = true
         try {
             val result = controller.startBackgroundPlayback(
@@ -729,8 +726,6 @@ class PlayerActivity : ComponentActivity() {
             false,
         ) == true,
     ) {
-        // The service publishes the actual decoder input format, not every adaptively
-        // selectable track: a single adaptation group can contain both SDR and HDR.
         enableHardwareHDR(
             hdrActivityVisible && !playerApi.launchInBackground &&
                 mediaController?.isPlaying == true &&
@@ -739,14 +734,12 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun enableHardwareHDR(enable: Boolean) {
-        // Window requests are independent of Shizuku permission and never replace SurfaceView.
         if (hdrWindowActive != enable) {
             hdrWindowActive = enable
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 window.colorMode =
                     if (enable) ActivityInfo.COLOR_MODE_HDR else ActivityInfo.COLOR_MODE_DEFAULT
             }
-            // Added in API 35, not API 34. This hint does not control SurfaceView's headroom.
             if (Build.VERSION.SDK_INT >= 35) {
                 window.setDesiredHdrHeadroom(if (enable) 10.0f else 0.0f)
             }

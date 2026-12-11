@@ -45,8 +45,3 @@ fastlane/test_output
 vendor/
 .bundle/
 .kotlin
-.junie
-docs/*
-!docs/agents/
-.superpowers
-.koda

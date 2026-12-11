@@ -15,7 +15,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import rikka.shizuku.Shizuku
 
-/** Optional, best-effort OEM HDR assistance. All device writes are serialized and journalled. */
 class ShizukuManager(context: Context) : AutoCloseable {
     private val app = context.applicationContext
     private val journal = app.getSharedPreferences(
@@ -39,7 +38,6 @@ class ShizukuManager(context: Context) : AutoCloseable {
     private var closed = false
     private var binding = false
 
-    // Accessed only on worker.
     private var applied = false
 
     private val connection = object : ServiceConnection {
@@ -48,7 +46,6 @@ class ShizukuManager(context: Context) : AutoCloseable {
             if (closed) {
                 releaseService()
             } else {
-                // Also recover a previous process's unfinished restoration.
                 worker.execute { applied = false }
                 enqueue(desired)
             }
@@ -57,7 +54,6 @@ class ShizukuManager(context: Context) : AutoCloseable {
         override fun onServiceDisconnected(name: ComponentName) {
             shell = null
             binding = false
-            // Keep the journal for recovery after Shizuku is restarted.
         }
     }
     private val authorization = ShizukuAuthorization.acquire(
@@ -66,11 +62,9 @@ class ShizukuManager(context: Context) : AutoCloseable {
             binding = false
         },
     ) {
-        // Only invoked after Shizuku confirms a grant, including an existing saved grant.
         if (!closed) connectIfAllowed()
     }
 
-    /** Call on the main thread. Reuses startup authorization, or requests it for direct playback. */
     fun enableHardwareHDR(enable: Boolean) {
         if (closed) return
         if (desired == enable) {
@@ -93,7 +87,6 @@ class ShizukuManager(context: Context) : AutoCloseable {
         runCatching {
             if (!Shizuku.pingBinder()) return
             if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) return
-            // Connect even when paused so a journal left after a crash can be restored.
             binding = true
             Shizuku.bindUserService(
                 args,
@@ -200,7 +193,6 @@ class ShizukuManager(context: Context) : AutoCloseable {
                     display,
                 ),
         )
-        // Write ahead: a process death between the shell call and its reply is recoverable.
         save(records)
         execute(
             if (display) {
@@ -266,7 +258,6 @@ class ShizukuManager(context: Context) : AutoCloseable {
             }
         }
         attempt {
-            // Not a portable AOSP shell command. Never guess the previous conversion state.
             val help = execute("cmd display help").output
             val mode = read(
                 "global",
@@ -287,7 +278,6 @@ class ShizukuManager(context: Context) : AutoCloseable {
         }
     }
 
-    /** Compare-and-restore avoids overwriting settings subsequently changed by the user. */
     private fun restore(): Boolean {
         val records = JSONArray(
             journal.getString(
@@ -337,7 +327,6 @@ class ShizukuManager(context: Context) : AutoCloseable {
         closed = true
         desired = false
         authorization.close()
-        // Deliberately not lifecycleScope: restoration must outlive Activity.onDestroy().
         worker.execute {
             try {
                 restore()
@@ -366,7 +355,6 @@ class ShizukuManager(context: Context) : AutoCloseable {
     }
 
     companion object {
-        /** Attach from MainActivity.onCreate; close the returned handle in onDestroy. */
         fun initializeAuthorization(): AutoCloseable =
             ShizukuAuthorization.acquire(requestAtStartup = true) {}
 
@@ -384,7 +372,6 @@ class ShizukuManager(context: Context) : AutoCloseable {
     }
 }
 
-/** One permission request per binder session, shared across Activity recreation and players. */
 internal class ShizukuPermissionRequestState {
     private var attempted = false
     var inFlight = false
@@ -407,10 +394,6 @@ internal class ShizukuPermissionRequestState {
     }
 }
 
-/**
- * Shared permission listeners; never stores an Activity or an authorization flag in preferences.
- * The Shizuku server is the authority for saved grants. All operations run on the main thread.
- */
 private object ShizukuAuthorization {
     private const val TAG = "ShizukuAuthorization"
     private const val REQUEST_CODE = 4812
@@ -436,7 +419,6 @@ private object ShizukuAuthorization {
                 if (grantResult == PackageManager.PERMISSION_GRANTED) {
                     notifyGranted()
                 } else {
-                    // A denial must never start a privileged HDR controller or prompt in a loop.
                     Log.i(
                         TAG,
                         "Permission denied; authorize Next Player in Shizuku to enable HDR assistance",
@@ -476,7 +458,6 @@ private object ShizukuAuthorization {
             onGranted,
         )
         attach()
-        // Defer callbacks until the owning manager's constructor has finished.
         main.post { if (token in observers) evaluatePermission() }
         return AutoCloseable {
             checkMainThread()
@@ -529,7 +510,6 @@ private object ShizukuAuthorization {
                 (requestForPlayback || observers.values.any { it.requestAtStartup }) &&
                 requestState.beginRequest(alreadyGranted = false)
             ) {
-                // Never bypass a denial or synthesize/cache a grant locally.
                 Shizuku.requestPermission(REQUEST_CODE)
             }
         }.onFailure {
@@ -558,7 +538,6 @@ private object ShizukuAuthorization {
     private fun detach() {
         attached = false
         requestForPlayback = false
-        // Keep the attempt state across Activity recreation to avoid repeated denial prompts.
         runCatching { Shizuku.removeRequestPermissionResultListener(permissionListener) }
         runCatching { Shizuku.removeBinderReceivedListener(receivedListener) }
         runCatching { Shizuku.removeBinderDeadListener(deadListener) }
