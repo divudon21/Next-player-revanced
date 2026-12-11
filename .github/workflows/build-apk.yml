@@ -124,7 +124,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
               echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
@@ -139,9 +139,9 @@ jobs:
           ## NextPlayer ${VERSION_NAME} (build ${VERSION_CODE})
 
           ### Changelog
-          - Fixed playback of M3U/IPTV streams using percent-encoded pipe delimiters (\`%7C\`, \`?%7C\`, chained \`%7C\`), Akamai/HMAC \`Cookie\` values (preserving \`%2f\` and raw \`=\` tokens), quoted headers, and ignored \`domain=\` options.
-          - Hardened M3U parsing across commented stream entries (\`#https://...\`), blank \`#KODIPROP\` DRM resets, \`#EXTM3U\` default \`User-Agent\`/\`Referer\`/\`Origin\` attributes, nested \`#EXTHTTP\` headers, \`inpustream.\` typos, \`drm_legacy\`, \`manifest_headers\`, \`http-user-referer\`, and unescaped URL/artwork whitespace.
-          - Added \`ResilientClearKeyMediaDrmCallback\` (POST with GET fallback, unpadded Base64URL W3C JWK normalization for API 27+ \`FrameworkMediaDrm\`, BOM/\`{"data":...}\`/\`{"kid":"key"}\`/\`kid:key\` support) and ClearKey \`COMMON_PSSH_UUID\` synthesis when manifests omit \`default_KID\`, plus license-URL prioritization for multi-DRM manifests.
+          - Added a **Video Quality** button in the player top bar right next to the **HW/Decoder** button, matching the native player controls styling, touch behavior, and DPAD focus navigation.
+          - Added a **Select video quality** overlay sheet featuring **Auto** (adaptive stream quality), **None** (disable video track while keeping audio and subtitles working), and real available stream qualities (e.g., \`1920 x 1080, 5.00 Mbps\`) sorted highest to lowest without fabricated metadata.
+          - Automatically resets manual video quality or \`None\` selections back to **Auto** when switching to another video or IPTV channel while preserving selection across decoder reloads and external audio/subtitle additions.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then

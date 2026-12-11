@@ -57,6 +57,12 @@ fun BoxScope.OverlayShowView(
         onAudioModeSelected = onAudioDecoderModeSelected,
     )
 
+    VideoQualitySelectorView(
+        show = overlayView == OverlayView.VIDEO_QUALITY_SELECTOR,
+        player = player,
+        onDismiss = onDismiss,
+    )
+
     SubtitleSelectorView(
         show = overlayView == OverlayView.SUBTITLE_SELECTOR,
         player = player,
@@ -95,6 +101,7 @@ val Configuration.isPortrait: Boolean
 
 enum class OverlayView {
     DECODER_SELECTOR,
+    VIDEO_QUALITY_SELECTOR,
     AUDIO_SELECTOR,
     SUBTITLE_SELECTOR,
     PLAYBACK_SPEED,

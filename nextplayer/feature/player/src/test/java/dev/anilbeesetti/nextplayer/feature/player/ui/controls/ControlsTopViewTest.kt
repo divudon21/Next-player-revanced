@@ -5,13 +5,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -51,5 +55,39 @@ class ControlsTopViewTest {
         composeRule.runOnIdle { assertTrue(backClicked) }
         decoder.performKeyInput { pressKey(Key.DirectionRight) }
         decoder.assertIsFocused()
+    }
+
+    @Test
+    fun videoQualityButtonSitsNextToDecoderAndInvokesCallback() {
+        val groupFocusRequester = FocusRequester()
+        var videoQualityClicks = 0
+        composeRule.setContent {
+            NextPlayerTheme {
+                ControlsTopView(
+                    modifier = Modifier.focusRequester(focusRequester = groupFocusRequester),
+                    title = "Video",
+                    videoDecoderMode = null,
+                    onVideoQualityClick = { videoQualityClicks++ },
+                )
+            }
+        }
+        val decoder = composeRule.onNodeWithContentDescription(
+            composeRule.activity.getString(R.string.select_decoders),
+        )
+        val videoQuality = composeRule.onNodeWithContentDescription(
+            composeRule.activity.getString(R.string.select_video_quality),
+        )
+
+        videoQuality.assertIsDisplayed()
+        composeRule.runOnIdle { groupFocusRequester.requestFocus() }
+        decoder.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        videoQuality.assertIsFocused().performTouchInput { click() }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertEquals(
+                1,
+                videoQualityClicks,
+            )
+        }
     }
 }

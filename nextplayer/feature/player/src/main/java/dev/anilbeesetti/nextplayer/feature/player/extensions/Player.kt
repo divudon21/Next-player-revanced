@@ -4,6 +4,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -69,6 +70,73 @@ fun Player.switchTrack(trackType: @C.TrackType Int, trackIndex: Int) {
             .setOverrideForType(trackSelectionOverride)
             .build()
     }
+}
+
+fun Player.selectAutoVideoQuality() {
+    Logger.logDebug(
+        tag = "Player",
+        message = "Setting video quality: Auto",
+    )
+    trackSelectionParameters = trackSelectionParameters
+        .buildUpon()
+        .setTrackTypeDisabled(
+            C.TRACK_TYPE_VIDEO,
+            false,
+        )
+        .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        .build()
+}
+
+fun Player.disableVideoTrack() {
+    Logger.logDebug(
+        tag = "Player",
+        message = "Disabling video",
+    )
+    trackSelectionParameters = trackSelectionParameters
+        .buildUpon()
+        .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        .setTrackTypeDisabled(
+            C.TRACK_TYPE_VIDEO,
+            true,
+        )
+        .build()
+}
+
+fun Player.selectVideoQuality(mediaTrackGroup: TrackGroup, trackIndex: Int) {
+    if (trackIndex !in 0 until mediaTrackGroup.length) {
+        Logger.logError(
+            tag = "Player",
+            message = "Operation failed: Invalid video track index: $trackIndex",
+        )
+        return
+    }
+    Logger.logDebug(
+        tag = "Player",
+        message = "Setting video quality track: $trackIndex",
+    )
+    trackSelectionParameters = trackSelectionParameters
+        .buildUpon()
+        .setTrackTypeDisabled(
+            C.TRACK_TYPE_VIDEO,
+            false,
+        )
+        .setOverrideForType(
+            TrackSelectionOverride(
+                mediaTrackGroup,
+                trackIndex,
+            ),
+        )
+        .build()
+}
+
+fun Player.resetVideoQualityToAutoIfNeeded() {
+    val hasDisabledVideo =
+        trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)
+    val hasVideoOverride = trackSelectionParameters.overrides.values.any {
+        it.type == C.TRACK_TYPE_VIDEO
+    }
+    if (!hasDisabledVideo && !hasVideoOverride) return
+    selectAutoVideoQuality()
 }
 
 @UnstableApi

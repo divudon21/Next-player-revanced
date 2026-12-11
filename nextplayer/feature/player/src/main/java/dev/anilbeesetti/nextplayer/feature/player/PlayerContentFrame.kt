@@ -9,17 +9,24 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
+import androidx.media3.ui.compose.state.observeState
 import androidx.media3.ui.compose.state.rememberPresentationState
 import dev.anilbeesetti.nextplayer.feature.player.extensions.toContentScale
 import dev.anilbeesetti.nextplayer.feature.player.state.CuesState
@@ -44,6 +51,22 @@ fun PlayerContentFrame(
     displayAspectRatio: Float? = null,
 ) {
     val presentationState = rememberPresentationState(player = player)
+    var videoTrackDisabled by remember(player) {
+        mutableStateOf(
+            value = player.trackSelectionParameters.disabledTrackTypes.contains(
+                C.TRACK_TYPE_VIDEO,
+            ),
+        )
+    }
+    LaunchedEffect(player) {
+        player.observeState(
+            Player.EVENT_TRACKS_CHANGED,
+            Player.EVENT_TRACK_SELECTION_PARAMETERS_CHANGED,
+        ) { observedPlayer ->
+            val disabledTypes = observedPlayer.trackSelectionParameters.disabledTrackTypes
+            videoTrackDisabled = disabledTypes.contains(C.TRACK_TYPE_VIDEO)
+        }.observe()
+    }
     val videoModifier = Modifier
         .resizeWithContentScale(
             contentScale = videoZoomAndContentScaleState.videoContentScale
@@ -86,6 +109,10 @@ fun PlayerContentFrame(
             )
         }
 
+        if (videoVisible && videoTrackDisabled) {
+            ShutterView()
+        }
+
         AnimatedVisibility(
             visible =
                 subtitleConfiguration.controlsVisible,
@@ -106,7 +133,7 @@ fun PlayerContentFrame(
             configuration = subtitleConfiguration,
         )
 
-        if (videoVisible && presentationState.coverSurface) {
+        if (videoVisible && presentationState.coverSurface && !videoTrackDisabled) {
             ShutterView()
         }
     }
