@@ -4,10 +4,8 @@ import android.os.Build
 import android.view.RoundedCorner
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.animateBounds
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -22,14 +20,16 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,22 +37,28 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.Surface
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,23 +72,20 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
@@ -111,31 +114,36 @@ import dev.anilbeesetti.nextplayer.feature.videopicker.navigation.MediaPickerRou
  */
 enum class TopLevelDestination(
     val route: NavKey,
-    val icon: ImageVector,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
     @StringRes val labelRes: Int,
     val fabKey: String? = null,
 ) {
     MEDIA(
         MediaPickerRoute(),
         NextIcons.Home,
+        NextIcons.HomeOutline,
         R.string.home,
         TopLevelFabKey.MEDIA,
     ),
     PLAYLISTS(
         PlaylistListRoute,
         NextIcons.Playlist,
+        NextIcons.PlaylistOutline,
         R.string.playlists,
         TopLevelFabKey.PLAYLISTS,
     ),
     NETWORK(
         NetworkRoute,
         NextIcons.Network,
+        NextIcons.NetworkOutline,
         R.string.network,
         TopLevelFabKey.NETWORK,
     ),
     MORE(
         MoreRoute,
         NextIcons.More,
+        NextIcons.MoreOutline,
         R.string.more,
         TopLevelFabKey.MORE,
     ),
@@ -430,6 +438,10 @@ fun NextNavigationBar(
         ) {
             if (!showFabOnly) {
                 NavigationView(
+                    modifier = Modifier.weight(
+                        weight = 1f,
+                        fill = false,
+                    ),
                     destinations = state.destinations,
                     isSelected = { it.route == state.topLevelRoute },
                     onDestinationClick = { state.switchTo(it.route) },
@@ -497,6 +509,7 @@ fun NextNavigationBar(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NavigationView(
     modifier: Modifier = Modifier,
@@ -504,84 +517,71 @@ fun NavigationView(
     isSelected: (TopLevelDestination) -> Boolean,
     onDestinationClick: (TopLevelDestination) -> Unit,
 ) {
-    val animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Rect>()
-    val boundsTransform = remember { BoundsTransform { _, _ -> animationSpec } }
-
-    Box(
-        modifier = modifier
-            .graphicsLayer(
-                shadowElevation = with(LocalDensity.current) { 6.dp.toPx() },
-                shape = CircleShape,
-            )
-            .clip(shape = CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(4.dp),
+    Surface(
+        modifier = modifier.widthIn(max = 264.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = 6.dp,
     ) {
-        LookaheadScope {
-            val pill = remember {
-                movableContentOf<BoxScope> { scope ->
-                    with(receiver = scope) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .animateBounds(
-                                    lookaheadScope = this@LookaheadScope,
-                                    boundsTransform = boundsTransform,
-                                )
-                                .clip(shape = CircleShape)
-                                .background(MaterialTheme.colorScheme.secondaryContainer),
-                        )
-                    }
-                }
-            }
+        ButtonGroup(
+            overflowIndicator = {},
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(all = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(
+                space = ButtonGroupDefaults.ConnectedSpaceBetween,
+            ),
+        ) {
+            destinations.forEachIndexed { index, destination ->
+                customItem(
+                    buttonGroupContent = {
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val selected = isSelected(destination)
+                        val shapes = when (index) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                destinations.forEach { destination ->
-                    val isSelected = isSelected(destination)
-                    Box(
-                        modifier = Modifier.zIndex(zIndex = if (isSelected) 0f else 1f),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isSelected) {
-                            pill(this)
+                            destinations.lastIndex ->
+                                ButtonGroupDefaults.connectedTrailingButtonShapes()
+
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                         }
-                        Column(
-                            Modifier
-                                .tvFocusRing(shape = RoundedCornerShape(99.dp))
-                                .clip(shape = CircleShape)
-                                .selectable(
-                                    selected = isSelected,
-                                    onClick = { onDestinationClick(destination) },
-                                    role = Role.Tab,
-                                    indication = null,
-                                    interactionSource = null,
-                                )
-                                .padding(
-                                    horizontal = 16.dp,
-                                    vertical = 12.dp,
-                                ),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ToggleButton(
+                            checked = selected,
+                            onCheckedChange = {
+                                if (!selected) {
+                                    onDestinationClick(destination)
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(weight = 1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .animateWidth(interactionSource = interactionSource)
+                                .tvFocusRing(shape = CircleShape)
+                                .semantics { role = Role.Tab },
+                            shapes = shapes,
+                            colors = ToggleButtonDefaults.toggleButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                            contentPadding = PaddingValues(
+                                horizontal = 8.dp,
+                                vertical = 12.dp,
+                            ),
+                            interactionSource = interactionSource,
                         ) {
-                            CompositionLocalProvider(
-                                value = LocalContentColor provides if (isSelected) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
+                            Icon(
+                                imageVector = if (selected) {
+                                    destination.selectedIcon
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    destination.unselectedIcon
                                 },
-                            ) {
-                                Icon(
-                                    imageVector = destination.icon,
-                                    contentDescription = stringResource(destination.labelRes),
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
+                                contentDescription = stringResource(id = destination.labelRes),
+                                modifier = Modifier.size(size = 24.dp),
+                            )
                         }
-                    }
-                }
+                    },
+                    menuContent = {},
+                )
             }
         }
     }
@@ -631,7 +631,11 @@ fun NextNavigationRail(state: TopLevelNavState, modifier: Modifier = Modifier) {
                         },
                     ) {
                         Icon(
-                            imageVector = dest.icon,
+                            imageVector = if (selected) {
+                                dest.selectedIcon
+                            } else {
+                                dest.unselectedIcon
+                            },
                             contentDescription = null,
                             modifier = Modifier.size(24.dp),
                         )
