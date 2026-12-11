@@ -225,7 +225,12 @@ object ClearKeyParser {
     private val json = Json { ignoreUnknownKeys = true }
 
     fun parse(raw: String?): ClearKeyPayload? {
-        val trimmed = raw?.trim()?.ifBlank { null } ?: return null
+        val trimmed = raw
+            ?.removePrefix(prefix = "\uFEFF")
+            ?.trim()
+            ?.stripMatchingQuotes()
+            ?.ifBlank { null }
+            ?: return null
         if (trimmed.startsWith(
                 prefix = "http://",
                 ignoreCase = true,
@@ -246,7 +251,7 @@ object ClearKeyParser {
             decodeDataUriPayload(trimmed) ?: return null
         } else {
             trimmed
-        }
+        }.removePrefix(prefix = "\uFEFF").trim()
 
         if (candidate.startsWith(char = '{')) {
             parseJsonPayload(candidate)?.let { return it }
@@ -275,15 +280,16 @@ object ClearKeyParser {
     }
 
     private fun parseJsonPayload(candidate: String): ClearKeyPayload? = runCatching {
-        val obj = json.parseToJsonElement(candidate).jsonObject
+        val root = json.parseToJsonElement(candidate).jsonObject
+        val obj = (root["data"] as? kotlinx.serialization.json.JsonObject) ?: root
         val keysElement = obj["keys"]
         if (keysElement is JsonArray) {
             val normalizedEntries = keysElement.mapNotNull { entry ->
                 val item = entry.jsonObject
                 val kRaw = item["k"]?.jsonPrimitive?.content ?: return@mapNotNull null
                 val kidRaw = item["kid"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                val k = normalizeBase64UrlToken(kRaw) ?: return@mapNotNull null
-                val kid = normalizeBase64UrlToken(kidRaw) ?: return@mapNotNull null
+                val k = normalizeKeyOrBase64UrlToken(kRaw) ?: return@mapNotNull null
+                val kid = normalizeKeyOrBase64UrlToken(kidRaw) ?: return@mapNotNull null
                 Triple(
                     first = k,
                     second = kid,
@@ -326,13 +332,14 @@ object ClearKeyParser {
             )
         }
 
-        val mapEntries = obj.entries.mapNotNull { (rawKid, rawKeyElement) ->
+        val mapSource = (keysElement as? kotlinx.serialization.json.JsonObject) ?: obj
+        val mapEntries = mapSource.entries.mapNotNull { (rawKid, rawKeyElement) ->
             val keyValue = (rawKeyElement as? JsonPrimitive)?.content ?: return@mapNotNull null
-            val kidBytes = parseHexKeyBytes(rawKid) ?: return@mapNotNull null
-            val keyBytes = parseHexKeyBytes(keyValue) ?: return@mapNotNull null
+            val kidBytes = parseHexOrBase64KeyBytes(rawKid) ?: return@mapNotNull null
+            val keyBytes = parseHexOrBase64KeyBytes(keyValue) ?: return@mapNotNull null
             kidBytes to keyBytes
         }
-        if (mapEntries.isEmpty() || mapEntries.size != obj.size) return@runCatching null
+        if (mapEntries.isEmpty() || mapEntries.size != mapSource.size) return@runCatching null
         buildJwkFromBytes(mapEntries)
     }.getOrNull()
 
@@ -397,6 +404,13 @@ object ClearKeyParser {
         )
     }
 
+    private fun normalizeKeyOrBase64UrlToken(raw: String): String? {
+        parseHexKeyBytes(raw)?.let { hexBytes ->
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(hexBytes)
+        }
+        return normalizeBase64UrlToken(raw)
+    }
+
     private fun parseHexOrBase64KeyBytes(raw: String): ByteArray? {
         parseHexKeyBytes(raw)?.let { return it }
         val normalized = raw.trim().replace(
@@ -452,6 +466,20 @@ object ClearKeyParser {
             val decoded = Base64.getDecoder().decode(padded)
             Base64.getUrlEncoder().withoutPadding().encodeToString(decoded)
         }.getOrNull()
+    }
+
+    private fun String.stripMatchingQuotes(): String = if (length >= 2 &&
+        (
+            (first() == '"' && last() == '"') ||
+                (first() == '\'' && last() == '\'')
+            )
+    ) {
+        substring(
+            startIndex = 1,
+            endIndex = length - 1,
+        ).trim()
+    } else {
+        this
     }
 }
 
@@ -589,19 +617,26 @@ object HttpHeaderSanitizer {
 
 object StreamUriParser {
     private val networkPrefixRegex = Regex(pattern = "^(?i)(https?|rtsp)://.*")
+    private val percentPipeOptionStartRegex = Regex(pattern = "^[A-Za-z0-9_.-]+\\s*=")
+    private val percentPipeSplitRegex = Regex(
+        pattern = "(?i)%7c(?=[A-Za-z0-9_.-]+\\s*=)",
+    )
     private val json = Json { ignoreUnknownKeys = true }
 
+    private data class OptionDelimiter(
+        val baseEndIndex: Int,
+        val optionsStartIndex: Int,
+        val isPercentPipe: Boolean,
+    )
+
     fun stripOptions(rawUri: String): String {
-        if (!networkPrefixRegex.matches(rawUri)) return rawUri
-        val pipeIndex = rawUri.indexOf('|')
-        return if (pipeIndex >= 0) {
-            rawUri.substring(
-                startIndex = 0,
-                endIndex = pipeIndex,
-            ).trim()
-        } else {
-            rawUri
-        }
+        val trimmed = rawUri.trim()
+        if (!networkPrefixRegex.matches(trimmed)) return rawUri
+        val delimiter = findOptionDelimiter(trimmed) ?: return trimmed
+        return trimmed.substring(
+            startIndex = 0,
+            endIndex = delimiter.baseEndIndex,
+        ).trim()
     }
 
     fun parse(rawUri: String): StreamPlaybackSpec {
@@ -609,18 +644,20 @@ object StreamUriParser {
         if (!networkPrefixRegex.matches(trimmed)) {
             return StreamPlaybackSpec(streamUri = rawUri)
         }
-        val pipeIndex = trimmed.indexOf('|')
-        if (pipeIndex < 0) {
-            return StreamPlaybackSpec(streamUri = trimmed)
-        }
+        val delimiter = findOptionDelimiter(trimmed) ?: return StreamPlaybackSpec(
+            streamUri = trimmed,
+        )
         val baseUri = trimmed.substring(
             startIndex = 0,
-            endIndex = pipeIndex,
+            endIndex = delimiter.baseEndIndex,
         ).trim()
-        val optionPart = trimmed.substring(startIndex = pipeIndex + 1)
+        val optionPart = trimmed.substring(startIndex = delimiter.optionsStartIndex)
         return parseOptionsIntoSpec(
             baseUri = baseUri,
-            optionSegments = optionPart.split('|'),
+            optionSegments = splitOptionSegments(
+                optionPart = optionPart,
+                allowPercentPipe = delimiter.isPercentPipe,
+            ),
         )
     }
 
@@ -637,7 +674,22 @@ object StreamUriParser {
         ClearKeyParser.parse(trimmed)?.let {
             return ParsedKodiLicense(clearKeyPayload = it)
         }
-        val parts = trimmed.split('|')
+        val parts = if ('|' in trimmed) {
+            trimmed.split('|')
+        } else {
+            val delimiter = findOptionDelimiter(trimmed)
+            if (delimiter != null) {
+                listOf(
+                    trimmed.substring(
+                        startIndex = 0,
+                        endIndex = delimiter.baseEndIndex,
+                    ),
+                    trimmed.substring(startIndex = delimiter.optionsStartIndex),
+                )
+            } else {
+                listOf(trimmed)
+            }
+        }
         val firstPart = parts.firstOrNull()?.trim().orEmpty()
         ClearKeyParser.parse(firstPart)?.let {
             return ParsedKodiLicense(clearKeyPayload = it)
@@ -651,6 +703,73 @@ object StreamUriParser {
             licenseUri = licenseUri,
             licenseHeaders = licenseHeaders,
         )
+    }
+
+    private fun findOptionDelimiter(raw: String): OptionDelimiter? {
+        val pipeIndex = raw.indexOf('|')
+        var searchFrom = 0
+        var percentPipeIndex = -1
+        while (searchFrom + 3 <= raw.length) {
+            val idx = raw.indexOf(
+                '%',
+                startIndex = searchFrom,
+            )
+            if (idx < 0 || idx + 3 > raw.length) break
+            if (pipeIndex in 0 until idx) break
+            if (raw[idx + 1] == '7' && (raw[idx + 2] == 'c' || raw[idx + 2] == 'C')) {
+                val remainder = raw.substring(startIndex = idx + 3)
+                if (percentPipeOptionStartRegex.containsMatchIn(remainder)) {
+                    percentPipeIndex = idx
+                    break
+                }
+            }
+            searchFrom = idx + 1
+        }
+        return when {
+            pipeIndex >= 0 && (percentPipeIndex < 0 || pipeIndex < percentPipeIndex) -> {
+                OptionDelimiter(
+                    baseEndIndex = trimTrailingQuerySeparator(
+                        raw = raw,
+                        delimiterIndex = pipeIndex,
+                    ),
+                    optionsStartIndex = pipeIndex + 1,
+                    isPercentPipe = false,
+                )
+            }
+
+            percentPipeIndex >= 0 -> {
+                OptionDelimiter(
+                    baseEndIndex = trimTrailingQuerySeparator(
+                        raw = raw,
+                        delimiterIndex = percentPipeIndex,
+                    ),
+                    optionsStartIndex = percentPipeIndex + 3,
+                    isPercentPipe = true,
+                )
+            }
+
+            else -> null
+        }
+    }
+
+    private fun trimTrailingQuerySeparator(raw: String, delimiterIndex: Int): Int {
+        if (delimiterIndex > 0) {
+            val prev = raw[delimiterIndex - 1]
+            if (prev == '?' || prev == '&') {
+                return delimiterIndex - 1
+            }
+        }
+        return delimiterIndex
+    }
+
+    private fun splitOptionSegments(optionPart: String, allowPercentPipe: Boolean): List<String> {
+        val literalSegments = optionPart.split('|')
+        if (!allowPercentPipe) return literalSegments
+        return literalSegments.flatMap { segment ->
+            percentPipeSplitRegex.split(segment).filter { part ->
+                part.isNotBlank()
+            }
+        }
     }
 
     fun toJsonString(spec: StreamPlaybackSpec): String = buildJsonObject {
@@ -765,10 +884,27 @@ object StreamUriParser {
         val tokens = splitOptionTokens(optionSegments)
         for ((rawKey, rawValue) in tokens) {
             val key = decodePercentOnly(rawKey).trim()
-            val value = decodePercentOnly(rawValue).trim()
             if (key.isEmpty()) continue
+            val lowerKey = key.lowercase(Locale.ROOT)
+            val isCookieKey = HttpHeaderSanitizer.canonicalHeaderName(key)
+                .equals(
+                    "Cookie",
+                    ignoreCase = true,
+                )
+            val rawDecoded = if (isCookieKey && isRawUnencodedCookieValue(rawValue)) {
+                rawValue.trim()
+            } else {
+                decodePercentOnly(rawValue).trim()
+            }
+            val value = if (isCookieKey || rawDecoded.startsWith(char = '{')) {
+                rawDecoded
+            } else {
+                rawDecoded.stripMatchingQuotesIfHeader()
+            }
 
-            when (key.lowercase(Locale.ROOT)) {
+            when (lowerKey) {
+                "domain" -> Unit
+
                 PARAM_DRM_SCHEME,
                 "drm-scheme",
                 "drmtype",
@@ -987,6 +1123,26 @@ private const val PARAM_DRM_LICENSE = "drmlicense"
 private const val PARAM_DRM_HEADERS = "drmheaders"
 private const val PARAM_DRM_MULTI_SESSION = "drmmultisession"
 private const val PARAM_MANIFEST_TYPE = "manifesttype"
+
+private fun isRawUnencodedCookieValue(rawValue: String): Boolean {
+    if ('=' !in rawValue) return false
+    val lower = rawValue.lowercase(Locale.ROOT)
+    return "%25" !in lower && "%3d" !in lower
+}
+
+private fun String.stripMatchingQuotesIfHeader(): String = if (length >= 2 &&
+    (
+        (first() == '"' && last() == '"') ||
+            (first() == '\'' && last() == '\'')
+        )
+) {
+    substring(
+        startIndex = 1,
+        endIndex = length - 1,
+    ).trim()
+} else {
+    this
+}
 
 private fun decodePercentOnly(input: String): String {
     if ('%' !in input) return input

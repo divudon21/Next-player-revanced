@@ -475,6 +475,137 @@ class M3UParserTest {
         }
     }
 
+    @Test
+    fun resetsPendingStateOnCommentedStreamAndBlankLicenseProps() {
+        val playlist = listOf(
+            "#EXTM3U user-agent=\"FallbackUA/1.0\"",
+            "#EXTINF:-1 tvg-logo=\"https://img.example/My Logo.png\",Commented Stream",
+            "#KODIPROP:inputstream.adaptive.license_type=clearkey",
+            "#KODIPROP:inputstream.adaptive.license_key=00112233445566778899aabbccddeeff:" +
+                "ffeeddccbbaa99887766554433221100",
+            "#https://commented.example.com/disabled.mpd",
+            "#EXTINF:-1 tvg-logo=\"https://img.example /Two.png\",Jio Direct",
+            "#KODIPROP:inputstream.adaptive.license_type=",
+            "#KODIPROP:inputstream.adaptive.license_key=",
+            "https://jiotvmblive.cdn.jio.com/bpk-tv/Channel/WDVLive/index.mpd" +
+                "%7Ccookie=__hdnea__=st=1~exp=2~hmac=abc&User-Agent=plaYtv/7.1.3",
+            "",
+            "#EXTINF:-1,Hotstar Preserves Hmac",
+            "#KODIPROP:inpustream.adaptive.license_type=clearkey",
+            "#KODIPROP:inpustream.adaptive.license_key=https://key.example.com/key.php?id=5",
+            "#EXTVLCOPT:http-user-referer=https://www.hotstar.com/",
+            "#EXTHTTP:{\"headers\":{\"X-Header\":\"hdr1\"}}",
+            "https://live.example.com/hotstar.mpd" +
+                "|Cookie=hdntl=exp=100~acl=%2f*~hmac=z9y8&Origin=https://www.hotstar.com",
+            "",
+            "#EXTM3U",
+            "#EXTINF:-1,Legacy Drm Stream",
+            "#KODIPROP:inputstream.adaptive.drm_legacy=com.widevine.alpha|https://lic.example/wv",
+            "#KODIPROP:inputstream.adaptive.manifest_headers=X-Manifest=yes",
+            "https://cdn.example.com/channel with spaces.m3u8?%7C" +
+                "domain=example.com&Referer=https://site.test/",
+        ).joinToString(separator = "\n")
+
+        val result = parser.parseContent(
+            content = playlist,
+            source = remoteSource(),
+        ).getOrThrow()
+
+        assertEquals(
+            3,
+            result.items.size,
+        )
+
+        val jioItem = result.items[0]
+        assertEquals(
+            "Jio Direct",
+            jioItem.title,
+        )
+        assertEquals(
+            "https://img.example/Two.png",
+            jioItem.tvgLogo,
+        )
+        val jioSpec = dev.anilbeesetti.nextplayer.core.model.StreamUriParser.parse(jioItem.uri)
+        assertEquals(
+            "https://jiotvmblive.cdn.jio.com/bpk-tv/Channel/WDVLive/index.mpd",
+            jioSpec.streamUri,
+        )
+        assertNull(jioSpec.drmScheme)
+        assertNull(jioSpec.clearKeyJson)
+        assertEquals(
+            "__hdnea__=st=1~exp=2~hmac=abc",
+            jioSpec.headers["Cookie"],
+        )
+        assertEquals(
+            "plaYtv/7.1.3",
+            jioSpec.headers["User-Agent"],
+        )
+
+        val hotstarSpec = dev.anilbeesetti.nextplayer.core.model.StreamUriParser.parse(
+            result.items[1].uri,
+        )
+        assertEquals(
+            dev.anilbeesetti.nextplayer.core.model.StreamDrmScheme.CLEARKEY,
+            hotstarSpec.drmScheme,
+        )
+        assertEquals(
+            "https://key.example.com/key.php?id=5",
+            hotstarSpec.drmLicenseUri,
+        )
+        assertEquals(
+            "hdntl=exp=100~acl=%2f*~hmac=z9y8",
+            hotstarSpec.headers["Cookie"],
+        )
+        assertEquals(
+            "https://www.hotstar.com/",
+            hotstarSpec.headers["Referer"],
+        )
+        assertEquals(
+            "https://www.hotstar.com",
+            hotstarSpec.headers["Origin"],
+        )
+        assertEquals(
+            "hdr1",
+            hotstarSpec.headers["X-Header"],
+        )
+        assertEquals(
+            "FallbackUA/1.0",
+            hotstarSpec.headers["User-Agent"],
+        )
+
+        val legacySpec = dev.anilbeesetti.nextplayer.core.model.StreamUriParser.parse(
+            result.items[2].uri,
+        )
+        assertEquals(
+            "https://cdn.example.com/channel%20with%20spaces.m3u8",
+            legacySpec.streamUri,
+        )
+        assertEquals(
+            dev.anilbeesetti.nextplayer.core.model.StreamDrmScheme.WIDEVINE,
+            legacySpec.drmScheme,
+        )
+        assertEquals(
+            "https://lic.example/wv",
+            legacySpec.drmLicenseUri,
+        )
+        assertEquals(
+            "yes",
+            legacySpec.headers["X-Manifest"],
+        )
+        assertEquals(
+            "https://site.test/",
+            legacySpec.headers["Referer"],
+        )
+        assertTrue(
+            legacySpec.headers.keys.none {
+                it.equals(
+                    "domain",
+                    ignoreCase = true,
+                )
+            },
+        )
+    }
+
     private fun remoteSource() = M3USource.Remote(
         uri = URI("https://example.com/lists/catalog.m3u"),
         fallbackName = "catalog.m3u",
