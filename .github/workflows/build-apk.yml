@@ -66,12 +66,30 @@ jobs:
         working-directory: nextplayer
         run: |
           chmod +x gradlew
-          ./gradlew ktlintCheck --stacktrace --no-configuration-cache
+          set +e
+          ./gradlew ktlintCheck --stacktrace --no-configuration-cache 2>&1 | tee /tmp/ktlint.log
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            grep -E "\.(kt|kts):[0-9]+:[0-9]+:|ktlint|Execution failed" /tmp/ktlint.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$STATUS"
+          fi
 
       - name: Run unit tests
         working-directory: nextplayer
         run: |
-          ./gradlew test --stacktrace --no-configuration-cache
+          set +e
+          ./gradlew test --stacktrace --no-configuration-cache 2>&1 | tee /tmp/test.log
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            grep -E "FAILED|Error:|Exception:|Execution failed|Caused by:" /tmp/test.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$STATUS"
+          fi
 
       - name: Build APKs (arm64-v8a, armeabi-v7a, x86_64, universal)
         working-directory: nextplayer

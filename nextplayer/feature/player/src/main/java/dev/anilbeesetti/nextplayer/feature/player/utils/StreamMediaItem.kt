@@ -1,6 +1,5 @@
 package dev.anilbeesetti.nextplayer.feature.player.utils
 
-import android.net.Uri
 import android.os.Bundle
 import androidx.core.net.toUri
 import androidx.media3.common.C
