@@ -12,7 +12,6 @@ import dev.anilbeesetti.nextplayer.feature.player.extensions.setExtras
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.Subtitle
 
-/** The VIEW intent contract shared by MX Player Free, Pro, and Next Player. */
 class PlayerApi(private val intent: Intent) {
     private val extras = intent.extras
     val isApiAccess: Boolean get() = extras?.keySet()?.any { it in API_KEYS } == true
@@ -31,6 +30,7 @@ class PlayerApi(private val intent: Intent) {
     fun applyPlaybackSpeed(player: Player) {
         playbackSpeed?.let(player::setPlaybackSpeed)
     }
+
     val videoVisible: Boolean get() = boolean("video") ?: true
     val suppressErrorMessage: Boolean get() = boolean("suppress_error_message") == true
     val dpadUpDown: Int? get() = (value("keys.dpad_up_down") as? Int)?.takeIf { it in 0..1 }
@@ -108,7 +108,8 @@ class PlayerApi(private val intent: Intent) {
             )
             .mapValues { ArrayDeque(it.value) }
         val names = value("video_list.name") as? Array<*>
-        val headers = Bundle().apply {
+        val headersMap = linkedMapOf<String, String>()
+        val headersBundle = Bundle().apply {
             val entries = value("headers") as? Array<*> ?: return@apply
             entries.asList().chunked(2).forEach { pair ->
                 val name = pair[0] as? String
@@ -117,6 +118,7 @@ class PlayerApi(private val intent: Intent) {
                     name.none { it <= ' ' || it >= '\u007f' || it == ':' } &&
                     content.none { it == '\r' || it == '\n' || it == '\u0000' }
                 ) {
+                    headersMap[name] = content
                     putString(
                         name,
                         content,
@@ -124,6 +126,7 @@ class PlayerApi(private val intent: Intent) {
                 }
             }
         }
+        val isExplicit = boolean("video_list_is_explicit") == true
         return playlist.mapIndexed { index, uri ->
             val suppliedIndex = suppliedIndices[uri]?.removeFirstOrNull() ?: -1
             val itemTitle = if (suppliedIndex >= 0 && names != null) {
@@ -131,48 +134,27 @@ class PlayerApi(private val intent: Intent) {
             } else {
                 title.takeIf { index == selectedIndex }
             }
-            MediaItem.Builder()
-                .setUri(uri)
-                .setMediaId(uri)
-                .setMimeType(
-                    intent.type?.takeIf {
-                        index == selectedIndex
-                    }?.takeUnless { it.endsWith("/*") },
-                )
-                .setMediaMetadata(
-                    MediaMetadata.Builder().setTitle(itemTitle).setExtras(
+            val fallbackMimeType = intent.type?.takeIf {
+                index == selectedIndex
+            }?.takeUnless { it.endsWith("/*") }
+
+            buildStreamMediaItem(
+                rawUri = uri,
+                mediaId = uri,
+                fallbackMimeType = fallbackMimeType,
+                mediaMetadata = MediaMetadata.Builder()
+                    .setTitle(itemTitle)
+                    .setExtras(
                         positionMs = position?.toLong()?.takeIf { index == selectedIndex },
                         videoDecoderMode = decoderMode,
-                    ).build(),
-                )
-                .setSubtitleConfigurations(subtitles.takeIf { index == selectedIndex }.orEmpty())
-                .setRequestMetadata(
-                    MediaItem.RequestMetadata.Builder().setExtras(
-                        Bundle().apply {
-                            putBundle(
-                                API_HEADERS_KEY,
-                                headers,
-                            )
-                            if (index == selectedIndex &&
-                                hasPosition
-                            ) {
-                                putBoolean(
-                                    API_POSITION_KEY,
-                                    true,
-                                )
-                            }
-                        },
-                    ).build(),
-                )
-                .build().let { item ->
-                    if (boolean("video_list_is_explicit") ==
-                        true
-                    ) {
-                        item.asExplicitPlaylistItem()
-                    } else {
-                        item
-                    }
-                }
+                    )
+                    .build(),
+                subtitleConfigurations = subtitles.takeIf { index == selectedIndex }.orEmpty(),
+                extraHeaders = headersMap,
+                rawHeadersBundle = headersBundle,
+                hasApiPosition = index == selectedIndex && hasPosition,
+                isExplicitPlaylist = isExplicit,
+            )
         }
     }
 
@@ -209,17 +191,13 @@ class PlayerApi(private val intent: Intent) {
             else -> Unit
         }
         if (!isPlaybackFinished) {
-            if (duration >=
-                0
-            ) {
+            if (duration >= 0) {
                 putExtra(
                     API_DURATION,
                     duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                 )
             }
-            if (position >=
-                0
-            ) {
+            if (position >= 0) {
                 putExtra(
                     API_POSITION,
                     position.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
@@ -279,14 +257,3 @@ class PlayerApi(private val intent: Intent) {
         )
     }
 }
-
-private const val API_HEADERS_KEY = "dev.anilbeesetti.nextplayer.api.HEADERS"
-private const val API_POSITION_KEY = "dev.anilbeesetti.nextplayer.api.POSITION"
-
-internal val MediaItem.apiHeaders: Map<String, String>
-    get() = requestMetadata.extras?.getBundle(API_HEADERS_KEY)?.let { headers ->
-        headers.keySet().associateWith { headers.getString(it).orEmpty() }
-    }.orEmpty()
-
-internal val MediaItem.hasApiPosition: Boolean
-    get() = requestMetadata.extras?.getBoolean(API_POSITION_KEY) == true

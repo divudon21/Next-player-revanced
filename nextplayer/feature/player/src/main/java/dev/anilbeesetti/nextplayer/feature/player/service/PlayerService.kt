@@ -84,6 +84,7 @@ import dev.anilbeesetti.nextplayer.feature.player.model.DecoderTrackType
 import dev.anilbeesetti.nextplayer.feature.player.model.playerMode
 import dev.anilbeesetti.nextplayer.feature.player.utils.hasApiPosition
 import dev.anilbeesetti.nextplayer.feature.player.utils.isExplicitPlaylistItem
+import dev.anilbeesetti.nextplayer.feature.player.utils.withRestoredStreamConfiguration
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderManager
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import io.github.anilbeesetti.nextlib.media3ext.renderer.subtitleDelayMilliseconds
@@ -1122,9 +1123,10 @@ class PlayerService : MediaSessionService() {
     private suspend fun updatedMediaItemsWithMetadata(
         mediaItems: List<MediaItem>,
     ): List<MediaItem> = supervisorScope {
-        mediaItems.map { mediaItem ->
+        mediaItems.map { rawMediaItem ->
             async {
-                val uri = mediaItem.mediaId.toUri()
+                val mediaItem = rawMediaItem.withRestoredStreamConfiguration()
+                val uri = mediaItem.localConfiguration?.uri ?: mediaItem.mediaId.toUri()
                 val isNetwork = mediaItem.isNetworkMediaItem()
 
                 val video = if (isNetwork) {

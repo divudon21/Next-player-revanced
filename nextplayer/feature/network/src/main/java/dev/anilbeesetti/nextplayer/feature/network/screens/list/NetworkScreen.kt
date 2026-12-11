@@ -1,19 +1,33 @@
 package dev.anilbeesetti.nextplayer.feature.network.screens.list
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -23,6 +37,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,19 +49,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.anilbeesetti.nextplayer.core.model.ClearKeyParser
+import dev.anilbeesetti.nextplayer.core.model.HttpHeaderSanitizer
 import dev.anilbeesetti.nextplayer.core.model.NetworkConnection
 import dev.anilbeesetti.nextplayer.core.model.NetworkProtocol
+import dev.anilbeesetti.nextplayer.core.model.StreamDrmScheme
+import dev.anilbeesetti.nextplayer.core.model.StreamManifestType
+import dev.anilbeesetti.nextplayer.core.model.StreamPlaybackSpec
+import dev.anilbeesetti.nextplayer.core.model.StreamUriParser
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.components.BindTopLevelFab
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationBottomPadding
@@ -75,6 +102,20 @@ fun NetworkScreen(viewModel: NetworkViewModel) {
 internal fun NetworkScreenContent(state: NetworkUiState, onAction: (NetworkAction) -> Unit) {
     var connectionToDelete by remember { mutableStateOf<NetworkConnection?>(value = null) }
     var streamUrl by rememberSaveable { mutableStateOf(value = "") }
+    var userAgent by rememberSaveable { mutableStateOf(value = "") }
+    var cookie by rememberSaveable { mutableStateOf(value = "") }
+    var referer by rememberSaveable { mutableStateOf(value = "") }
+    var origin by rememberSaveable { mutableStateOf(value = "") }
+    var customHeaders by rememberSaveable { mutableStateOf(value = "") }
+    var licenseKey by rememberSaveable { mutableStateOf(value = "") }
+    var licenseHeaders by rememberSaveable { mutableStateOf(value = "") }
+    var selectedManifestType by rememberSaveable {
+        mutableStateOf<StreamManifestType?>(value = null)
+    }
+    var selectedDrmScheme by rememberSaveable {
+        mutableStateOf<StreamDrmScheme?>(value = null)
+    }
+
     val trimmedStreamUrl = streamUrl.trim()
     val fabUpFocusRequester = remember { FocusRequester() }
 
@@ -134,8 +175,38 @@ internal fun NetworkScreenContent(state: NetworkUiState, onAction: (NetworkActio
                     NetworkStreamCard(
                         url = streamUrl,
                         onUrlChange = { streamUrl = it },
+                        userAgent = userAgent,
+                        onUserAgentChange = { userAgent = it },
+                        cookie = cookie,
+                        onCookieChange = { cookie = it },
+                        referer = referer,
+                        onRefererChange = { referer = it },
+                        origin = origin,
+                        onOriginChange = { origin = it },
+                        customHeaders = customHeaders,
+                        onCustomHeadersChange = { customHeaders = it },
+                        licenseKey = licenseKey,
+                        onLicenseKeyChange = { licenseKey = it },
+                        licenseHeaders = licenseHeaders,
+                        onLicenseHeadersChange = { licenseHeaders = it },
+                        selectedManifestType = selectedManifestType,
+                        onManifestTypeSelected = { selectedManifestType = it },
+                        selectedDrmScheme = selectedDrmScheme,
+                        onDrmSchemeSelected = { selectedDrmScheme = it },
                         onOpenStream = {
-                            onAction(NetworkAction.OpenStream(trimmedStreamUrl.toUri()))
+                            val builtUri = buildNetworkStreamUri(
+                                rawUrl = trimmedStreamUrl,
+                                userAgent = userAgent,
+                                cookie = cookie,
+                                referer = referer,
+                                origin = origin,
+                                customHeaders = customHeaders,
+                                licenseKey = licenseKey,
+                                licenseHeaders = licenseHeaders,
+                                manifestType = selectedManifestType,
+                                drmScheme = selectedDrmScheme,
+                            )
+                            onAction(NetworkAction.OpenStream(builtUri.toUri()))
                         },
                         enabled = trimmedStreamUrl.isNotEmpty(),
                         fabUpFocusRequester = fabUpFocusRequester,
@@ -191,15 +262,89 @@ internal fun NetworkScreenContent(state: NetworkUiState, onAction: (NetworkActio
     }
 }
 
+internal fun buildNetworkStreamUri(
+    rawUrl: String,
+    userAgent: String,
+    cookie: String,
+    referer: String,
+    origin: String,
+    customHeaders: String,
+    licenseKey: String,
+    licenseHeaders: String,
+    manifestType: StreamManifestType?,
+    drmScheme: StreamDrmScheme?,
+): String {
+    val baseSpec = StreamUriParser.parse(rawUrl)
+    val explicitHeaders = linkedMapOf<String, String>()
+    if (userAgent.isNotBlank()) explicitHeaders["User-Agent"] = userAgent.trim()
+    if (cookie.isNotBlank()) explicitHeaders["Cookie"] = cookie.trim()
+    if (referer.isNotBlank()) explicitHeaders["Referer"] = referer.trim()
+    if (origin.isNotBlank()) explicitHeaders["Origin"] = origin.trim()
+    val parsedCustomHeaders = HttpHeaderSanitizer.parseHeaderBlock(customHeaders)
+    val parsedLicenseKey = StreamUriParser.parseKodiLicenseKey(licenseKey)
+    val directClearKey = parsedLicenseKey.clearKeyPayload ?: ClearKeyParser.parse(licenseKey)
+    val parsedLicenseHeaders = HttpHeaderSanitizer.mergeHeaders(
+        parsedLicenseKey.licenseHeaders,
+        HttpHeaderSanitizer.parseHeaderBlock(licenseHeaders),
+    )
+
+    val overrideSpec = StreamPlaybackSpec(
+        streamUri = baseSpec.streamUri,
+        headers = HttpHeaderSanitizer.mergeHeaders(
+            explicitHeaders,
+            parsedCustomHeaders,
+        ),
+        drmScheme = drmScheme ?: baseSpec.drmScheme,
+        drmLicenseUri = if (directClearKey != null) {
+            null
+        } else {
+            parsedLicenseKey.licenseUri ?: baseSpec.drmLicenseUri
+        },
+        drmLicenseHeaders = parsedLicenseHeaders,
+        clearKeyJson = directClearKey?.jwkJson,
+        clearKeyCount = directClearKey?.keyCount ?: 0,
+        manifestType = manifestType ?: baseSpec.manifestType,
+    )
+    return baseSpec.mergedWith(overrideSpec).toEncodedUriString()
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NetworkStreamCard(
     modifier: Modifier = Modifier,
     url: String,
     onUrlChange: (String) -> Unit,
+    userAgent: String,
+    onUserAgentChange: (String) -> Unit,
+    cookie: String,
+    onCookieChange: (String) -> Unit,
+    referer: String,
+    onRefererChange: (String) -> Unit,
+    origin: String,
+    onOriginChange: (String) -> Unit,
+    customHeaders: String,
+    onCustomHeadersChange: (String) -> Unit,
+    licenseKey: String,
+    onLicenseKeyChange: (String) -> Unit,
+    licenseHeaders: String,
+    onLicenseHeadersChange: (String) -> Unit,
+    selectedManifestType: StreamManifestType?,
+    onManifestTypeSelected: (StreamManifestType?) -> Unit,
+    selectedDrmScheme: StreamDrmScheme?,
+    onDrmSchemeSelected: (StreamDrmScheme?) -> Unit,
     onOpenStream: () -> Unit,
     enabled: Boolean,
     fabUpFocusRequester: FocusRequester,
 ) {
+    var optionsExpanded by rememberSaveable { mutableStateOf(value = false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (optionsExpanded) 180f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "streamOptionsChevronRotation",
+    )
+    val expandSpec = MaterialTheme.motionScheme.slowEffectsSpec<IntSize>()
+    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+
     Column(
         modifier = modifier
             .clip(shape = RoundedCornerShape(24.dp))
@@ -228,6 +373,151 @@ private fun NetworkStreamCard(
             placeholder = { Text(text = stringResource(R.string.example_url)) },
             singleLine = true,
         )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape = MaterialTheme.shapes.medium)
+                .clickable { optionsExpanded = !optionsExpanded }
+                .padding(
+                    horizontal = 4.dp,
+                    vertical = 8.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(space = 12.dp),
+        ) {
+            Icon(
+                imageVector = NextIcons.ExtraSettings,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(size = 20.dp),
+            )
+            Column(modifier = Modifier.weight(weight = 1f)) {
+                Text(
+                    text = stringResource(R.string.stream_options),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.stream_options_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = NextIcons.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(size = 22.dp)
+                    .rotate(degrees = chevronRotation),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = optionsExpanded,
+            enter = expandVertically(
+                animationSpec = expandSpec,
+                expandFrom = Alignment.Top,
+            ) + fadeIn(animationSpec = effectsSpec),
+            exit = shrinkVertically(
+                animationSpec = expandSpec,
+                shrinkTowards = Alignment.Top,
+            ) + fadeOut(animationSpec = effectsSpec),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(space = 10.dp)) {
+                Text(
+                    text = stringResource(R.string.stream_format),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                StreamOptionSelector(
+                    options = listOf(
+                        null to stringResource(R.string.stream_format_auto),
+                        StreamManifestType.DASH to stringResource(R.string.stream_format_dash),
+                        StreamManifestType.HLS to stringResource(R.string.stream_format_hls),
+                    ),
+                    selected = selectedManifestType,
+                    onSelected = onManifestTypeSelected,
+                )
+
+                Text(
+                    text = stringResource(R.string.stream_drm_scheme),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                StreamOptionSelector(
+                    options = listOf(
+                        null to stringResource(R.string.stream_format_auto),
+                        StreamDrmScheme.WIDEVINE to stringResource(R.string.stream_drm_widevine),
+                        StreamDrmScheme.CLEARKEY to stringResource(R.string.stream_drm_clearkey),
+                        StreamDrmScheme.PLAYREADY to stringResource(R.string.stream_drm_playready),
+                    ),
+                    selected = selectedDrmScheme,
+                    onSelected = onDrmSchemeSelected,
+                )
+
+                NextOutlinedTextField(
+                    value = licenseKey,
+                    onValueChange = onLicenseKeyChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.stream_license_key)) },
+                    placeholder = {
+                        Text(text = stringResource(R.string.stream_license_key_placeholder))
+                    },
+                    singleLine = true,
+                )
+                NextOutlinedTextField(
+                    value = licenseHeaders,
+                    onValueChange = onLicenseHeadersChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.stream_license_headers)) },
+                    placeholder = {
+                        Text(text = stringResource(R.string.stream_custom_headers_placeholder))
+                    },
+                    maxLines = 3,
+                )
+                NextOutlinedTextField(
+                    value = userAgent,
+                    onValueChange = onUserAgentChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.stream_user_agent)) },
+                    singleLine = true,
+                )
+                NextOutlinedTextField(
+                    value = cookie,
+                    onValueChange = onCookieChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.stream_cookie)) },
+                    singleLine = true,
+                )
+                NextOutlinedTextField(
+                    value = referer,
+                    onValueChange = onRefererChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.stream_referer)) },
+                    singleLine = true,
+                )
+                NextOutlinedTextField(
+                    value = origin,
+                    onValueChange = onOriginChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.stream_origin)) },
+                    singleLine = true,
+                )
+                NextOutlinedTextField(
+                    value = customHeaders,
+                    onValueChange = onCustomHeadersChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.stream_custom_headers)) },
+                    placeholder = {
+                        Text(text = stringResource(R.string.stream_custom_headers_placeholder))
+                    },
+                    maxLines = 4,
+                )
+            }
+        }
+
         Button(
             onClick = onOpenStream,
             enabled = enabled,
@@ -237,6 +527,68 @@ private fun NetworkStreamCard(
                     focusRequester(focusRequester = fabUpFocusRequester)
                 },
         ) { Text(text = stringResource(R.string.open_network_stream)) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun <T> StreamOptionSelector(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelected: (T) -> Unit,
+) {
+    ButtonGroup(
+        overflowIndicator = {},
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(intrinsicSize = IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(
+            space = ButtonGroupDefaults.ConnectedSpaceBetween,
+        ),
+    ) {
+        options.forEachIndexed { index, (optionValue, label) ->
+            customItem(
+                buttonGroupContent = {
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isSelected = selected == optionValue
+                    ToggleButton(
+                        checked = isSelected,
+                        onCheckedChange = {
+                            if (!isSelected) {
+                                onSelected(optionValue)
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(weight = 1f)
+                            .fillMaxHeight()
+                            .animateWidth(interactionSource = interactionSource)
+                            .semantics { role = Role.RadioButton },
+                        shapes = when (index) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+
+                            options.lastIndex ->
+                                ButtonGroupDefaults.connectedTrailingButtonShapes()
+
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        },
+                        colors = ToggleButtonDefaults.toggleButtonColors(),
+                        contentPadding = PaddingValues(
+                            horizontal = 8.dp,
+                            vertical = 8.dp,
+                        ),
+                        interactionSource = interactionSource,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                menuContent = {},
+            )
+        }
     }
 }
 

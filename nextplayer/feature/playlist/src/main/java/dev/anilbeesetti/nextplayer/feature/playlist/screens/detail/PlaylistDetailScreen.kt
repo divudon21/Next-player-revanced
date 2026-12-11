@@ -72,6 +72,7 @@ import dev.anilbeesetti.nextplayer.core.common.extensions.isTelevision
 import dev.anilbeesetti.nextplayer.core.model.Playlist
 import dev.anilbeesetti.nextplayer.core.model.PlaylistItem
 import dev.anilbeesetti.nextplayer.core.model.PlaylistType
+import dev.anilbeesetti.nextplayer.core.model.StreamUriParser
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.base.DataState
 import dev.anilbeesetti.nextplayer.core.ui.components.NextDialog
@@ -625,7 +626,11 @@ private fun PlaylistVideoRow(
                     )
                     AsyncImage(
                         model = ImageRequest.Builder(context = context)
-                            .data(data = item.tvgLogo ?: item.video?.uriString ?: item.uri)
+                            .data(
+                                data = item.tvgLogo
+                                    ?: item.video?.uriString
+                                    ?: StreamUriParser.stripOptions(item.uri),
+                            )
                             .crossfade(enable = true)
                             .build(),
                         contentDescription = null,

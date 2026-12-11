@@ -83,7 +83,7 @@ class UpdatesPreferencesViewModelTest {
     }
 
     @Test
-    fun checkForUpdatesHonorsBetaToggleAndShowsResultDialog() = runTest(context = dispatcher) {
+    fun checkForUpdatesExpandsInlineAndCollapsesOnSecondToggle() = runTest(context = dispatcher) {
         val installed = InstalledAppVersion(
             versionName = "1.0.0",
             versionCode = 78L,
@@ -126,28 +126,33 @@ class UpdatesPreferencesViewModelTest {
             viewModel.state.collect()
         }
 
-        viewModel.onAction(action = UpdatesPreferencesUiEvent.CheckForUpdates)
+        assertFalse(viewModel.state.value.isExpanded)
+        assertNull(viewModel.state.value.checkResult)
+
+        viewModel.onAction(action = UpdatesPreferencesUiEvent.ToggleCheckUpdatesExpanded)
         advanceUntilIdle()
-        assertTrue(viewModel.state.value.dialogResult is UpdateCheckResult.UpToDate)
+        assertTrue(viewModel.state.value.isExpanded)
+        assertTrue(viewModel.state.value.checkResult is UpdateCheckResult.UpToDate)
         assertEquals(
             false,
             updateRepository.lastIncludeBeta,
         )
 
-        viewModel.onAction(action = UpdatesPreferencesUiEvent.DismissCheckDialog)
+        viewModel.onAction(action = UpdatesPreferencesUiEvent.ToggleCheckUpdatesExpanded)
         advanceUntilIdle()
-        assertNull(viewModel.state.value.dialogResult)
+        assertFalse(viewModel.state.value.isExpanded)
 
         viewModel.onAction(action = UpdatesPreferencesUiEvent.ToggleBetaUpdates)
         advanceUntilIdle()
         viewModel.onAction(action = UpdatesPreferencesUiEvent.CheckForUpdates)
         advanceUntilIdle()
 
+        assertTrue(viewModel.state.value.isExpanded)
         assertEquals(
             true,
             updateRepository.lastIncludeBeta,
         )
-        assertTrue(viewModel.state.value.dialogResult is UpdateCheckResult.UpdateAvailable)
+        assertTrue(viewModel.state.value.checkResult is UpdateCheckResult.UpdateAvailable)
     }
 
     @Test

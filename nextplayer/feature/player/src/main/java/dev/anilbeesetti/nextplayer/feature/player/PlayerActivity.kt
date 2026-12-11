@@ -37,6 +37,7 @@ import dev.anilbeesetti.nextplayer.core.common.extensions.getMediaContentUri
 import dev.anilbeesetti.nextplayer.core.common.service.registerForSuspendActivityResult
 import dev.anilbeesetti.nextplayer.core.data.repository.PlaylistRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
+import dev.anilbeesetti.nextplayer.core.model.StreamUriParser
 import dev.anilbeesetti.nextplayer.core.ui.R as coreUiR
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import dev.anilbeesetti.nextplayer.feature.player.extensions.OpenDocumentAtInitialUri
@@ -58,6 +59,7 @@ import dev.anilbeesetti.nextplayer.feature.player.service.tryDecoderFallback
 import dev.anilbeesetti.nextplayer.feature.player.state.rememberMediaController
 import dev.anilbeesetti.nextplayer.feature.player.utils.PlayerApi
 import dev.anilbeesetti.nextplayer.feature.player.utils.PlaylistPlaybackContract
+import dev.anilbeesetti.nextplayer.feature.player.utils.buildStreamMediaItem
 import dev.anilbeesetti.nextplayer.feature.player.utils.toMediaQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CancellationException
@@ -448,7 +450,9 @@ class PlayerActivity : ComponentActivity() {
 
         if (shouldResumeExistingPlayback(
                 returningFromBackground = returningFromBackground,
-                isRequestedUriCurrent = currentUri.toString() == uri.toString(),
+                isRequestedUriCurrent =
+                    currentUri.toString() == StreamUriParser.stripOptions(uri.toString()) ||
+                        controller.currentMediaItem?.mediaId == uri.toString(),
                 hasExplicitPlaylist = hasExplicitPlaylist,
                 hasNextMediaItem = controller.hasNextMediaItem(),
             )
@@ -475,10 +479,11 @@ class PlayerActivity : ComponentActivity() {
 
         if (playlistId != null) {
             val mediaItems = savedQueue?.mediaItems ?: listOf(
-                MediaItem.Builder()
-                    .setUri(uri)
-                    .setMediaId(uri.toString())
-                    .build(),
+                buildStreamMediaItem(
+                    rawUri = uri.toString(),
+                    mediaId = uri.toString(),
+                    isExplicitPlaylist = true,
+                ),
             )
             val startIndex = savedQueue?.startIndex ?: 0
             ensureActive()

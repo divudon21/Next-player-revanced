@@ -37,21 +37,19 @@ internal fun PlaylistRecord.toMediaQueue(selectedUri: String): PlaylistMediaQueu
 
     return PlaylistMediaQueue(
         mediaItems = items.map { item ->
-            MediaItem.Builder()
-                .setUri(item.uri)
-                .setMediaId(item.uri)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(item.title)
-                        .setArtworkUri(
-                            item.tvgLogo
-                                ?.takeIf(predicate = String::isNotBlank)
-                                ?.toUri(),
-                        )
-                        .build(),
-                )
-                .build()
-                .asExplicitPlaylistItem()
+            buildStreamMediaItem(
+                rawUri = item.uri,
+                mediaId = item.uri,
+                mediaMetadata = MediaMetadata.Builder()
+                    .setTitle(item.title)
+                    .setArtworkUri(
+                        item.tvgLogo
+                            ?.takeIf(predicate = String::isNotBlank)
+                            ?.toUri(),
+                    )
+                    .build(),
+                isExplicitPlaylist = true,
+            )
         },
         startIndex = startIndex,
     )

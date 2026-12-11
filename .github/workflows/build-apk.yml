@@ -104,10 +104,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
-              echo "Refusing to overwrite preserved stable tag v1.0.0 ($EXISTING_SHA)"
+              echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
               exit 1
             fi
           fi
@@ -119,8 +119,8 @@ jobs:
           ## NextPlayer ${VERSION_NAME} (build ${VERSION_CODE})
 
           ### Changelog
-          - Updated bottom navigation bar (\`Home\`, \`Playlists\`, \`Network\`, \`More\`) to Material 3 Expressive \`ButtonGroup\` and \`ToggleButton\` controls matching \`Settings -> Appearance -> Theme\`.
-          - Added connected button shape morphing, \`animateWidth\` spring transitions via \`MotionScheme.expressive()\`, primary active highlight, and filled/outlined icon switching.
+          - Added full DRM and HTTP header stream playback support: OkHttp per-stream cookie jar (\`Set-Cookie\` persistence across redirects, manifests, segments, and license POSTs), cross-protocol redirects, case-insensitive \`User-Agent\` / \`Cookie\` / \`Referer\` / \`Origin\` / custom headers, ClearKey (hex \`kid:key\`, multi-key, JWK, data URI, license URL), Widevine, PlayReady, manifest-embedded DRM fallback, M3U \`#KODIPROP\` / \`#EXTVLCOPT\` / \`#EXTHTTP\` & pipe-URL parsing, and expandable stream Headers & DRM options in Network Stream.
+          - Updated Settings -> Updates so clicking **Check for updates** expands inline with Material 3 Expressive motion instead of opening a pop-up dialog.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then
