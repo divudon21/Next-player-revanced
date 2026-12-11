@@ -17,10 +17,7 @@ internal object LocalMediaStreamProbe {
     private const val MAX_SAMPLES_TO_SCAN = 32
     private const val MAX_BYTES_PER_SAMPLE = 512 * 1024
 
-    suspend fun probe(
-        context: Context,
-        uri: Uri,
-    ): ProbedStreamInfo = withContext(Dispatchers.IO) {
+    suspend fun probe(context: Context, uri: Uri): ProbedStreamInfo = withContext(Dispatchers.IO) {
         val mediaInfoResult = probeWithMediaInfo(
             context = context,
             uri = uri,
@@ -49,10 +46,7 @@ internal object LocalMediaStreamProbe {
         val codecName: String? = null,
     )
 
-    private fun probeWithMediaInfo(
-        context: Context,
-        uri: Uri,
-    ): MediaInfoProbeResult {
+    private fun probeWithMediaInfo(context: Context, uri: Uri): MediaInfoProbeResult {
         val info = try {
             MediaInfoBuilder().from(
                 context = context,
@@ -86,10 +80,7 @@ internal object LocalMediaStreamProbe {
         val hasHdrStaticInfo: Boolean = false,
     )
 
-    private fun probeWithMediaExtractor(
-        context: Context,
-        uri: Uri,
-    ): ExtractorProbeResult {
+    private fun probeWithMediaExtractor(context: Context, uri: Uri): ExtractorProbeResult {
         val extractor = MediaExtractor()
         return try {
             extractor.setDataSource(

@@ -107,9 +107,7 @@ internal object AndroidActiveCodecInspector {
     }
 }
 
-internal data class DisplayHdrCapabilities(
-    val supportedTypes: Set<Int>,
-) {
+internal data class DisplayHdrCapabilities(val supportedTypes: Set<Int>) {
     val isHdrSupported: Boolean
         get() = supportedTypes.isNotEmpty()
 
@@ -131,12 +129,11 @@ internal data class DisplayHdrCapabilities(
 }
 
 internal object AndroidDisplayHdrCapabilities {
+    @Suppress("DEPRECATION")
     fun read(context: Context): DisplayHdrCapabilities? {
         val displayManager = context.getSystemService(DisplayManager::class.java) ?: return null
         val display = displayManager.getDisplay(Display.DEFAULT_DISPLAY) ?: return null
-        @Suppress("DEPRECATION")
         val hdrCapabilities = display.hdrCapabilities ?: return DisplayHdrCapabilities(emptySet())
-        @Suppress("DEPRECATION")
         return DisplayHdrCapabilities(supportedTypes = hdrCapabilities.supportedHdrTypes.toSet())
     }
 }
@@ -192,9 +189,11 @@ internal object ActiveStreamInfoResolver {
 
         val decoderSupportsDolbyVision = when {
             isFfmpegDecoder -> false
+
             signals.codecInfo != null -> signals.codecInfo.supportedMimeTypes.contains(
                 MimeTypes.VIDEO_DOLBY_VISION,
             )
+
             else -> true
         }
         val displaySupportsDolbyVision =

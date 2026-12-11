@@ -195,10 +195,7 @@ private fun ActiveStreamInfoBadges(activeStreamInfo: ActiveStreamInfo) {
 }
 
 @Composable
-private fun StreamInfoBadge(
-    text: String,
-    highlighted: Boolean = false,
-) {
+private fun StreamInfoBadge(text: String, highlighted: Boolean = false) {
     Surface(
         shape = RoundedCornerShape(6.dp),
         color = if (highlighted) {

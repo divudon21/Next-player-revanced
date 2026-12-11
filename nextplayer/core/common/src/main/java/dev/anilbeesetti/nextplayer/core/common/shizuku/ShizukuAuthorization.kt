@@ -55,10 +55,7 @@ object ShizukuAuthorization {
     private val permissionListener =
         Shizuku.OnRequestPermissionResultListener(::onRequestPermissionResult)
 
-    private fun onRequestPermissionResult(
-        code: Int,
-        grantResult: Int,
-    ) {
+    private fun onRequestPermissionResult(code: Int, grantResult: Int) {
         main.post {
             if (code == REQUEST_CODE && attached) {
                 requestState.finishRequest()

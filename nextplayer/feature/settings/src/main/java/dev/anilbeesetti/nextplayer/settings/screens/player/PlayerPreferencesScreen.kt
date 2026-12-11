@@ -705,8 +705,10 @@ private fun ShizukuPermissionPreference(
     val actionLabel = stringResource(
         id = when {
             !shizukuStatus.isBinderAlive && !isShizukuInstalled -> R.string.shizuku_permission_setup
+
             !shizukuStatus.isBinderAlive || shizukuStatus.shouldShowRationale ->
                 R.string.shizuku_permission_open
+
             else -> R.string.shizuku_permission_allow
         },
     )
@@ -738,10 +740,7 @@ private fun ShizukuPermissionPreference(
 private fun isShizukuManagerInstalled(context: Context): Boolean = context.packageManager
     .getLaunchIntentForPackage(SHIZUKU_MANAGER_PACKAGE_NAME) != null
 
-private fun handleShizukuRequestOutcome(
-    context: Context,
-    outcome: ShizukuRequestOutcome,
-) {
+private fun handleShizukuRequestOutcome(context: Context, outcome: ShizukuRequestOutcome) {
     when (outcome) {
         ShizukuRequestOutcome.ALREADY_GRANTED,
         ShizukuRequestOutcome.REQUEST_SENT,

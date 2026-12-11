@@ -19,10 +19,7 @@ internal object Hdr10PlusPayloadParser {
 
     private const val MIN_TRAILING_PAYLOAD_BYTES = 8
 
-    fun containsHdr10PlusMetadata(
-        buffer: ByteBuffer,
-        size: Int = buffer.remaining(),
-    ): Boolean {
+    fun containsHdr10PlusMetadata(buffer: ByteBuffer, size: Int = buffer.remaining()): Boolean {
         val start = buffer.position()
         val end = minOf(
             buffer.limit(),
@@ -39,10 +36,7 @@ internal object Hdr10PlusPayloadParser {
         return containsHdr10PlusMetadata(bytes = bytes)
     }
 
-    fun containsHdr10PlusMetadata(
-        bytes: ByteArray,
-        length: Int = bytes.size,
-    ): Boolean {
+    fun containsHdr10PlusMetadata(bytes: ByteArray, length: Int = bytes.size): Boolean {
         val limit = minOf(
             bytes.size,
             length,
