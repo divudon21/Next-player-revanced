@@ -30,6 +30,8 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
@@ -38,6 +40,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -97,7 +100,7 @@ fun AppearancePreferencesScreen(viewModel: AppearancePreferencesViewModel) {
     ExperimentalMaterial3ExpressiveApi::class,
 )
 @Composable
-private fun AppearancePreferencesScreenContent(
+internal fun AppearancePreferencesScreenContent(
     state: AppearancePreferencesUiState,
     onAction: (AppearancePreferencesEvent) -> Unit,
 ) {
@@ -469,8 +472,9 @@ private fun AppColorPreference(
                         .fillMaxWidth()
                         .padding(
                             start = 16.dp,
+                            top = 6.dp,
                             end = 16.dp,
-                            bottom = 16.dp,
+                            bottom = 22.dp,
                         ),
                     verticalArrangement = Arrangement.spacedBy(space = 6.dp),
                 ) {
@@ -525,6 +529,7 @@ private fun AppColorPreference(
                                             interactionSource = interactionSource,
                                         ) {
                                             Column(
+                                                modifier = Modifier.fillMaxWidth(),
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                                 verticalArrangement = Arrangement.spacedBy(
                                                     space = 4.dp,
@@ -559,16 +564,23 @@ private fun AppColorPreference(
                                                         )
                                                     }
                                                 }
-                                                Text(
+                                                val labelStyle = MaterialTheme.typography
+                                                    .labelMedium
+                                                BasicText(
                                                     text = colorOption.displayName(),
-                                                    style = MaterialTheme.typography.labelMedium
-                                                        .copy(
-                                                            lineHeight = 14.sp,
-                                                            letterSpacing = 0.1.sp,
-                                                        ),
-                                                    textAlign = TextAlign.Center,
-                                                    maxLines = 2,
+                                                    style = labelStyle.copy(
+                                                        color = LocalContentColor.current,
+                                                        lineHeight = 14.sp,
+                                                        letterSpacing = 0.1.sp,
+                                                        textAlign = TextAlign.Center,
+                                                    ),
+                                                    maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
+                                                    autoSize = TextAutoSize.StepBased(
+                                                        maxFontSize = labelStyle.fontSize,
+                                                        minFontSize = 8.sp,
+                                                        stepSize = 0.5.sp,
+                                                    ),
                                                 )
                                             }
                                         }
