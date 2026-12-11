@@ -87,7 +87,7 @@ jobs:
           cat /tmp/test.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            grep -E "FAILED$|^e: |Execution failed for task|^\* What went wrong:|^    > |AssertionError|Exception|Error:" /tmp/test.log | grep -v "PASSED\|STANDARD_ERROR\|STANDARD_OUT\|No service published for: media_metrics" | head -n 10 | while IFS= read -r line; do
+            grep -E " > .* FAILED$|^e: |Execution failed for task|^\* What went wrong:|^    > " /tmp/test.log | head -n 10 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"

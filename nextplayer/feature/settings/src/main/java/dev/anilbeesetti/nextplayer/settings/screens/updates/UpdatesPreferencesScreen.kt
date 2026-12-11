@@ -437,7 +437,7 @@ private fun InlineUpdateResultContent(
                     horizontalArrangement = Arrangement.spacedBy(space = 12.dp),
                 ) {
                     Icon(
-                        imageVector = NextIcons.CheckCircle,
+                        imageVector = NextIcons.CheckBox,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                     )
@@ -544,7 +544,7 @@ private fun InlineUpdateResultContent(
                     horizontalArrangement = Arrangement.spacedBy(space = 12.dp),
                 ) {
                     Icon(
-                        imageVector = NextIcons.PriorityHigh,
+                        imageVector = NextIcons.Priority,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                     )

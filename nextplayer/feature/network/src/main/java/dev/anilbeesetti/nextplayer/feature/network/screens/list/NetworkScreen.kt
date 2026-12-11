@@ -475,7 +475,6 @@ private fun NetworkStreamCard(
                     placeholder = {
                         Text(text = stringResource(R.string.stream_custom_headers_placeholder))
                     },
-                    maxLines = 3,
                 )
                 NextOutlinedTextField(
                     value = userAgent,
@@ -513,7 +512,6 @@ private fun NetworkStreamCard(
                     placeholder = {
                         Text(text = stringResource(R.string.stream_custom_headers_placeholder))
                     },
-                    maxLines = 4,
                 )
             }
         }
