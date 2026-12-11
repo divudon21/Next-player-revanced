@@ -255,8 +255,6 @@ fun TopLevelNavState.isNavigationBetweenTopLevelDestinations(
         contains(targetState.entries.lastOrNull()?.contentKey)
 }
 
-// Timings measured from the system activity transition (ColorOS 16 Settings), which apps can't
-// borrow directly for in-activity navigation.
 private const val PUSH_DURATION_MILLIS = 320
 private const val POP_DURATION_MILLIS = 360
 private val PushEasing = CubicBezierEasing(
@@ -275,8 +273,6 @@ private const val PARALLAX_FRACTION = 0.3f
 private const val PREDICTIVE_PARALLAX_FRACTION = 0.25f
 private const val MAX_SCRIM_ALPHA = 0.5f
 
-// Quick Back can select the pop spec while the animated scenes still describe the push.
-// Keep the direction tied to those scenes so the slide can reverse smoothly.
 private fun Scene<NavKey>.isPoppingTo(targetState: Scene<NavKey>): Boolean = previousEntries.any {
     it.contentKey == targetState.entries.lastOrNull()?.contentKey
 }
@@ -306,8 +302,6 @@ internal fun TopLevelNavState.navigationTransition(
     }
 
     val isPop = initialState.isPoppingTo(targetState)
-    // Predictive back seeks this transition with the gesture progress, so keep it linear to track
-    // the finger.
     val animationSpec = when {
         isPredictive -> tween<IntOffset>(
             durationMillis = POP_DURATION_MILLIS,

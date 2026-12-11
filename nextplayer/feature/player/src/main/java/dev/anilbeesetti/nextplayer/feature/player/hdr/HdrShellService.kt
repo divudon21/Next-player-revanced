@@ -5,7 +5,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
-/** Runs as Shizuku's shell UID, not the application's UID. */
 @Keep
 class HdrShellService : IHdrShell.Stub() {
     private val watchdog = Executors.newSingleThreadScheduledExecutor()
@@ -26,7 +25,6 @@ class HdrShellService : IHdrShell.Stub() {
         )
         return try {
             process.outputStream.close()
-            // Drain the pipe even after the result buffer is full to avoid deadlocks.
             val output = StringBuilder()
             process.inputStream.bufferedReader().use { reader ->
                 val buffer = CharArray(1024)

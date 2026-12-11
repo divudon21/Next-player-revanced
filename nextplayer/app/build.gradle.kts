@@ -90,15 +90,12 @@ android {
     packaging {
         resources {
             excludes.add("/META-INF/{AL2.0,LGPL2.1}")
-            // Picnic signature data from Bouncy Castle; SSH never negotiates Picnic.
             excludes.add("/org/bouncycastle/pqc/legacy/picnic/**")
         }
     }
 
     dependenciesInfo {
-        // Disables dependency metadata when building APKs.
         includeInApk = false
-        // Disables dependency metadata when building Android App Bundles.
         includeInBundle = false
     }
 }
@@ -111,7 +108,6 @@ kotlin {
 
 dependencies {
 
-    // Keep the discovery metadata/provider linked directly into every app variant.
     implementation("dev.rikka.shizuku:provider:13.1.5")
 
     implementation(project(":core:common"))
@@ -129,7 +125,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.appcompat)
 
-    // Compose
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
@@ -147,7 +142,6 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
 
-    // Koin
     implementation(libs.koin.android)
     implementation(libs.koin.annotations)
     implementation(libs.koin.compose.viewmodel)

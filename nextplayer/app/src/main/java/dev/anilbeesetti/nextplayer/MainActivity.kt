@@ -240,7 +240,6 @@ class MainActivity : FragmentActivity() {
                             railPadding,
                         ) {
                             NavEntryDecorator<NavKey> { entry ->
-                                // Reserve rail space per entry without resizing the animated display.
                                 Box(
                                     navState.navigationTransitionModifier(entry).thenIf(
                                         navState.topLevelContentKeys.contains(entry.contentKey),
@@ -353,8 +352,6 @@ fun NavigationLayout(
                     modifier = Modifier
                         .fillMaxWidth()
                         .thenIf(condition = isTv) {
-                            // The FAB sits outside screen content, whose full-height focus groups
-                            // overlap it. Enter the content explicitly instead of searching the rail.
                             focusRequester(focusRequester = contentFocusRequester)
                                 .focusProperties {
                                     onExit = {

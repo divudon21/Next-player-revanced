@@ -279,19 +279,6 @@ class MediaStoreMediaService(
         newValue = "\\_",
     )
 
-    /**
-     * Converts the current row to a [MediaVideo], or null if this cursor doesn't actually
-     * expose MediaStore's video columns.
-     *
-     * [findVideo] runs this against whatever content uri it's given, which isn't always a
-     * MediaStore uri - vault playback, for example, passes a [androidx.core.content.FileProvider]
-     * uri whose cursor only ever has DISPLAY_NAME/SIZE columns. Querying MediaStore-specific
-     * columns (DATA, DURATION, etc) against that cursor has no matching column, and
-     * [Cursor.getColumnIndexOrThrow] throws IllegalArgumentException in that case. That
-     * exception was previously unhandled here, which crashed the coroutine awaiting this result
-     * and made vault playback close immediately. Resolving column indices safely up front avoids
-     * that crash and simply reports "not found" for any uri that isn't a MediaStore video uri.
-     */
     private fun Cursor.toMediaVideo(): MediaVideo? {
         val dataIndex =
             getColumnIndex(MediaStore.Video.Media.DATA).takeIf { it >= 0 } ?: return null
@@ -335,7 +322,6 @@ class MediaStoreMediaService(
     }
 
     private fun MediaVideo.withMissingMetadata(): MediaVideo {
-        // shortcut: probe on IO; use background indexing if incomplete files slow initial scans.
         if (duration > 0 && width > 0 && height > 0) return this
         val key = MetadataKey(
             uri,
