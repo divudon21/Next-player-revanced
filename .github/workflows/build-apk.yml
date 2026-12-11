@@ -67,11 +67,12 @@ jobs:
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew ktlintCheck --stacktrace --no-configuration-cache 2>&1 | tee /tmp/ktlint.log
-          STATUS=${PIPESTATUS[0]}
+          ./gradlew ktlintCheck --continue --no-configuration-cache > /tmp/ktlint.log 2>&1
+          STATUS=$?
+          cat /tmp/ktlint.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            grep -E "\.(kt|kts):[0-9]+:[0-9]+:|ktlint|Execution failed" /tmp/ktlint.log | head -n 40 | while IFS= read -r line; do
+            grep -v "^> Task " /tmp/ktlint.log | grep -E "(\.kt|\.kts):[0-9]+(:[0-9]+)?|\(.*:.*\)|Execution failed|FAILURE:|> " | tail -n 60 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
@@ -81,11 +82,12 @@ jobs:
         working-directory: nextplayer
         run: |
           set +e
-          ./gradlew test --stacktrace --no-configuration-cache 2>&1 | tee /tmp/test.log
-          STATUS=${PIPESTATUS[0]}
+          ./gradlew test --continue --no-configuration-cache > /tmp/test.log 2>&1
+          STATUS=$?
+          cat /tmp/test.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            grep -E "FAILED|Error:|Exception:|Execution failed|Caused by:" /tmp/test.log | head -n 40 | while IFS= read -r line; do
+            grep -E "FAILED|Error:|Exception:|Execution failed|Caused by:|> " /tmp/test.log | tail -n 60 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
