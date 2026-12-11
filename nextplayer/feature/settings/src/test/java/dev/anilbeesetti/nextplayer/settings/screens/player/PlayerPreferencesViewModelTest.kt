@@ -37,8 +37,7 @@ class PlayerPreferencesViewModelTest {
     }
 
     @Test
-    fun toggleTunneledPlaybackUpdatesRepositoryWhenShizukuGranted() =
-        runTest(context = dispatcher) {
+    fun toggleTunneledPlaybackUpdatesWhenShizukuGranted() = runTest(context = dispatcher) {
         repository.updatePlayerPreferences {
             it.copy(
                 autoplay = false,
