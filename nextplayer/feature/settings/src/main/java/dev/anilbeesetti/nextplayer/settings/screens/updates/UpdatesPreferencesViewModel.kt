@@ -29,18 +29,21 @@ class UpdatesPreferencesViewModel(
     data class Output(val navigateUp: () -> Unit)
 
     private val installedVersion = appUpdateRepository.getInstalledVersion()
-    private val dialogResult = MutableStateFlow<UpdateCheckResult?>(null)
+    private val checkResult = MutableStateFlow<UpdateCheckResult?>(null)
+    private val isExpanded = MutableStateFlow(false)
 
     override val state: StateFlow<UpdatesPreferencesUiState> = combine(
         preferencesRepository.applicationPreferences,
         appUpdateSessionManager.isChecking,
-        dialogResult,
-    ) { preferences, isChecking, result ->
+        isExpanded,
+        checkResult,
+    ) { preferences, isChecking, expanded, result ->
         UpdatesPreferencesUiState(
             preferences = preferences,
             installedVersion = installedVersion,
             isChecking = isChecking,
-            dialogResult = result,
+            isExpanded = expanded,
+            checkResult = result,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -52,14 +55,19 @@ class UpdatesPreferencesViewModel(
         when (action) {
             is UpdatesPreferencesUiEvent.NavigateUp -> output.navigateUp()
 
-            is UpdatesPreferencesUiEvent.CheckForUpdates -> {
-                viewModelScope.launch {
-                    dialogResult.value = appUpdateSessionManager.checkNow()
+            is UpdatesPreferencesUiEvent.ToggleCheckUpdatesExpanded -> {
+                val nextExpanded = !isExpanded.value
+                isExpanded.value = nextExpanded
+                if (nextExpanded && !appUpdateSessionManager.isChecking.value) {
+                    launchUpdateCheck()
                 }
             }
 
-            is UpdatesPreferencesUiEvent.DismissCheckDialog -> {
-                dialogResult.value = null
+            is UpdatesPreferencesUiEvent.CheckForUpdates -> {
+                isExpanded.value = true
+                if (!appUpdateSessionManager.isChecking.value) {
+                    launchUpdateCheck()
+                }
             }
 
             is UpdatesPreferencesUiEvent.ToggleAutoCheckUpdates -> {
@@ -95,6 +103,12 @@ class UpdatesPreferencesViewModel(
             }
         }
     }
+
+    private fun launchUpdateCheck() {
+        viewModelScope.launch {
+            checkResult.value = appUpdateSessionManager.checkNow()
+        }
+    }
 }
 
 @Immutable
@@ -105,13 +119,14 @@ data class UpdatesPreferencesUiState(
         versionCode = 0L,
     ),
     val isChecking: Boolean = false,
-    val dialogResult: UpdateCheckResult? = null,
+    val isExpanded: Boolean = false,
+    val checkResult: UpdateCheckResult? = null,
 )
 
 sealed interface UpdatesPreferencesUiEvent {
     data object NavigateUp : UpdatesPreferencesUiEvent
+    data object ToggleCheckUpdatesExpanded : UpdatesPreferencesUiEvent
     data object CheckForUpdates : UpdatesPreferencesUiEvent
-    data object DismissCheckDialog : UpdatesPreferencesUiEvent
     data object ToggleAutoCheckUpdates : UpdatesPreferencesUiEvent
     data class SetUpdateNotifications(val enabled: Boolean) : UpdatesPreferencesUiEvent
     data object ToggleBetaUpdates : UpdatesPreferencesUiEvent

@@ -11,28 +11,37 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
+import dev.anilbeesetti.nextplayer.core.model.HttpHeaderSanitizer
 import dev.anilbeesetti.nextplayer.feature.player.extensions.copy
 import dev.anilbeesetti.nextplayer.feature.player.extensions.externalAudio
 import dev.anilbeesetti.nextplayer.feature.player.extensions.ffmpegExtraction
 import dev.anilbeesetti.nextplayer.feature.player.extensions.videoDecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.utils.apiHeaders
+import dev.anilbeesetti.nextplayer.feature.player.utils.streamPlaybackSpec
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegMediaSourceFactory
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegSubtitleExtractorsFactory
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.withFfmpegSubtitles
+import java.util.Locale
 
-/** Creates independent sources so headers follow an item, including manifests, segments and subtitles. */
 @UnstableApi
 internal class ApiMediaSourceFactory(
     private val context: Context,
     private val dataSourceFactory: DataSource.Factory,
+    private val httpDataSourceFactoryProvider: (Map<String, String>) -> DataSource.Factory =
+        StreamHttpClientFactory::createHttpDataSourceFactory,
 ) : MediaSource.Factory by DefaultMediaSourceFactory(
     context,
 ).setDataSourceFactory(dataSourceFactory) {
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
-        val sources = RequestHeadersDataSourceFactory(
-            dataSourceFactory,
+        val mergedHeaders = HttpHeaderSanitizer.mergeHeaders(
+            mediaItem.streamPlaybackSpec?.headers.orEmpty(),
             mediaItem.apiHeaders,
+        )
+        val httpFactory = httpDataSourceFactoryProvider(mergedHeaders)
+        val sources = SchemeDispatchingHttpDataSourceFactory(
+            httpFactory = httpFactory,
+            fallbackFactory = dataSourceFactory,
         )
         if (mediaItem.usesFfmpegExtractor) {
             return FfmpegMediaSourceFactory(sources).createMediaSource(mediaItem)
@@ -42,6 +51,12 @@ internal class ApiMediaSourceFactory(
             FfmpegSubtitleExtractorsFactory(),
         )
             .setDataSourceFactory(sources)
+            .setDrmSessionManagerProvider(
+                StreamDrmSessionManagerProvider(
+                    httpDataSourceFactory = sources,
+                    baseHeaders = mergedHeaders,
+                ),
+            )
             .withFfmpegSubtitles(sources)
             .createMediaSource(mediaItem)
     }
@@ -56,19 +71,25 @@ internal class RequestHeadersDataSourceFactory(
         val source = delegate.createDataSource()
         return object : DataSource by source {
             override fun open(dataSpec: DataSpec): Long = source.open(
-                if (dataSpec.uri.scheme in listOf(
-                        "http",
-                        "https",
-                    )
-                ) {
+                if (dataSpec.uri.scheme?.lowercase(Locale.ROOT) in HTTP_SCHEMES) {
                     dataSpec.buildUpon().setHttpRequestHeaders(
-                        headers + dataSpec.httpRequestHeaders,
+                        HttpHeaderSanitizer.mergeHeaders(
+                            headers,
+                            dataSpec.httpRequestHeaders,
+                        ),
                     ).build()
                 } else {
                     dataSpec
                 },
             )
         }
+    }
+
+    private companion object {
+        val HTTP_SCHEMES = setOf(
+            "http",
+            "https",
+        )
     }
 }
 

@@ -5,8 +5,14 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import dev.anilbeesetti.nextplayer.core.common.di.DiQualifiers
+import dev.anilbeesetti.nextplayer.core.model.ClearKeyParser
+import dev.anilbeesetti.nextplayer.core.model.HttpHeaderSanitizer
 import dev.anilbeesetti.nextplayer.core.model.M3UPlaylist
 import dev.anilbeesetti.nextplayer.core.model.M3UPlaylistItem
+import dev.anilbeesetti.nextplayer.core.model.StreamDrmScheme
+import dev.anilbeesetti.nextplayer.core.model.StreamManifestType
+import dev.anilbeesetti.nextplayer.core.model.StreamPlaybackSpec
+import dev.anilbeesetti.nextplayer.core.model.StreamUriParser
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
@@ -16,6 +22,9 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.koin.core.annotation.Factory
 import org.koin.core.annotation.Named
 
@@ -32,7 +41,28 @@ private data class PendingEntryMetadata(
     val duration: Int = M3UPlaylistItem.UNKNOWN_DURATION,
     val tvgLogo: String? = null,
     val groupTitle: String? = null,
-)
+    val hasExtInf: Boolean = false,
+    val headers: Map<String, String> = emptyMap(),
+    val drmScheme: StreamDrmScheme? = null,
+    val drmLicenseUri: String? = null,
+    val drmLicenseHeaders: Map<String, String> = emptyMap(),
+    val clearKeyJson: String? = null,
+    val clearKeyCount: Int = 0,
+    val drmMultiSession: Boolean? = null,
+    val manifestType: StreamManifestType? = null,
+) {
+    fun toStreamPlaybackSpec(streamUri: String): StreamPlaybackSpec = StreamPlaybackSpec(
+        streamUri = streamUri,
+        headers = headers,
+        drmScheme = drmScheme,
+        drmLicenseUri = drmLicenseUri,
+        drmLicenseHeaders = drmLicenseHeaders,
+        clearKeyJson = clearKeyJson,
+        clearKeyCount = clearKeyCount,
+        drmMultiSession = drmMultiSession,
+        manifestType = manifestType,
+    )
+}
 
 @Factory
 class M3UParser(
@@ -42,31 +72,22 @@ class M3UParser(
 ) {
     suspend fun parseUrl(url: String): Result<M3UPlaylist> = withContext(context = ioDispatcher) {
         resultCatching {
-            val sourceUri = URI(url).takeIf { it.isValidNetworkUri(schemes = HTTP_SCHEMES) }
-                ?: throw IllegalArgumentException("M3U URL must use HTTP or HTTPS")
-            val connection = URL(sourceUri.toString()).openConnection() as HttpURLConnection
-            try {
-                connection.connectTimeout = NETWORK_TIMEOUT_MILLIS
-                connection.readTimeout = NETWORK_TIMEOUT_MILLIS
-                connection.instanceFollowRedirects = true
-                val status = connection.responseCode
-                if (status !in 200..299) {
-                    throw IOException("HTTP $status while reading M3U playlist")
-                }
-                val finalUri = connection.url.toURI()
-                val content = connection.inputStream.bufferedReader(Charsets.UTF_8).use {
-                    it.readText()
-                }
-                parseContent(
-                    content = content,
-                    source = M3USource.Remote(
-                        uri = finalUri,
-                        fallbackName = finalUri.sourceName(),
-                    ),
-                ).getOrThrow()
-            } finally {
-                connection.disconnect()
+            val requestSpec = StreamUriParser.parse(url)
+            val sourceUri = URI(requestSpec.streamUri).takeIf {
+                it.isValidNetworkUri(schemes = HTTP_SCHEMES)
             }
+                ?: throw IllegalArgumentException("M3U URL must use HTTP or HTTPS")
+            val (finalUri, content) = fetchRemotePlaylist(
+                initialUri = sourceUri,
+                headers = requestSpec.headers,
+            )
+            parseContent(
+                content = content,
+                source = M3USource.Remote(
+                    uri = finalUri,
+                    fallbackName = finalUri.sourceName(),
+                ),
+            ).getOrThrow()
         }
     }
 
@@ -126,9 +147,10 @@ class M3UParser(
                     line.startsWith(
                         prefix = "#EXTINF:",
                         ignoreCase = true,
-                    ) ->
-                        pending =
-                            line.parseExtInf()
+                    ) -> {
+                        val base = if (pending.hasExtInf) PendingEntryMetadata() else pending
+                        pending = base.withExtInf(line = line)
+                    }
 
                     line.startsWith(
                         prefix = "#EXTIMG:",
@@ -143,26 +165,54 @@ class M3UParser(
                         }
                     }
 
+                    line.startsWith(
+                        prefix = "#EXTVLCOPT:",
+                        ignoreCase = true,
+                    ) -> {
+                        pending = pending.withExtVlcOpt(line = line)
+                    }
+
+                    line.startsWith(
+                        prefix = "#EXTHTTP:",
+                        ignoreCase = true,
+                    ) -> {
+                        pending = pending.withExtHttp(line = line)
+                    }
+
+                    line.startsWith(
+                        prefix = "#KODIPROP:",
+                        ignoreCase = true,
+                    ) -> {
+                        pending = pending.withKodiProp(line = line)
+                    }
+
                     line.startsWith(char = '#') -> Unit
 
                     else -> {
-                        val resolvedUri = resolveMediaUri(
-                            rawValue = line,
+                        val inlineSpec = StreamUriParser.parse(line)
+                        val baseUri = resolveMediaUri(
+                            rawValue = inlineSpec.streamUri,
                             source = source,
                         )
-                        if (resolvedUri != null && seenUris.add(element = resolvedUri)) {
-                            entries += M3UPlaylistItem(
-                                uri = resolvedUri,
-                                title = pending.title ?: deriveItemTitle(uri = resolvedUri),
-                                tvgLogo = pending.tvgLogo?.let {
-                                    resolveArtworkUri(
-                                        rawValue = it,
-                                        source = source,
-                                    )
-                                },
-                                duration = pending.duration,
-                                groupTitle = pending.groupTitle,
-                            )
+                        if (baseUri != null) {
+                            val combinedSpec = pending
+                                .toStreamPlaybackSpec(streamUri = baseUri)
+                                .mergedWith(inlineSpec.copy(streamUri = baseUri))
+                            val finalUri = combinedSpec.toEncodedUriString()
+                            if (seenUris.add(element = finalUri)) {
+                                entries += M3UPlaylistItem(
+                                    uri = finalUri,
+                                    title = pending.title ?: deriveItemTitle(uri = baseUri),
+                                    tvgLogo = pending.tvgLogo?.let {
+                                        resolveArtworkUri(
+                                            rawValue = it,
+                                            source = source,
+                                        )
+                                    },
+                                    duration = pending.duration,
+                                    groupTitle = pending.groupTitle,
+                                )
+                            }
                         }
                         pending = PendingEntryMetadata()
                     }
@@ -176,12 +226,103 @@ class M3UParser(
             )
         }
 
+    private fun fetchRemotePlaylist(
+        initialUri: URI,
+        headers: Map<String, String>,
+    ): Pair<URI, String> {
+        var currentUri = initialUri
+        var accumulatedCookie = headers.entries.firstOrNull {
+            it.key.equals(
+                "Cookie",
+                ignoreCase = true,
+            )
+        }?.value
+
+        for (hop in 0..MAX_REDIRECT_HOPS) {
+            val connection = URL(currentUri.toString()).openConnection() as HttpURLConnection
+            try {
+                connection.connectTimeout = NETWORK_TIMEOUT_MILLIS
+                connection.readTimeout = NETWORK_TIMEOUT_MILLIS
+                connection.instanceFollowRedirects = false
+                headers.forEach { (name, value) ->
+                    if (!name.equals(
+                            "Cookie",
+                            ignoreCase = true,
+                        )
+                    ) {
+                        connection.setRequestProperty(
+                            name,
+                            value,
+                        )
+                    }
+                }
+                accumulatedCookie?.let {
+                    connection.setRequestProperty(
+                        "Cookie",
+                        it,
+                    )
+                }
+
+                val status = connection.responseCode
+                val setCookieHeaders = connection.headerFields
+                    .filterKeys {
+                        it != null && it.equals(
+                            "Set-Cookie",
+                            ignoreCase = true,
+                        )
+                    }
+                    .values
+                    .flatten()
+                    .mapNotNull { rawSetCookie ->
+                        rawSetCookie.substringBefore(delimiter = ';').trim().ifBlank { null }
+                    }
+                if (setCookieHeaders.isNotEmpty()) {
+                    accumulatedCookie = HttpHeaderSanitizer.mergeCookieHeaders(
+                        accumulatedCookie,
+                        *setCookieHeaders.toTypedArray(),
+                    )
+                }
+
+                if (status in REDIRECT_STATUS_CODES) {
+                    val location = connection.getHeaderField("Location")?.trim()
+                        ?.ifBlank { null }
+                        ?: throw IOException("Redirect without Location header")
+                    val redirectedUri = currentUri.resolve(location)
+                    if (!redirectedUri.isValidNetworkUri(schemes = HTTP_SCHEMES)) {
+                        throw IOException("Unsupported redirect URI scheme")
+                    }
+                    currentUri = redirectedUri
+                    continue
+                }
+                if (status !in 200..299) {
+                    throw IOException("HTTP $status while reading M3U playlist")
+                }
+                val finalUri = connection.url.toURI()
+                val content = connection.inputStream.bufferedReader(Charsets.UTF_8).use {
+                    it.readText()
+                }
+                return finalUri to content
+            } finally {
+                connection.disconnect()
+            }
+        }
+        throw IOException("Too many redirects while reading M3U playlist")
+    }
+
     private companion object {
         const val NETWORK_TIMEOUT_MILLIS = 15_000
         const val DEFAULT_PLAYLIST_NAME = "M3U Playlist"
+        const val MAX_REDIRECT_HOPS = 5
         val HTTP_SCHEMES = setOf(
             "http",
             "https",
+        )
+        val REDIRECT_STATUS_CODES = setOf(
+            HttpURLConnection.HTTP_MOVED_PERM,
+            HttpURLConnection.HTTP_MOVED_TEMP,
+            HttpURLConnection.HTTP_SEE_OTHER,
+            307,
+            308,
         )
     }
 }
@@ -190,8 +331,10 @@ private val extInfAttribute = Regex(
     pattern = """([A-Za-z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s,]+))""",
 )
 
-private fun String.parseExtInf(): PendingEntryMetadata {
-    val metadata = substringAfter(delimiter = ':')
+private val directiveJson = Json { ignoreUnknownKeys = true }
+
+private fun PendingEntryMetadata.withExtInf(line: String): PendingEntryMetadata {
+    val metadata = line.substringAfter(delimiter = ':')
     val commaIndex = metadata.firstUnquotedComma()
     val attributeSection = if (commaIndex >= 0) {
         metadata.substring(
@@ -212,13 +355,137 @@ private fun String.parseExtInf(): PendingEntryMetadata {
         ?.value
         ?.toIntOrNull()
         ?: M3UPlaylistItem.UNKNOWN_DURATION
-    return PendingEntryMetadata(
+    return copy(
         title = commaTitle.ifBlank { attributes["tvg-name"].orEmpty() }.ifBlank { null },
         duration = duration,
         tvgLogo = attributes["tvg-logo"]?.takeIf(predicate = String::isNotBlank)
-            ?: attributes["logo"]?.takeIf(predicate = String::isNotBlank),
+            ?: attributes["logo"]?.takeIf(predicate = String::isNotBlank)
+            ?: tvgLogo,
         groupTitle = attributes["group-title"]?.takeIf(predicate = String::isNotBlank),
+        hasExtInf = true,
     )
+}
+
+private fun PendingEntryMetadata.withExtVlcOpt(line: String): PendingEntryMetadata {
+    val body = line.substringAfter(delimiter = ':').trim()
+    val equalsIndex = body.indexOf('=')
+    if (equalsIndex <= 0) return this
+    val rawKey = body.substring(
+        startIndex = 0,
+        endIndex = equalsIndex,
+    ).trim().lowercase(Locale.ROOT)
+    val value = body.substring(startIndex = equalsIndex + 1).trim()
+    if (value.isEmpty()) return this
+    val added = when (rawKey) {
+        "http-user-agent",
+        "http-referrer",
+        "http-referer",
+        "http-origin",
+        "http-cookie",
+        -> mapOf(rawKey to value)
+
+        "http-header" -> HttpHeaderSanitizer.parseHeaderBlock(value)
+
+        else -> return this
+    }
+    return copy(
+        headers = HttpHeaderSanitizer.mergeHeaders(
+            headers,
+            added,
+        ),
+    )
+}
+
+private fun PendingEntryMetadata.withExtHttp(line: String): PendingEntryMetadata {
+    val body = line.substringAfter(delimiter = ':').trim()
+    if (!body.startsWith(char = '{')) return this
+    val obj = runCatching {
+        directiveJson.parseToJsonElement(body) as? JsonObject
+    }.getOrNull() ?: return this
+    val added = linkedMapOf<String, String>()
+    obj.forEach { (key, element) ->
+        val primitive = element as? JsonPrimitive ?: return@forEach
+        added[key] = primitive.content
+    }
+    if (added.isEmpty()) return this
+    return copy(
+        headers = HttpHeaderSanitizer.mergeHeaders(
+            headers,
+            added,
+        ),
+    )
+}
+
+private fun PendingEntryMetadata.withKodiProp(line: String): PendingEntryMetadata {
+    val body = line.substringAfter(delimiter = ':').trim()
+    val equalsIndex = body.indexOf('=')
+    if (equalsIndex <= 0) return this
+    val rawKey = body.substring(
+        startIndex = 0,
+        endIndex = equalsIndex,
+    ).trim().lowercase(Locale.ROOT)
+    val value = body.substring(startIndex = equalsIndex + 1).trim()
+    val normalizedKey = rawKey.removePrefix(prefix = "inputstream.adaptive.")
+
+    return when (normalizedKey) {
+        "license_type" -> copy(drmScheme = StreamDrmScheme.parse(value) ?: drmScheme)
+
+        "license_key" -> {
+            val parsed = StreamUriParser.parseKodiLicenseKey(value)
+            val clearKey = parsed.clearKeyPayload ?: ClearKeyParser.parse(value)
+            when {
+                clearKey != null -> copy(
+                    drmScheme = drmScheme ?: StreamDrmScheme.CLEARKEY,
+                    clearKeyJson = clearKey.jwkJson,
+                    clearKeyCount = clearKey.keyCount,
+                    drmLicenseUri = null,
+                    drmLicenseHeaders = HttpHeaderSanitizer.mergeHeaders(
+                        drmLicenseHeaders,
+                        parsed.licenseHeaders,
+                    ),
+                )
+
+                !parsed.licenseUri.isNullOrBlank() -> copy(
+                    drmLicenseUri = parsed.licenseUri,
+                    clearKeyJson = null,
+                    clearKeyCount = 0,
+                    drmLicenseHeaders = HttpHeaderSanitizer.mergeHeaders(
+                        drmLicenseHeaders,
+                        parsed.licenseHeaders,
+                    ),
+                )
+
+                else -> this
+            }
+        }
+
+        "manifest_type" -> copy(manifestType = StreamManifestType.parse(value) ?: manifestType)
+
+        "stream_headers" -> copy(
+            headers = HttpHeaderSanitizer.mergeHeaders(
+                headers,
+                HttpHeaderSanitizer.parseHeaderBlock(value),
+            ),
+        )
+
+        "license_headers" -> copy(
+            drmLicenseHeaders = HttpHeaderSanitizer.mergeHeaders(
+                drmLicenseHeaders,
+                HttpHeaderSanitizer.parseHeaderBlock(value),
+            ),
+        )
+
+        "license_flags" -> {
+            val lower = value.lowercase(Locale.ROOT)
+            if (lower.contains(other = "multi_session") || lower.contains(other = "multisession")) {
+                copy(drmMultiSession = true)
+            } else {
+                this
+            }
+        }
+
+        else -> this
+    }
 }
 
 private fun String.parseAttributes(): Map<String, String> =

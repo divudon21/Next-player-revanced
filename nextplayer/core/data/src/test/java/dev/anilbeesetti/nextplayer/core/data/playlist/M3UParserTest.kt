@@ -328,6 +328,153 @@ class M3UParserTest {
         }
     }
 
+    @Test
+    fun parsesKodiPropExtVlcOptExtHttpAndInlinePipeOptions() {
+        val kodiClearKey = "#KODIPROP:inputstream.adaptive.license_key=" +
+            "00112233445566778899aabbccddeeff:ffeeddccbbaa99887766554433221100"
+        val kodiWidevine = "#KODIPROP:inputstream.adaptive.license_key=" +
+            "https://license.example.com/wv|Authorization=Bearer xyz|R{SSM}|"
+        val playlistBody = listOf(
+            "#EXTM3U",
+            "#EXTINF:-1,Jio Channel ClearKey",
+            "#KODIPROP:inputstream.adaptive.license_type=clearkey",
+            kodiClearKey,
+            "#KODIPROP:inputstream.adaptive.manifest_type=mpd",
+            "#EXTVLCOPT:http-user-agent=plaYtv/7.1.3",
+            "#EXTVLCOPT:http-referrer=https://www.jiotv.com/",
+            "#EXTHTTP:{\"cookie\":\"__hdnea__=st=1~exp=2~hmac=3\"," +
+                "\"origin\":\"https://www.jiotv.com\"}",
+            "https://cdn.example.com/live/ch1.mpd|X-Custom=abc",
+            "",
+            "#KODIPROP:inputstream.adaptive.license_type=com.widevine.alpha",
+            kodiWidevine,
+            "#EXTINF:-1,Widevine Before ExtInf",
+            "https://cdn.example.com/live/ch2.mpd",
+        ).joinToString(separator = "\n")
+        val result = parser.parseContent(
+            content = playlistBody,
+            source = remoteSource(),
+        ).getOrThrow()
+
+        assertEquals(
+            2,
+            result.items.size,
+        )
+
+        val clearKeySpec = dev.anilbeesetti.nextplayer.core.model.StreamUriParser.parse(
+            result.items[0].uri,
+        )
+        assertEquals(
+            "https://cdn.example.com/live/ch1.mpd",
+            clearKeySpec.streamUri,
+        )
+        assertEquals(
+            "plaYtv/7.1.3",
+            clearKeySpec.headers["User-Agent"],
+        )
+        assertEquals(
+            "https://www.jiotv.com/",
+            clearKeySpec.headers["Referer"],
+        )
+        assertEquals(
+            "https://www.jiotv.com",
+            clearKeySpec.headers["Origin"],
+        )
+        assertEquals(
+            "__hdnea__=st=1~exp=2~hmac=3",
+            clearKeySpec.headers["Cookie"],
+        )
+        assertEquals(
+            "abc",
+            clearKeySpec.headers["X-Custom"],
+        )
+        assertEquals(
+            dev.anilbeesetti.nextplayer.core.model.StreamDrmScheme.CLEARKEY,
+            clearKeySpec.drmScheme,
+        )
+        assertEquals(
+            dev.anilbeesetti.nextplayer.core.model.StreamManifestType.DASH,
+            clearKeySpec.manifestType,
+        )
+        assertEquals(
+            1,
+            clearKeySpec.clearKeyCount,
+        )
+
+        val widevineSpec = dev.anilbeesetti.nextplayer.core.model.StreamUriParser.parse(
+            result.items[1].uri,
+        )
+        assertEquals(
+            "https://cdn.example.com/live/ch2.mpd",
+            widevineSpec.streamUri,
+        )
+        assertEquals(
+            dev.anilbeesetti.nextplayer.core.model.StreamDrmScheme.WIDEVINE,
+            widevineSpec.drmScheme,
+        )
+        assertEquals(
+            "https://license.example.com/wv",
+            widevineSpec.drmLicenseUri,
+        )
+        assertEquals(
+            mapOf("Authorization" to "Bearer xyz"),
+            widevineSpec.drmLicenseHeaders,
+        )
+    }
+
+    @Test
+    fun parseUrlForwardsHeadersAndCookiesAcrossRedirects() {
+        val server = HttpServer.create(
+            InetSocketAddress(0),
+            0,
+        )
+        server.createContext("/redirect.m3u") { exchange ->
+            assertEquals(
+                "CustomAgent/2.0",
+                exchange.requestHeaders.getFirst("User-Agent"),
+            )
+            exchange.responseHeaders.add(
+                "Set-Cookie",
+                "session=ok; Path=/",
+            )
+            exchange.responseHeaders.add(
+                "Location",
+                "/final.m3u",
+            )
+            exchange.sendResponseHeaders(
+                302,
+                -1,
+            )
+        }
+        server.createContext("/final.m3u") { exchange ->
+            val cookie = exchange.requestHeaders.getFirst("Cookie")
+            assertTrue(cookie!!.contains("seed=1"))
+            assertTrue(cookie.contains("session=ok"))
+            val body = "https://media.example/live.m3u8".encodeToByteArray()
+            exchange.sendResponseHeaders(
+                200,
+                body.size.toLong(),
+            )
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val result = runBlocking {
+                parser.parseUrl(
+                    url = "http://127.0.0.1:${server.address.port}/redirect.m3u" +
+                        "|User-Agent=CustomAgent/2.0&Cookie=seed=1",
+                )
+            }.getOrThrow()
+
+            assertEquals(
+                "https://media.example/live.m3u8",
+                result.items.single().uri,
+            )
+        } finally {
+            server.stop(0)
+        }
+    }
+
     private fun remoteSource() = M3USource.Remote(
         uri = URI("https://example.com/lists/catalog.m3u"),
         fallbackName = "catalog.m3u",

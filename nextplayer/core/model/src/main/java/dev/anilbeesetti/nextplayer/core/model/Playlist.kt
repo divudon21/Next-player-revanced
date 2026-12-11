@@ -46,13 +46,16 @@ data class PlaylistItem(
     val displayTitle: String
         get() = title?.takeIf(predicate = String::isNotBlank)
             ?: video?.displayName
-            ?: uri.substringBefore(
-                delimiter = '?',
-            ).substringAfterLast(delimiter = '/').substringBeforeLast(delimiter = '.')
-                .ifBlank { uri }
+            ?: StreamUriParser.stripOptions(uri).let { cleanUri ->
+                cleanUri.substringBefore(
+                    delimiter = '?',
+                ).substringAfterLast(delimiter = '/').substringBeforeLast(delimiter = '.')
+                    .ifBlank { cleanUri }
+            }
 
     val supportingText: String
-        get() = video?.parentPath?.takeIf(predicate = String::isNotBlank) ?: uri
+        get() = video?.parentPath?.takeIf(predicate = String::isNotBlank)
+            ?: StreamUriParser.stripOptions(uri)
 }
 
 data class Playlist(
