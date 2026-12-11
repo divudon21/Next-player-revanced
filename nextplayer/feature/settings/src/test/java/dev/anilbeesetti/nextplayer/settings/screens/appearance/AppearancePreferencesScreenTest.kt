@@ -7,6 +7,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -14,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import dev.anilbeesetti.nextplayer.core.model.AppThemeColor
 import dev.anilbeesetti.nextplayer.core.model.ApplicationPreferences
+import dev.anilbeesetti.nextplayer.core.model.ThemeConfig
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import kotlin.math.abs
@@ -115,6 +119,55 @@ class AppearancePreferencesScreenTest {
         assertEquals(
             AppThemeColor.INDIGO,
             preferences.appThemeColor,
+        )
+    }
+
+    @Test
+    fun highContrastDarkThemeToggleIsDisabledInLightModeAndEnabledInDarkMode() {
+        var preferences by mutableStateOf(
+            ApplicationPreferences(
+                themeConfig = ThemeConfig.OFF,
+                useHighContrastDarkTheme = true,
+            ),
+        )
+        var toggleCount = 0
+
+        composeRule.setContent {
+            NextPlayerTheme {
+                AppearancePreferencesScreenContent(
+                    state = AppearancePreferencesUiState(preferences = preferences),
+                    onAction = { event ->
+                        if (event is AppearancePreferencesEvent.ToggleUseHighContrastDarkTheme) {
+                            toggleCount++
+                            preferences = preferences.copy(
+                                useHighContrastDarkTheme = !preferences.useHighContrastDarkTheme,
+                            )
+                        }
+                    },
+                )
+            }
+        }
+
+        val highContrastLabel =
+            composeRule.activity.getString(R.string.high_contrast_dark_theme)
+        val highContrastNode = composeRule.onNodeWithText(highContrastLabel).performScrollTo()
+        highContrastNode.assertIsNotEnabled()
+        highContrastNode.assertIsOn()
+        highContrastNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            0,
+            toggleCount,
+        )
+
+        preferences = preferences.copy(themeConfig = ThemeConfig.ON)
+        composeRule.waitForIdle()
+        highContrastNode.assertIsEnabled()
+        highContrastNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            1,
+            toggleCount,
         )
     }
 }

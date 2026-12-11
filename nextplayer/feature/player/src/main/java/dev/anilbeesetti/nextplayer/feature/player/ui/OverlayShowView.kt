@@ -9,6 +9,7 @@ import androidx.media3.common.Player
 import androidx.media3.extractor.metadata.Chapter
 import dev.anilbeesetti.nextplayer.core.model.VideoContentScale
 import dev.anilbeesetti.nextplayer.feature.player.extensions.noRippleClickable
+import dev.anilbeesetti.nextplayer.feature.player.model.ActiveStreamInfo
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.state.SubtitleOptionsEvent
 
@@ -18,6 +19,7 @@ fun BoxScope.OverlayShowView(
     overlayView: OverlayView?,
     videoDecoderMode: DecoderMode?,
     audioDecoderMode: DecoderMode?,
+    activeStreamInfo: ActiveStreamInfo = ActiveStreamInfo(),
     videoContentScale: VideoContentScale,
     chapters: List<Chapter>,
     currentChapterIndex: Int,
@@ -53,6 +55,7 @@ fun BoxScope.OverlayShowView(
         show = overlayView == OverlayView.DECODER_SELECTOR,
         videoMode = videoDecoderMode,
         audioMode = audioDecoderMode,
+        activeStreamInfo = activeStreamInfo,
         onVideoModeSelected = onVideoDecoderModeSelected,
         onAudioModeSelected = onAudioDecoderModeSelected,
     )

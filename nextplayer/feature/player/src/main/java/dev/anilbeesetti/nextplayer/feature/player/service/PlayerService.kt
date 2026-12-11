@@ -3,15 +3,19 @@ package dev.anilbeesetti.nextplayer.feature.player.service
 import android.app.PendingIntent
 import android.content.ContentResolver
 import android.content.Intent
+import android.hardware.display.DisplayManager
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.BundleListRetriever
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -25,10 +29,12 @@ import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
+import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import androidx.media3.session.CommandButton
 import androidx.media3.session.CommandButton.ICON_UNDEFINED
 import androidx.media3.session.MediaSession
@@ -47,6 +53,7 @@ import dev.anilbeesetti.nextplayer.core.common.di.DiQualifiers
 import dev.anilbeesetti.nextplayer.core.common.extensions.getFilenameFromUri
 import dev.anilbeesetti.nextplayer.core.common.extensions.getLocalSubtitles
 import dev.anilbeesetti.nextplayer.core.common.extensions.getPath
+import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuAuthorization
 import dev.anilbeesetti.nextplayer.core.data.repository.MediaRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
 import dev.anilbeesetti.nextplayer.core.media.network.NetworkUri
@@ -78,8 +85,19 @@ import dev.anilbeesetti.nextplayer.feature.player.extensions.uriToSubtitleConfig
 import dev.anilbeesetti.nextplayer.feature.player.extensions.videoDecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.extensions.videoZoom
 import dev.anilbeesetti.nextplayer.feature.player.extensions.withExternalAudio
+import dev.anilbeesetti.nextplayer.feature.player.hdr.ActiveCodecInfo
+import dev.anilbeesetti.nextplayer.feature.player.hdr.ActiveStreamInfoResolver
+import dev.anilbeesetti.nextplayer.feature.player.hdr.ActiveStreamSignals
+import dev.anilbeesetti.nextplayer.feature.player.hdr.AndroidActiveCodecInspector
+import dev.anilbeesetti.nextplayer.feature.player.hdr.AndroidDisplayHdrCapabilities
+import dev.anilbeesetti.nextplayer.feature.player.hdr.DisplayHdrCapabilities
+import dev.anilbeesetti.nextplayer.feature.player.hdr.FrameOutputInfo
 import dev.anilbeesetti.nextplayer.feature.player.hdr.HDR_VIDEO_KEY
+import dev.anilbeesetti.nextplayer.feature.player.hdr.LocalMediaStreamProbe
+import dev.anilbeesetti.nextplayer.feature.player.hdr.ProbedStreamInfo
 import dev.anilbeesetti.nextplayer.feature.player.hdr.isHdrVideo
+import dev.anilbeesetti.nextplayer.feature.player.model.ActiveHdrFormat
+import dev.anilbeesetti.nextplayer.feature.player.model.ActiveStreamInfo
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderTrackType
 import dev.anilbeesetti.nextplayer.feature.player.model.playerMode
@@ -148,6 +166,29 @@ class PlayerService : MediaSessionService() {
     private var videoDecoderSelectionTimeMs: Long? = null
     private var ffmpegReaderFailed = false
 
+    private var shizukuAuthHandle: AutoCloseable? = null
+    private var displayManager: DisplayManager? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
+    private var streamProbeJob: Job? = null
+    private var currentProbedMediaId: String? = null
+    private var activeVideoDecoderName: String? = null
+    private var activeCodecInfo: ActiveCodecInfo? = null
+
+    @Volatile
+    private var frameOutputInfo: FrameOutputInfo? = null
+    private var displayHdrCapabilities: DisplayHdrCapabilities? = null
+    private var probedStreamInfo: ProbedStreamInfo? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val publishDecoderStateRunnable = Runnable { publishDecoderState() }
+    private val videoFrameMetadataListener = VideoFrameMetadataListener { _, _, _, format ->
+        val nextFrameInfo = FrameOutputInfo.fromMediaFormat(format)
+        if (nextFrameInfo != frameOutputInfo) {
+            frameOutputInfo = nextFrameInfo
+            mainHandler.removeCallbacks(publishDecoderStateRunnable)
+            mainHandler.post(publishDecoderStateRunnable)
+        }
+    }
+
     private val decoderAnalyticsListener = object : AnalyticsListener {
         override fun onEvents(player: Player, events: AnalyticsListener.Events) {
             publishDecoderState()
@@ -159,11 +200,23 @@ class PlayerService : MediaSessionService() {
             initializedTimestampMs: Long,
             initializationDurationMs: Long,
         ) {
+            activeVideoDecoderName = decoderName
+            activeCodecInfo = AndroidActiveCodecInspector.inspect(decoderName)
+            frameOutputInfo = null
             Logger.logInfo(
                 tag = DECODER_LOG_TAG,
                 message = "Video decoder initialized with requested=${decoderManager.videoMode} " +
                     "as ${decoderManager.activeVideoMode}: $decoderName",
             )
+        }
+
+        override fun onVideoDisabled(
+            eventTime: AnalyticsListener.EventTime,
+            decoderCounters: DecoderCounters,
+        ) {
+            activeVideoDecoderName = null
+            activeCodecInfo = null
+            frameOutputInfo = null
         }
 
         override fun onAudioDecoderInitialized(
@@ -254,7 +307,13 @@ class PlayerService : MediaSessionService() {
                 )
                 videoDecoderSelectionTimeMs = null
                 ffmpegReaderFailed = false
+                activeVideoDecoderName = null
+                activeCodecInfo = null
+                frameOutputInfo = null
                 mediaSession?.player?.resetVideoQualityToAutoIfNeeded()
+            }
+            if (mediaItem?.mediaId != currentProbedMediaId) {
+                probeStreamForMediaItem(mediaItem)
             }
             restoreDecoderChoices(mediaItem)
             isMediaItemReady = false
@@ -981,15 +1040,35 @@ class PlayerService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        shizukuAuthHandle = ShizukuAuthorization.acquire(requestAtStartup = false) {}
+        ShizukuAuthorization.refresh()
+        displayHdrCapabilities = AndroidDisplayHdrCapabilities.read(applicationContext)
+        displayManager = getSystemService(DisplayManager::class.java)?.also { manager ->
+            val listener = object : DisplayManager.DisplayListener {
+                override fun onDisplayAdded(displayId: Int) = refreshDisplayHdrCapabilities()
+
+                override fun onDisplayRemoved(displayId: Int) = refreshDisplayHdrCapabilities()
+
+                override fun onDisplayChanged(displayId: Int) = refreshDisplayHdrCapabilities()
+            }
+            displayListener = listener
+            manager.registerDisplayListener(
+                listener,
+                mainHandler,
+            )
+        }
+
         decoderManager = DecoderManager()
         val renderersFactory = NextRenderersFactory(
             context = applicationContext,
         ).setDecoderManager(decoderManager = decoderManager)
 
+        val tunnelingEnabled = playerPreferences.enableTunneledPlayback &&
+            ShizukuAuthorization.status.value.isPermissionGranted
         trackSelector = DefaultTrackSelector(applicationContext).apply {
             setParameters(
                 buildUponParameters()
-                    .setTunnelingEnabled(playerPreferences.enableTunneledPlayback)
+                    .setTunnelingEnabled(tunnelingEnabled)
                     .setPreferredAudioLanguage(playerPreferences.preferredAudioLanguage)
                     .setPreferredTextLanguage(playerPreferences.preferredSubtitleLanguage),
             )
@@ -1018,6 +1097,7 @@ class PlayerService : MediaSessionService() {
             .also {
                 it.setPlaybackSpeed(playerPreferences.defaultPlaybackSpeed)
                 it.addListener(playbackStateListener)
+                it.setVideoFrameMetadataListener(videoFrameMetadataListener)
                 it.pauseAtEndOfMediaItems = !playerPreferences.autoplay
                 it.repeatMode = when (playerPreferences.loopMode) {
                     LoopMode.OFF -> Player.REPEAT_MODE_OFF
@@ -1028,6 +1108,27 @@ class PlayerService : MediaSessionService() {
 
         decoderManager.attach(player = player)
         player.addAnalyticsListener(decoderAnalyticsListener)
+
+        serviceScope.launch {
+            ShizukuAuthorization.status.collect { status ->
+                val shouldTunnel = playerPreferences.enableTunneledPlayback &&
+                    status.isPermissionGranted
+                if (trackSelector.parameters.tunnelingEnabled != shouldTunnel) {
+                    trackSelector.setParameters(
+                        trackSelector.buildUponParameters()
+                            .setTunnelingEnabled(shouldTunnel),
+                    )
+                }
+                if (status.isBinderAlive &&
+                    !status.isPermissionGranted &&
+                    playerPreferences.enableTunneledPlayback
+                ) {
+                    preferencesRepository.updatePlayerPreferences {
+                        it.copy(enableTunneledPlayback = false)
+                    }
+                }
+            }
+        }
 
         try {
             mediaSession = MediaSession.Builder(
@@ -1111,12 +1212,19 @@ class PlayerService : MediaSessionService() {
         cancelPendingMediaItems()
         super.onDestroy()
         artworkLoadJob?.cancel()
+        streamProbeJob?.cancel()
+        mainHandler.removeCallbacks(publishDecoderStateRunnable)
+        displayListener?.let { displayManager?.unregisterDisplayListener(it) }
+        displayListener = null
+        shizukuAuthHandle?.close()
+        shizukuAuthHandle = null
         loudnessEnhancer?.release()
         loudnessEnhancer = null
         mediaSession?.run {
             player.clearMediaItems()
             player.stop()
             player.removeListener(playbackStateListener)
+            (player as? ExoPlayer)?.clearVideoFrameMetadataListener(videoFrameMetadataListener)
             decoderManager.detach()
             player.release()
             release()
@@ -1232,10 +1340,15 @@ class PlayerService : MediaSessionService() {
     private fun publishDecoderState() {
         val session = mediaSession ?: return
         val recoveryState = decoderRecoveryManager.state
+        val exoPlayer = session.player as? ExoPlayer
+        val activeStreamInfo = resolveActiveStreamInfo(session.player)
+        val hasHdrStream = activeStreamInfo.hdrFormat != null &&
+            activeStreamInfo.hdrFormat != ActiveHdrFormat.SDR
+        val hasActiveHdr = isHdrVideo(exoPlayer?.videoFormat) || hasHdrStream
         session.sessionExtras = Bundle(session.sessionExtras).apply {
             putBoolean(
                 HDR_VIDEO_KEY,
-                isHdrVideo((session.player as? ExoPlayer)?.videoFormat),
+                hasActiveHdr,
             )
             putString(
                 CustomCommands.VIDEO_DECODER_MODE_KEY,
@@ -1265,6 +1378,73 @@ class PlayerService : MediaSessionService() {
                 CustomCommands.UNSUPPORTED_DECODER_MODE_KEY,
                 recoveryState.unsupportedMode?.name,
             )
+            putString(
+                CustomCommands.ACTIVE_STREAM_HDR_FORMAT_KEY,
+                activeStreamInfo.hdrFormat?.name,
+            )
+            putString(
+                CustomCommands.ACTIVE_STREAM_CODEC_NAME_KEY,
+                activeStreamInfo.codecName,
+            )
+            putLong(
+                CustomCommands.ACTIVE_STREAM_BITRATE_BPS_KEY,
+                activeStreamInfo.bitrateBps ?: -1L,
+            )
+        }
+    }
+
+    private fun resolveActiveStreamInfo(player: Player): ActiveStreamInfo {
+        val exoPlayer = player as? ExoPlayer
+        return ActiveStreamInfoResolver.resolve(
+            ActiveStreamSignals(
+                activeVideoMode = decoderManager.activeVideoMode?.playerMode(),
+                decoderName = activeVideoDecoderName,
+                playerVideoFormat = exoPlayer?.videoFormat,
+                selectedTrackFormat = player.selectedVideoTrackFormat(),
+                frameOutputInfo = frameOutputInfo,
+                codecInfo = activeCodecInfo,
+                displayHdrCapabilities = displayHdrCapabilities,
+                probedStreamInfo = probedStreamInfo,
+            ),
+        )
+    }
+
+    private fun Player.selectedVideoTrackFormat(): Format? {
+        for (group in currentTracks.groups) {
+            if (group.type != C.TRACK_TYPE_VIDEO || !group.isSelected) continue
+            for (trackIndex in 0 until group.length) {
+                if (group.isTrackSelected(trackIndex)) {
+                    return group.getTrackFormat(trackIndex)
+                }
+            }
+        }
+        return null
+    }
+
+    private fun refreshDisplayHdrCapabilities() {
+        val updated = AndroidDisplayHdrCapabilities.read(applicationContext)
+        if (updated != displayHdrCapabilities) {
+            displayHdrCapabilities = updated
+            publishDecoderState()
+        }
+    }
+
+    private fun probeStreamForMediaItem(mediaItem: MediaItem?) {
+        streamProbeJob?.cancel()
+        probedStreamInfo = null
+        currentProbedMediaId = mediaItem?.mediaId
+        val uri = mediaItem?.localConfiguration?.uri ?: return
+        if (mediaItem.isNetworkMediaItem()) return
+        val targetMediaId = mediaItem.mediaId
+        streamProbeJob = serviceScope.launch {
+            val result = LocalMediaStreamProbe.probe(
+                context = applicationContext,
+                uri = uri,
+            )
+            if (mediaSession?.player?.currentMediaItem?.mediaId == targetMediaId) {
+                probedStreamInfo = result
+                publishDecoderState()
+            }
         }
     }
 

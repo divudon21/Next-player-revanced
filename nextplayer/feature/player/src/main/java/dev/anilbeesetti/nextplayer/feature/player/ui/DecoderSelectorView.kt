@@ -1,5 +1,6 @@
 package dev.anilbeesetti.nextplayer.feature.player.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,8 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.anilbeesetti.nextplayer.core.common.Utils
 import dev.anilbeesetti.nextplayer.core.ui.R
+import dev.anilbeesetti.nextplayer.feature.player.model.ActiveHdrFormat
+import dev.anilbeesetti.nextplayer.feature.player.model.ActiveStreamInfo
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderTrackType
 import dev.anilbeesetti.nextplayer.feature.player.model.descriptionRes
@@ -41,6 +47,7 @@ fun BoxScope.DecoderSelectorView(
     show: Boolean,
     videoMode: DecoderMode?,
     audioMode: DecoderMode?,
+    activeStreamInfo: ActiveStreamInfo = ActiveStreamInfo(),
     onVideoModeSelected: (DecoderMode) -> Unit,
     onAudioModeSelected: (DecoderMode) -> Unit,
 ) {
@@ -50,6 +57,13 @@ fun BoxScope.DecoderSelectorView(
         modifier = modifier,
         show = show,
         title = stringResource(R.string.select_decoders),
+        headerContent = if (activeStreamInfo.isEmpty) {
+            null
+        } else {
+            {
+                ActiveStreamInfoBadges(activeStreamInfo = activeStreamInfo)
+            }
+        },
     ) {
         Column(
             modifier = Modifier
@@ -160,4 +174,70 @@ private fun DecoderModeRow(mode: DecoderMode, selected: Boolean, onClick: () -> 
             )
         }
     }
+}
+
+@Composable
+private fun ActiveStreamInfoBadges(activeStreamInfo: ActiveStreamInfo) {
+    activeStreamInfo.hdrFormat?.let { hdrFormat ->
+        StreamInfoBadge(
+            text = stringResource(id = hdrFormat.labelRes()),
+            highlighted = hdrFormat != ActiveHdrFormat.SDR,
+        )
+    }
+    activeStreamInfo.codecName?.let { codecName ->
+        StreamInfoBadge(text = codecName)
+    }
+    activeStreamInfo.bitrateBps?.let { bitrateBps ->
+        Utils.formatBitrate(bitrateBps)?.let { formattedBitrate ->
+            StreamInfoBadge(text = formattedBitrate)
+        }
+    }
+}
+
+@Composable
+private fun StreamInfoBadge(
+    text: String,
+    highlighted: Boolean = false,
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = if (highlighted) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (highlighted) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (highlighted) {
+                MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(
+                horizontal = 6.dp,
+                vertical = 3.dp,
+            ),
+        )
+    }
+}
+
+private fun ActiveHdrFormat.labelRes(): Int = when (this) {
+    ActiveHdrFormat.DOLBY_VISION -> R.string.hdr_format_dolby_vision
+    ActiveHdrFormat.HDR10_PLUS -> R.string.hdr_format_hdr10_plus
+    ActiveHdrFormat.HDR10 -> R.string.hdr_format_hdr10
+    ActiveHdrFormat.HLG -> R.string.hdr_format_hlg
+    ActiveHdrFormat.HDR -> R.string.hdr_format_hdr
+    ActiveHdrFormat.SDR -> R.string.hdr_format_sdr
 }

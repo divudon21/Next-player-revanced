@@ -1,8 +1,14 @@
 package dev.anilbeesetti.nextplayer.settings.screens.player
 
+import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuPermissionController
+import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuRequestOutcome
+import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuStatus
 import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakePreferencesRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -31,7 +37,8 @@ class PlayerPreferencesViewModelTest {
     }
 
     @Test
-    fun toggleTunneledPlaybackUpdatesRepositoryAndScreenState() = runTest(context = dispatcher) {
+    fun toggleTunneledPlaybackUpdatesRepositoryWhenShizukuGranted() =
+        runTest(context = dispatcher) {
         repository.updatePlayerPreferences {
             it.copy(
                 autoplay = false,
@@ -39,8 +46,15 @@ class PlayerPreferencesViewModelTest {
             )
         }
         val original = repository.playerPreferences.value
+        val shizukuController = FakeShizukuPermissionController(
+            initialStatus = ShizukuStatus(
+                isBinderAlive = true,
+                isPermissionGranted = true,
+            ),
+        )
         val viewModel = PlayerPreferencesViewModel(
             preferencesRepository = repository,
+            shizukuPermissionController = shizukuController,
             PlayerPreferencesViewModel.Output(navigateUp = {}),
         )
 
@@ -64,13 +78,113 @@ class PlayerPreferencesViewModelTest {
     }
 
     @Test
-    fun screenRestoresSavedTunneledPlaybackPreference() = runTest(context = dispatcher) {
-        repository.updatePlayerPreferences { it.copy(enableTunneledPlayback = true) }
+    fun toggleTunneledPlaybackIsBlockedWithoutShizukuPermission() = runTest(context = dispatcher) {
+        val shizukuController = FakeShizukuPermissionController(
+            initialStatus = ShizukuStatus(
+                isBinderAlive = true,
+                isPermissionGranted = false,
+            ),
+        )
         val viewModel = PlayerPreferencesViewModel(
             preferencesRepository = repository,
+            shizukuPermissionController = shizukuController,
             PlayerPreferencesViewModel.Output(navigateUp = {}),
         )
 
+        viewModel.onAction(action = PlayerPreferencesUiEvent.ToggleTunneledPlayback)
+        advanceUntilIdle()
+
+        assertFalse(repository.playerPreferences.value.enableTunneledPlayback)
+        assertFalse(viewModel.state.value.preferences.enableTunneledPlayback)
+    }
+
+    @Test
+    fun revokingShizukuPermissionDisablesSavedTunneledPlayback() = runTest(context = dispatcher) {
+        repository.updatePlayerPreferences { it.copy(enableTunneledPlayback = true) }
+        val shizukuController = FakeShizukuPermissionController(
+            initialStatus = ShizukuStatus(
+                isBinderAlive = true,
+                isPermissionGranted = true,
+            ),
+        )
+        val viewModel = PlayerPreferencesViewModel(
+            preferencesRepository = repository,
+            shizukuPermissionController = shizukuController,
+            PlayerPreferencesViewModel.Output(navigateUp = {}),
+        )
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.preferences.enableTunneledPlayback)
+
+        shizukuController.setStatus(
+            ShizukuStatus(
+                isBinderAlive = true,
+                isPermissionGranted = false,
+            ),
+        )
+        advanceUntilIdle()
+
+        assertFalse(repository.playerPreferences.value.enableTunneledPlayback)
+        assertFalse(viewModel.state.value.preferences.enableTunneledPlayback)
+    }
+
+    @Test
+    fun requestShizukuPermissionEmitsOutcomeEffect() = runTest(context = dispatcher) {
+        val shizukuController = FakeShizukuPermissionController(
+            initialStatus = ShizukuStatus(
+                isBinderAlive = false,
+                isPermissionGranted = false,
+            ),
+            outcome = ShizukuRequestOutcome.BINDER_UNAVAILABLE,
+        )
+        val viewModel = PlayerPreferencesViewModel(
+            preferencesRepository = repository,
+            shizukuPermissionController = shizukuController,
+            PlayerPreferencesViewModel.Output(navigateUp = {}),
+        )
+
+        viewModel.onAction(PlayerPreferencesUiEvent.RequestShizukuPermission)
+        val effect = viewModel.effects.first()
+
+        assertEquals(
+            PlayerPreferencesUiEffect.ShizukuRequestResult(
+                outcome = ShizukuRequestOutcome.BINDER_UNAVAILABLE,
+            ),
+            effect,
+        )
+    }
+
+    @Test
+    fun screenRestoresSavedTunneledPlaybackPreferenceWhenGranted() = runTest(context = dispatcher) {
+        repository.updatePlayerPreferences { it.copy(enableTunneledPlayback = true) }
+        val shizukuController = FakeShizukuPermissionController(
+            initialStatus = ShizukuStatus(
+                isBinderAlive = true,
+                isPermissionGranted = true,
+            ),
+        )
+        val viewModel = PlayerPreferencesViewModel(
+            preferencesRepository = repository,
+            shizukuPermissionController = shizukuController,
+            PlayerPreferencesViewModel.Output(navigateUp = {}),
+        )
+        advanceUntilIdle()
+
         assertTrue(viewModel.state.value.preferences.enableTunneledPlayback)
     }
+}
+
+private class FakeShizukuPermissionController(
+    initialStatus: ShizukuStatus,
+    private val outcome: ShizukuRequestOutcome = ShizukuRequestOutcome.REQUEST_SENT,
+) : ShizukuPermissionController {
+    private val statusFlow = MutableStateFlow(initialStatus)
+    override val status: StateFlow<ShizukuStatus> = statusFlow
+
+    fun setStatus(status: ShizukuStatus) {
+        statusFlow.value = status
+    }
+
+    override fun refresh() = Unit
+
+    override fun requestPermission(): ShizukuRequestOutcome = outcome
 }

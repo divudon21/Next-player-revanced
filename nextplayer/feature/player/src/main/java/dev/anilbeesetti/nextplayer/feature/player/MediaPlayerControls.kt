@@ -195,6 +195,7 @@ internal fun MediaPlayerControls(
                 },
                 videoDecoderMode = state.decoderServiceState.videoMode,
                 audioDecoderMode = state.decoderServiceState.audioMode,
+                activeStreamInfo = state.decoderServiceState.activeStreamInfo,
                 videoContentScale = videoZoomAndContentScaleState.videoContentScale,
                 onDismiss = { overlayView = null },
                 onVideoDecoderModeSelected = {

@@ -98,6 +98,7 @@ import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.ScreenRotationAlt
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
@@ -193,6 +194,7 @@ object NextIcons {
     val VideoOrientationOutline = Icons.Outlined.OndemandVideo
     val ExpandMore = Icons.Rounded.ExpandMore
     val Search = Icons.Rounded.Search
+    val Security = Icons.Rounded.Security
     val Selection = Icons.Rounded.DoneAll
     val Settings = Icons.Rounded.Settings
     val Share = Icons.Rounded.Share
