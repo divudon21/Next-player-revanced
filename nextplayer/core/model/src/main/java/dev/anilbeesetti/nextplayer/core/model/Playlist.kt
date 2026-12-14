@@ -12,6 +12,7 @@ data class PlaylistSummary(
     val type: PlaylistType,
     val itemCount: Int,
     val lastRefreshedAt: Long?,
+    val source: String? = null,
 )
 
 data class PlaylistRecord(

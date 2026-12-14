@@ -61,6 +61,23 @@ class LocalPlaylistRepository(private val playlistDao: PlaylistDao) : PlaylistRe
         )
     }
 
+    override suspend fun updateM3UUrl(
+        playlistId: Long,
+        name: String,
+        source: String,
+        items: List<M3UPlaylistItem>,
+    ) {
+        val cleanSource = source.trim()
+        require(value = cleanSource.isNotEmpty()) { "M3U URL cannot be blank" }
+        playlistDao.updateM3UUrlPlaylist(
+            playlistId = playlistId,
+            name = name.validatedName(),
+            source = cleanSource,
+            items = items.toEntities(playlistId = playlistId),
+            refreshedAt = System.currentTimeMillis(),
+        )
+    }
+
     override suspend fun rename(playlistId: Long, name: String) {
         playlistDao.renamePlaylist(
             playlistId = playlistId,
@@ -120,6 +137,7 @@ private fun PlaylistSummaryEntity.toModel() = PlaylistSummary(
     type = PlaylistType.valueOf(value = type),
     itemCount = itemCount,
     lastRefreshedAt = lastRefreshedAt,
+    source = source,
 )
 
 private fun PlaylistWithItems.toModel() = PlaylistRecord(

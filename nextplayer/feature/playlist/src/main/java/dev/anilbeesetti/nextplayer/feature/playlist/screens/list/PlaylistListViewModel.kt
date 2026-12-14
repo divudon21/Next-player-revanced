@@ -73,7 +73,10 @@ class PlaylistListViewModel(
 
             is PlaylistUiAction.ChooseM3UUrl -> showCreationDialog(PlaylistCreationDialog.M3U_URL)
 
-            is PlaylistUiAction.DismissCreation -> showCreationDialog(PlaylistCreationDialog.NONE)
+            is PlaylistUiAction.DismissCreation -> {
+                linkedCreationJob?.cancel()
+                showCreationDialog(PlaylistCreationDialog.NONE)
+            }
 
             is PlaylistUiAction.ShowRenameDialogFor -> stateInternal.update {
                 it.copy(
@@ -82,11 +85,14 @@ class PlaylistListViewModel(
                 )
             }
 
-            is PlaylistUiAction.DismissRenameDialog -> stateInternal.update {
-                it.copy(
-                    showRenameDialogFor = null,
-                    saveActionState = ActionState.Idle,
-                )
+            is PlaylistUiAction.DismissRenameDialog -> {
+                linkedCreationJob?.cancel()
+                stateInternal.update {
+                    it.copy(
+                        showRenameDialogFor = null,
+                        saveActionState = ActionState.Idle,
+                    )
+                }
             }
 
             is PlaylistUiAction.ShowDeleteDialogFor -> stateInternal.update {
@@ -105,11 +111,20 @@ class PlaylistListViewModel(
 
             is PlaylistUiAction.CreateLocal -> createLocal(action.name)
 
-            is PlaylistUiAction.CreateM3UUrl -> createM3UUrl(action.url)
+            is PlaylistUiAction.CreateM3UUrl -> createM3UUrl(
+                url = action.url,
+                name = action.name,
+            )
 
             is PlaylistUiAction.Rename -> rename(
                 action.playlistId,
                 action.name,
+            )
+
+            is PlaylistUiAction.UpdateM3UUrl -> updateM3UUrl(
+                playlistId = action.playlistId,
+                name = action.name,
+                url = action.url,
             )
 
             is PlaylistUiAction.Delete -> delete(action.playlistId)
@@ -153,15 +168,24 @@ class PlaylistListViewModel(
         }
     }
 
-    private fun createM3UUrl(url: String) {
+    private fun createM3UUrl(url: String, name: String? = null) {
         if (linkedCreationJob?.isActive == true) return
         val source = url.trim()
+        val customName = name?.trim()?.takeIf(predicate = String::isNotEmpty)
         linkedCreationJob = viewModelScope.launch {
             createM3U(
                 type = PlaylistType.M3U_URL,
                 source = source,
                 showInlineError = true,
-            ) { m3uParser.parseUrl(url = source) }
+            ) {
+                m3uParser.parseUrl(url = source).map { playlist ->
+                    if (customName != null) {
+                        playlist.copy(playlistName = customName)
+                    } else {
+                        playlist
+                    }
+                }
+            }
         }
     }
 
@@ -228,6 +252,59 @@ class PlaylistListViewModel(
                 name = name,
             )
             stateInternal.update { it.copy(showRenameDialogFor = null) }
+        }
+    }
+
+    private fun updateM3UUrl(playlistId: Long, name: String, url: String) {
+        if (linkedCreationJob?.isActive == true || state.value.saveActionState.isRunning) return
+        val cleanName = name.trim()
+        val cleanSource = url.trim()
+        linkedCreationJob = viewModelScope.launch {
+            stateInternal.update { it.copy(saveActionState = ActionState.Running) }
+            try {
+                val summarySource = (state.value.playlistsDataState as? DataState.Success)
+                    ?.value
+                    ?.firstOrNull { it.id == playlistId }
+                    ?.source
+                val existingSource =
+                    summarySource ?: playlistRepository.getPlaylist(playlistId = playlistId)?.source
+                if (existingSource?.trim() == cleanSource) {
+                    playlistRepository.rename(
+                        playlistId = playlistId,
+                        name = cleanName,
+                    )
+                } else {
+                    val parsed = m3uParser.parseUrl(url = cleanSource).getOrThrow()
+                    playlistRepository.updateM3UUrl(
+                        playlistId = playlistId,
+                        name = cleanName,
+                        source = cleanSource,
+                        items = parsed.items,
+                    )
+                }
+                stateInternal.update {
+                    it.copy(
+                        showRenameDialogFor = null,
+                        saveActionState = ActionState.Success,
+                    )
+                }
+            } catch (cancellation: CancellationException) {
+                stateInternal.update { it.copy(saveActionState = ActionState.Idle) }
+                throw cancellation
+            } catch (error: Throwable) {
+                val message = error.message?.takeIf(predicate = String::isNotBlank)
+                    ?: systemService.getString(R.string.playlist_save_failed)
+                stateInternal.update {
+                    it.copy(
+                        saveActionState = ActionState.Failed(
+                            value = Error(
+                                message,
+                                error,
+                            ),
+                        ),
+                    )
+                }
+            }
         }
     }
 
@@ -316,7 +393,12 @@ sealed interface PlaylistUiAction {
     data class ShowDeleteDialogFor(val playlist: PlaylistSummary) : PlaylistUiAction
     data object DismissDeleteDialog : PlaylistUiAction
     data class CreateLocal(val name: String) : PlaylistUiAction
-    data class CreateM3UUrl(val url: String) : PlaylistUiAction
+    data class CreateM3UUrl(val url: String, val name: String? = null) : PlaylistUiAction
     data class Rename(val playlistId: Long, val name: String) : PlaylistUiAction
+    data class UpdateM3UUrl(
+        val playlistId: Long,
+        val name: String,
+        val url: String,
+    ) : PlaylistUiAction
     data class Delete(val playlistId: Long) : PlaylistUiAction
 }
