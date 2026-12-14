@@ -12,10 +12,15 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import dev.anilbeesetti.nextplayer.core.ui.R as coreUiR
+import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 
 @OptIn(UnstableApi::class)
 @Composable
-fun PlayPauseButton(modifier: Modifier = Modifier, player: Player?) {
+fun PlayPauseButton(
+    modifier: Modifier = Modifier,
+    player: Player?,
+    compact: Boolean = false,
+) {
     val state = rememberPlayPauseButtonState(player = player)
     val icon = when (state.showPlay) {
         true -> painterResource(coreUiR.drawable.ic_play)
@@ -27,14 +32,14 @@ fun PlayPauseButton(modifier: Modifier = Modifier, player: Player?) {
     }
 
     PlayerButton(
-        modifier = modifier.size(64.dp),
+        modifier = modifier.thenIf(condition = !compact) { size(64.dp) },
         enabled = state.isEnabled,
         onClick = state::onClick,
     ) {
         Icon(
             painter = icon,
             contentDescription = contentDescription,
-            modifier = Modifier.size(48.dp),
+            modifier = Modifier.size(if (compact) 24.dp else 48.dp),
         )
     }
 }

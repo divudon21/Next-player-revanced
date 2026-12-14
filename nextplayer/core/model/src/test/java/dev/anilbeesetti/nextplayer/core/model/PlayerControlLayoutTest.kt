@@ -1,0 +1,171 @@
+package dev.anilbeesetti.nextplayer.core.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlayerControlLayoutTest {
+
+    @Test
+    fun defaultLayoutContainsAllButtonsWithNoRemovedButtons() {
+        val layout = PlayerControlLayout.DEFAULT
+
+        assertTrue(layout.isDefault)
+        assertTrue(layout.removedButtons.isEmpty())
+        assertEquals(
+            PlayerControlButton.entries.toSet(),
+            layout.allPlacedButtons,
+        )
+    }
+
+    @Test
+    fun swapButtonsWithinSameRegionTradesExactPositions() {
+        val updated = PlayerControlLayout.DEFAULT.swapButtons(
+            first = PlayerControlButton.AUDIO,
+            second = PlayerControlButton.DECODER,
+        )
+
+        assertFalse(updated.isDefault)
+        assertEquals(
+            listOf(
+                PlayerControlButton.AUDIO,
+                PlayerControlButton.VIDEO_QUALITY,
+                PlayerControlButton.PLAYLIST,
+                PlayerControlButton.DECODER,
+                PlayerControlButton.SUBTITLE,
+            ),
+            updated.topButtons,
+        )
+        assertEquals(
+            PlayerControlLayout.DEFAULT_BOTTOM_BUTTONS,
+            updated.bottomButtons,
+        )
+    }
+
+    @Test
+    fun swapButtonsAcrossDifferentRegionsTradesExactSlots() {
+        val updated = PlayerControlLayout.DEFAULT.swapButtons(
+            first = PlayerControlButton.SUBTITLE,
+            second = PlayerControlButton.LOCK,
+        )
+
+        assertEquals(
+            PlayerLayoutRegion.BOTTOM,
+            updated.regionOf(PlayerControlButton.SUBTITLE),
+        )
+        assertEquals(
+            PlayerLayoutRegion.TOP,
+            updated.regionOf(PlayerControlButton.LOCK),
+        )
+        assertEquals(
+            PlayerControlButton.LOCK,
+            updated.topButtons.last(),
+        )
+        assertEquals(
+            PlayerControlButton.SUBTITLE,
+            updated.bottomButtons.first(),
+        )
+    }
+
+    @Test
+    fun removeAndAddButtonPreservesUniquenessAndSupportsTargetRegion() {
+        val removed = PlayerControlLayout.DEFAULT
+            .removeButton(PlayerControlButton.AUDIO)
+            .removeButton(PlayerControlButton.LOOP)
+
+        assertNull(removed.regionOf(PlayerControlButton.AUDIO))
+        assertNull(removed.regionOf(PlayerControlButton.LOOP))
+        assertEquals(
+            listOf(
+                PlayerControlButton.AUDIO,
+                PlayerControlButton.LOOP,
+            ),
+            removed.removedButtons,
+        )
+
+        val restoredAudioToDefault = removed.addButton(button = PlayerControlButton.AUDIO)
+        assertEquals(
+            PlayerLayoutRegion.TOP,
+            restoredAudioToDefault.regionOf(PlayerControlButton.AUDIO),
+        )
+
+        val addedLoopToMiddle = restoredAudioToDefault.addButton(
+            button = PlayerControlButton.LOOP,
+            targetRegion = PlayerLayoutRegion.MIDDLE,
+        )
+        assertEquals(
+            PlayerLayoutRegion.MIDDLE,
+            addedLoopToMiddle.regionOf(PlayerControlButton.LOOP),
+        )
+        assertTrue(addedLoopToMiddle.removedButtons.isEmpty())
+    }
+
+    @Test
+    fun moveButtonShiftsWithinRegionAndMoveToRegionTransfersBetweenBars() {
+        val shifted = PlayerControlLayout.DEFAULT.moveButton(
+            button = PlayerControlButton.AUDIO,
+            offset = -1,
+        )
+        assertEquals(
+            listOf(
+                PlayerControlButton.DECODER,
+                PlayerControlButton.VIDEO_QUALITY,
+                PlayerControlButton.AUDIO,
+                PlayerControlButton.PLAYLIST,
+                PlayerControlButton.SUBTITLE,
+            ),
+            shifted.topButtons,
+        )
+
+        val movedToBottom = shifted.moveButtonToRegion(
+            button = PlayerControlButton.AUDIO,
+            targetRegion = PlayerLayoutRegion.BOTTOM,
+        )
+        assertEquals(
+            PlayerLayoutRegion.BOTTOM,
+            movedToBottom.regionOf(PlayerControlButton.AUDIO),
+        )
+        assertFalse(PlayerControlButton.AUDIO in movedToBottom.topButtons)
+        assertEquals(
+            PlayerControlButton.AUDIO,
+            movedToBottom.bottomButtons.last(),
+        )
+    }
+
+    @Test
+    fun sanitizedDeduplicatesCrossRegionDuplicatesPreservingFirstOccurrence() {
+        val corrupted = PlayerControlLayout(
+            topButtons = listOf(
+                PlayerControlButton.AUDIO,
+                PlayerControlButton.AUDIO,
+                PlayerControlButton.SUBTITLE,
+            ),
+            middleButtons = listOf(
+                PlayerControlButton.PLAY_PAUSE,
+                PlayerControlButton.AUDIO,
+            ),
+            bottomButtons = listOf(
+                PlayerControlButton.LOCK,
+                PlayerControlButton.SUBTITLE,
+            ),
+        ).sanitized()
+
+        assertEquals(
+            listOf(
+                PlayerControlButton.AUDIO,
+                PlayerControlButton.SUBTITLE,
+            ),
+            corrupted.topButtons,
+        )
+        assertEquals(
+            listOf(PlayerControlButton.PLAY_PAUSE),
+            corrupted.middleButtons,
+        )
+        assertEquals(
+            listOf(PlayerControlButton.LOCK),
+            corrupted.bottomButtons,
+        )
+    }
+}

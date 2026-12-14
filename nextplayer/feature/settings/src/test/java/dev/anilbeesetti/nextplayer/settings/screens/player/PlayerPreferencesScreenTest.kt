@@ -14,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuStatus
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
@@ -139,5 +141,52 @@ class PlayerPreferencesScreenTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(setupLabel).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun playerLayoutRowOpensEditorAndUpdatesSummaryWhenCustomized() {
+        var openPlayerLayoutCount = 0
+        var state by mutableStateOf(PlayerPreferencesUiState())
+
+        composeRule.setContent {
+            NextPlayerTheme {
+                PlayerPreferencesScreenContent(
+                    state = state,
+                    isShizukuInstalled = true,
+                    onAction = { event ->
+                        if (event == PlayerPreferencesUiEvent.OpenPlayerLayout) {
+                            openPlayerLayoutCount++
+                        }
+                    },
+                )
+            }
+        }
+
+        val title = composeRule.activity.getString(R.string.player_layout)
+        val defaultDesc = composeRule.activity.getString(R.string.player_layout_desc)
+
+        composeRule.onNodeWithText(title).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText(defaultDesc).assertIsDisplayed()
+        assertEquals(
+            1,
+            openPlayerLayoutCount,
+        )
+
+        val customized = PlayerControlLayout.DEFAULT.removeButton(PlayerControlButton.AUDIO)
+        state = state.copy(
+            preferences = state.preferences.copy(
+                topControlButtons = customized.topButtons,
+                middleControlButtons = customized.middleButtons,
+                bottomControlButtons = customized.bottomButtons,
+            ),
+        )
+        composeRule.waitForIdle()
+
+        val customDesc = composeRule.activity.getString(
+            R.string.player_layout_summary,
+            customized.allPlacedButtons.size,
+            customized.removedButtons.size,
+        )
+        composeRule.onNodeWithText(customDesc).assertIsDisplayed()
     }
 }

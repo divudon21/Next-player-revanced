@@ -30,7 +30,10 @@ class PlayerPreferencesViewModel(
     @InjectedParam internal var output: Output,
 ) : MviViewModel<PlayerPreferencesUiState, PlayerPreferencesUiEvent>() {
 
-    data class Output(val navigateUp: () -> Unit)
+    data class Output(
+        val navigateUp: () -> Unit,
+        val openPlayerLayout: () -> Unit = {},
+    )
 
     private val stateInternal = MutableStateFlow(
         value = PlayerPreferencesUiState(
@@ -67,6 +70,8 @@ class PlayerPreferencesViewModel(
     override fun onAction(action: PlayerPreferencesUiEvent) {
         when (action) {
             is PlayerPreferencesUiEvent.NavigateUp -> output.navigateUp()
+
+            is PlayerPreferencesUiEvent.OpenPlayerLayout -> output.openPlayerLayout()
 
             is PlayerPreferencesUiEvent.ShowDialog -> showDialog(action.value)
 
@@ -247,6 +252,7 @@ sealed interface PlayerPreferenceDialog {
 
 sealed interface PlayerPreferencesUiEvent {
     data object NavigateUp : PlayerPreferencesUiEvent
+    data object OpenPlayerLayout : PlayerPreferencesUiEvent
 
     data class ShowDialog(val value: PlayerPreferenceDialog?) : PlayerPreferencesUiEvent
     data class UpdatePlaybackResume(val resume: Resume) : PlayerPreferencesUiEvent

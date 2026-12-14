@@ -12,16 +12,21 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.state.rememberPreviousButtonState
 import dev.anilbeesetti.nextplayer.core.ui.R as coreUiR
+import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 import dev.anilbeesetti.nextplayer.feature.player.LocalControlsVisibilityState
 
 @OptIn(UnstableApi::class)
 @Composable
-internal fun PreviousButton(modifier: Modifier = Modifier, player: Player?) {
+internal fun PreviousButton(
+    modifier: Modifier = Modifier,
+    player: Player?,
+    compact: Boolean = false,
+) {
     val state = rememberPreviousButtonState(player = player)
     val controlsVisibilityState = LocalControlsVisibilityState.current
 
     PlayerButton(
-        modifier = modifier.size(48.dp),
+        modifier = modifier.thenIf(condition = !compact) { size(48.dp) },
         enabled = state.isEnabled,
         onClick = {
             state.onClick()
@@ -31,7 +36,7 @@ internal fun PreviousButton(modifier: Modifier = Modifier, player: Player?) {
         Icon(
             painter = painterResource(coreUiR.drawable.ic_skip_prev),
             contentDescription = stringResource(coreUiR.string.player_controls_previous),
-            modifier = Modifier.size(28.dp),
+            modifier = Modifier.size(if (compact) 24.dp else 28.dp),
         )
     }
 }

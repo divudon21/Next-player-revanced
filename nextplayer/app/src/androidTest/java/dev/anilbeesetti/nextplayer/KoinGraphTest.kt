@@ -35,6 +35,7 @@ import dev.anilbeesetti.nextplayer.settings.screens.general.GeneralPreferencesVi
 import dev.anilbeesetti.nextplayer.settings.screens.gesture.GesturePreferencesViewModel
 import dev.anilbeesetti.nextplayer.settings.screens.medialibrary.FolderPreferencesViewModel
 import dev.anilbeesetti.nextplayer.settings.screens.medialibrary.MediaLibraryPreferencesViewModel
+import dev.anilbeesetti.nextplayer.settings.screens.player.PlayerLayoutViewModel
 import dev.anilbeesetti.nextplayer.settings.screens.player.PlayerPreferencesViewModel
 import dev.anilbeesetti.nextplayer.settings.screens.subtitle.SubtitlePreferencesViewModel
 import dev.anilbeesetti.nextplayer.settings.screens.thumbnail.ThumbnailPreferencesViewModel
@@ -238,6 +239,10 @@ class KoinGraphTest {
                 viewModel<PlayerPreferencesViewModel>(
                     store = store,
                     PlayerPreferencesViewModel.Output(navigateUp = {}),
+                )
+                viewModel<PlayerLayoutViewModel>(
+                    store = store,
+                    PlayerLayoutViewModel.Output(navigateUp = {}),
                 )
                 viewModel<SubtitlePreferencesViewModel>(
                     store = store,

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -16,6 +17,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.state.ProgressStateWithTickInterval
 import dev.anilbeesetti.nextplayer.core.model.ControlButtonsPosition
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import dev.anilbeesetti.nextplayer.feature.player.extensions.nameRes
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
@@ -52,6 +54,29 @@ fun PlayerControls(
     modifier: Modifier = Modifier,
     middleControlsModifier: Modifier = Modifier,
 ) {
+    val controlLayout = remember(
+        playerPreferences.topControlButtons,
+        playerPreferences.middleControlButtons,
+        playerPreferences.bottomControlButtons,
+    ) {
+        PlayerControlLayout.from(preferences = playerPreferences)
+    }
+    val onDecoderClick = { onShowOverlay(OverlayView.DECODER_SELECTOR) }
+    val onVideoQualityClick = { onShowOverlay(OverlayView.VIDEO_QUALITY_SELECTOR) }
+    val onAudioClick = { onShowOverlay(OverlayView.AUDIO_SELECTOR) }
+    val onSubtitleClick = { onShowOverlay(OverlayView.SUBTITLE_SELECTOR) }
+    val onPlaylistClick = { onShowOverlay(OverlayView.PLAYLIST) }
+    val onPlaybackSpeedClick = { onShowOverlay(OverlayView.PLAYBACK_SPEED) }
+    val onLockControlsClick = {
+        controlsVisibilityState.showControls()
+        controlsVisibilityState.lockControls()
+    }
+    val onVideoContentScaleClick = {
+        controlsVisibilityState.showControls()
+        videoZoomAndContentScaleState.switchToNextVideoContentScale()
+    }
+    val onVideoContentScaleLongClick = { onShowOverlay(OverlayView.VIDEO_CONTENT_SCALE) }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
@@ -65,11 +90,21 @@ fun PlayerControls(
                 ControlsTopView(
                     title = title,
                     videoDecoderMode = videoDecoderMode,
-                    onDecoderClick = { onShowOverlay(OverlayView.DECODER_SELECTOR) },
-                    onVideoQualityClick = { onShowOverlay(OverlayView.VIDEO_QUALITY_SELECTOR) },
-                    onAudioClick = { onShowOverlay(OverlayView.AUDIO_SELECTOR) },
-                    onSubtitleClick = { onShowOverlay(OverlayView.SUBTITLE_SELECTOR) },
-                    onPlaylistClick = { onShowOverlay(OverlayView.PLAYLIST) },
+                    buttons = controlLayout.topButtons,
+                    player = player,
+                    videoContentScale = videoZoomAndContentScaleState.videoContentScale,
+                    isPipSupported = isPipSupported,
+                    onDecoderClick = onDecoderClick,
+                    onVideoQualityClick = onVideoQualityClick,
+                    onAudioClick = onAudioClick,
+                    onSubtitleClick = onSubtitleClick,
+                    onPlaylistClick = onPlaylistClick,
+                    onLockControlsClick = onLockControlsClick,
+                    onVideoContentScaleClick = onVideoContentScaleClick,
+                    onVideoContentScaleLongClick = onVideoContentScaleLongClick,
+                    onPictureInPictureClick = onPictureInPictureClick,
+                    onPlayInBackgroundClick = onPlayInBackgroundClick,
+                    onPlaybackSpeedClick = onPlaybackSpeedClick,
                     onBackClick = onBackClick,
                 )
             }
@@ -96,20 +131,19 @@ fun PlayerControls(
                     onToggleTimeDisplay = onToggleTimeDisplay,
                     onSeek = seekGestureState::onSeek,
                     onSeekEnd = seekGestureState::onSeekEnd,
-                    onPlaybackSpeedClick = { onShowOverlay(OverlayView.PLAYBACK_SPEED) },
+                    onPlaybackSpeedClick = onPlaybackSpeedClick,
                     onPlayInBackgroundClick = onPlayInBackgroundClick,
-                    onLockControlsClick = {
-                        controlsVisibilityState.showControls()
-                        controlsVisibilityState.lockControls()
-                    },
-                    onVideoContentScaleClick = {
-                        controlsVisibilityState.showControls()
-                        videoZoomAndContentScaleState.switchToNextVideoContentScale()
-                    },
-                    onVideoContentScaleLongClick = {
-                        onShowOverlay(OverlayView.VIDEO_CONTENT_SCALE)
-                    },
+                    onLockControlsClick = onLockControlsClick,
+                    onVideoContentScaleClick = onVideoContentScaleClick,
+                    onVideoContentScaleLongClick = onVideoContentScaleLongClick,
                     onPictureInPictureClick = onPictureInPictureClick,
+                    buttons = controlLayout.bottomButtons,
+                    videoDecoderMode = videoDecoderMode,
+                    onDecoderClick = onDecoderClick,
+                    onVideoQualityClick = onVideoQualityClick,
+                    onPlaylistClick = onPlaylistClick,
+                    onAudioClick = onAudioClick,
+                    onSubtitleClick = onSubtitleClick,
                 )
             }
         }
@@ -131,6 +165,21 @@ fun PlayerControls(
             controlsVisibilityState.controlsVisible -> ControlsMiddleView(
                 player = player,
                 modifier = middleControlsModifier,
+                buttons = controlLayout.middleButtons,
+                videoDecoderMode = videoDecoderMode,
+                videoContentScale = videoZoomAndContentScaleState.videoContentScale,
+                isPipSupported = isPipSupported,
+                onDecoderClick = onDecoderClick,
+                onVideoQualityClick = onVideoQualityClick,
+                onPlaylistClick = onPlaylistClick,
+                onAudioClick = onAudioClick,
+                onSubtitleClick = onSubtitleClick,
+                onLockControlsClick = onLockControlsClick,
+                onVideoContentScaleClick = onVideoContentScaleClick,
+                onVideoContentScaleLongClick = onVideoContentScaleLongClick,
+                onPictureInPictureClick = onPictureInPictureClick,
+                onPlayInBackgroundClick = onPlayInBackgroundClick,
+                onPlaybackSpeedClick = onPlaybackSpeedClick,
             )
         }
     }

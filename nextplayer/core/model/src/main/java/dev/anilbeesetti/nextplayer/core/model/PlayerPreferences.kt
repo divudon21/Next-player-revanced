@@ -43,6 +43,11 @@ data class PlayerPreferences(
     val hidePlayerButtonsBackground: Boolean = false,
     val useMaterialYouControls: Boolean = false,
     val showRemainingTime: Boolean = false,
+    val topControlButtons: List<PlayerControlButton> = PlayerControlLayout.DEFAULT_TOP_BUTTONS,
+    val middleControlButtons: List<PlayerControlButton> =
+        PlayerControlLayout.DEFAULT_MIDDLE_BUTTONS,
+    val bottomControlButtons: List<PlayerControlButton> =
+        PlayerControlLayout.DEFAULT_BOTTOM_BUTTONS,
 
     // Audio Preferences
     val preferredAudioLanguage: String = "",
