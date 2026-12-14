@@ -18,8 +18,8 @@ interface PlaylistDao {
 
     @Query(
         """
-        SELECT playlist.id, playlist.name, playlist.type, playlist.last_refreshed_at,
-            COUNT(playlist_item.uri) AS item_count
+        SELECT playlist.id, playlist.name, playlist.type, playlist.source,
+            playlist.last_refreshed_at, COUNT(playlist_item.uri) AS item_count
         FROM playlist
         LEFT JOIN playlist_item ON playlist.id = playlist_item.playlist_id
         GROUP BY playlist.id
@@ -71,6 +71,20 @@ interface PlaylistDao {
         """,
     )
     suspend fun updateLastRefreshedAt(playlistId: Long, refreshedAt: Long)
+
+    @Query(
+        """
+        UPDATE playlist
+        SET name = :name, source = :source, last_refreshed_at = :refreshedAt
+        WHERE id = :playlistId
+        """,
+    )
+    suspend fun updateM3UPlaylistMetadata(
+        playlistId: Long,
+        name: String,
+        source: String,
+        refreshedAt: Long,
+    )
 
     @Query("SELECT COUNT(*) FROM playlist WHERE type = :type AND source = :source")
     suspend fun countPlaylistsByTypeAndSource(type: String, source: String): Int
@@ -136,6 +150,38 @@ interface PlaylistDao {
         )
         updateLastRefreshedAt(
             playlistId = playlistId,
+            refreshedAt = refreshedAt,
+        )
+    }
+
+    @Transaction
+    suspend fun updateM3UUrlPlaylist(
+        playlistId: Long,
+        name: String,
+        source: String,
+        items: List<PlaylistItemEntity>,
+        refreshedAt: Long,
+    ) {
+        val current = getPlaylistEntity(playlistId = playlistId)
+        require(value = current?.type == M3U_URL_PLAYLIST_TYPE) {
+            "Only M3U URL playlists can update their URL"
+        }
+        val playedAtByUri = getItems(playlistId = playlistId).associate {
+            it.uri to it.lastPlayedAt
+        }
+        deleteItemsForPlaylist(playlistId = playlistId)
+        insertItems(
+            items.map { item ->
+                item.copy(
+                    playlistId = playlistId,
+                    lastPlayedAt = playedAtByUri[item.uri],
+                )
+            },
+        )
+        updateM3UPlaylistMetadata(
+            playlistId = playlistId,
+            name = name,
+            source = source,
             refreshedAt = refreshedAt,
         )
     }
@@ -240,8 +286,9 @@ interface PlaylistDao {
 
     companion object {
         private const val LOCAL_PLAYLIST_TYPE = "LOCAL"
+        private const val M3U_URL_PLAYLIST_TYPE = "M3U_URL"
         private val LINKED_PLAYLIST_TYPES = setOf(
-            "M3U_URL",
+            M3U_URL_PLAYLIST_TYPE,
             "M3U_FILE",
         )
     }

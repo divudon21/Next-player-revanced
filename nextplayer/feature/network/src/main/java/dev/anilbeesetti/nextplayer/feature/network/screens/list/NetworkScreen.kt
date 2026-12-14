@@ -30,11 +30,15 @@ import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
@@ -431,7 +435,7 @@ private fun NetworkStreamCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                StreamOptionSelector(
+                StreamFormatSelector(
                     options = listOf(
                         null to stringResource(R.string.stream_format_auto),
                         StreamManifestType.DASH to stringResource(R.string.stream_format_dash),
@@ -525,6 +529,41 @@ private fun NetworkStreamCard(
                     focusRequester(focusRequester = fabUpFocusRequester)
                 },
         ) { Text(text = stringResource(R.string.open_network_stream)) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> StreamFormatSelector(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelected: (T) -> Unit,
+) {
+    SingleChoiceSegmentedButtonRow(
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        options.forEachIndexed { index, (optionValue, label) ->
+            val shape = SegmentedButtonDefaults.itemShape(
+                index = index,
+                count = options.size,
+            )
+            SegmentedButton(
+                selected = selected == optionValue,
+                onClick = { onSelected(optionValue) },
+                shape = shape,
+                colors = SegmentedButtonDefaults.colors(
+                    activeContentColor = MaterialTheme.colorScheme.primary,
+                    activeBorderColor = MaterialTheme.colorScheme.primary,
+                ),
+                modifier = Modifier.tvFocusRing(shape = shape),
+            ) {
+                Text(
+                    text = label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

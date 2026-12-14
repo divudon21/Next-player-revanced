@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpServer
 import dev.anilbeesetti.nextplayer.core.data.playlist.M3UDocumentPermissionManager
 import dev.anilbeesetti.nextplayer.core.data.playlist.M3UParser
 import dev.anilbeesetti.nextplayer.core.media.sync.MediaSynchronizer
+import dev.anilbeesetti.nextplayer.core.model.PlaylistSummary
 import dev.anilbeesetti.nextplayer.core.model.PlaylistType
 import dev.anilbeesetti.nextplayer.core.ui.base.ActionState
 import dev.anilbeesetti.nextplayer.feature.playlist.FakePlaylistRepository
@@ -15,10 +16,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -136,6 +140,186 @@ class PlaylistListViewModelTest {
         }
     }
 
+    @Test
+    fun urlCreationUsesOptionalNameWhenProvided() = runTest(context = dispatcher) {
+        val server = playlistServer()
+        val openedIds = mutableListOf<Long>()
+        val viewModel = viewModel(openedIds = openedIds)
+        val source = "http://127.0.0.1:${server.address.port}/News_List.m3u"
+        try {
+            viewModel.onAction(
+                PlaylistUiAction.CreateM3UUrl(
+                    url = source,
+                    name = "  Custom IPTV  ",
+                ),
+            )
+            advanceUntilIdle()
+
+            val call = repository.createM3UCalls.single()
+            assertEquals(
+                "Custom IPTV",
+                call.playlist.playlistName,
+            )
+            assertEquals(
+                listOf(element = 42L),
+                openedIds,
+            )
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun urlCreationUsesParsedNameWhenOptionalNameIsBlank() = runTest(context = dispatcher) {
+        val server = playlistServer()
+        val viewModel = viewModel(openedIds = mutableListOf())
+        val source = "http://127.0.0.1:${server.address.port}/News_List.m3u"
+        try {
+            viewModel.onAction(
+                PlaylistUiAction.CreateM3UUrl(
+                    url = source,
+                    name = "   ",
+                ),
+            )
+            advanceUntilIdle()
+
+            assertEquals(
+                "News List",
+                repository.createM3UCalls.single().playlist.playlistName,
+            )
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun updateM3UUrlWithNewLinkReparsesAndUpdates() = runTest(context = dispatcher) {
+        val server = playlistServer(
+            path = "/Updated_List.m3u",
+            bodyText = "https://media.example/updated",
+        )
+        val summary = PlaylistSummary(
+            id = 7,
+            name = "Old Name",
+            type = PlaylistType.M3U_URL,
+            itemCount = 1,
+            lastRefreshedAt = 100L,
+            source = "http://127.0.0.1:${server.address.port}/Old_List.m3u",
+        )
+        repository.playlists.value = listOf(element = summary)
+        val viewModel = viewModel(openedIds = mutableListOf())
+        runCurrent()
+        viewModel.onAction(PlaylistUiAction.ShowRenameDialogFor(playlist = summary))
+
+        val newUrl = "http://127.0.0.1:${server.address.port}/Updated_List.m3u"
+        try {
+            viewModel.onAction(
+                PlaylistUiAction.UpdateM3UUrl(
+                    playlistId = 7,
+                    name = "Updated Name",
+                    url = newUrl,
+                ),
+            )
+            advanceUntilIdle()
+
+            val call = repository.updateM3UUrlCalls.single()
+            assertEquals(
+                7L,
+                call.playlistId,
+            )
+            assertEquals(
+                "Updated Name",
+                call.name,
+            )
+            assertEquals(
+                newUrl,
+                call.source,
+            )
+            assertEquals(
+                listOf(element = "https://media.example/updated"),
+                call.items.map { it.uri },
+            )
+            assertNull(viewModel.state.value.showRenameDialogFor)
+            assertTrue(viewModel.state.value.saveActionState is ActionState.Success)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun updatingM3UUrlWithUnchangedLinkOnlyRenamesPlaylist() = runTest(context = dispatcher) {
+        val existingUrl = "https://example.com/channels.m3u"
+        val summary = PlaylistSummary(
+            id = 9,
+            name = "Before",
+            type = PlaylistType.M3U_URL,
+            itemCount = 3,
+            lastRefreshedAt = 200L,
+            source = existingUrl,
+        )
+        repository.playlists.value = listOf(element = summary)
+        val viewModel = viewModel(openedIds = mutableListOf())
+        runCurrent()
+        viewModel.onAction(PlaylistUiAction.ShowRenameDialogFor(playlist = summary))
+
+        viewModel.onAction(
+            PlaylistUiAction.UpdateM3UUrl(
+                playlistId = 9,
+                name = "After",
+                url = "  $existingUrl  ",
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(element = 9L to "After"),
+            repository.renameCalls,
+        )
+        assertTrue(repository.updateM3UUrlCalls.isEmpty())
+        assertNull(viewModel.state.value.showRenameDialogFor)
+    }
+
+    @Test
+    fun failedM3UUrlUpdateKeepsDialogOpenWithInlineError() = runTest(context = dispatcher) {
+        val server = playlistServer(
+            path = "/Updated_List.m3u",
+            bodyText = "https://media.example/updated",
+        )
+        repository.updateM3UUrlFailure = IllegalStateException("Write failed")
+        val summary = PlaylistSummary(
+            id = 11,
+            name = "Old Name",
+            type = PlaylistType.M3U_URL,
+            itemCount = 1,
+            lastRefreshedAt = 100L,
+            source = "http://127.0.0.1:${server.address.port}/Old.m3u",
+        )
+        repository.playlists.value = listOf(element = summary)
+        val viewModel = viewModel(openedIds = mutableListOf())
+        runCurrent()
+        viewModel.onAction(PlaylistUiAction.ShowRenameDialogFor(playlist = summary))
+
+        try {
+            viewModel.onAction(
+                PlaylistUiAction.UpdateM3UUrl(
+                    playlistId = 11,
+                    name = "New Name",
+                    url = "http://127.0.0.1:${server.address.port}/Updated_List.m3u",
+                ),
+            )
+            advanceUntilIdle()
+
+            assertNotNull(viewModel.state.value.showRenameDialogFor)
+            assertTrue(viewModel.state.value.saveActionState is ActionState.Failed)
+            assertEquals(
+                "Write failed",
+                viewModel.state.value.saveActionState.errorMessage,
+            )
+        } finally {
+            server.stop(0)
+        }
+    }
+
     private fun viewModel(openedIds: MutableList<Long>) = PlaylistListViewModel(
         playlistRepository = repository,
         m3uParser = M3UParser(
@@ -151,12 +335,15 @@ class PlaylistListViewModelTest {
         ),
     )
 
-    private fun playlistServer(): HttpServer = HttpServer.create(
+    private fun playlistServer(
+        path: String = "/News_List.m3u",
+        bodyText: String = "https://media.example/live",
+    ): HttpServer = HttpServer.create(
         InetSocketAddress(0),
         0,
     ).apply {
-        createContext("/News_List.m3u") { exchange ->
-            val body = "https://media.example/live".encodeToByteArray()
+        createContext(path) { exchange ->
+            val body = bodyText.encodeToByteArray()
             exchange.sendResponseHeaders(
                 200,
                 body.size.toLong(),

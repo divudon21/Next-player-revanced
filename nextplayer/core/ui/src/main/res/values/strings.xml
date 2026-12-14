@@ -502,6 +502,7 @@
     <string name="last_refreshed">Last refreshed %1$s</string>
     <string name="rename_playlist">Rename playlist</string>
     <string name="playlist_name">Playlist name</string>
+    <string name="playlist_name_optional">Playlist name (optional)</string>
     <string name="create">Create</string>
     <string name="save">Save</string>
     <string name="name_required">Enter a playlist name.</string>

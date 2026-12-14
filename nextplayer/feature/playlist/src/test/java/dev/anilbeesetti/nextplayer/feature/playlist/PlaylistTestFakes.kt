@@ -18,13 +18,23 @@ internal data class CreateM3UCall(
     val playlist: M3UPlaylist,
 )
 
+internal data class UpdateM3UUrlCall(
+    val playlistId: Long,
+    val name: String,
+    val source: String,
+    val items: List<M3UPlaylistItem>,
+)
+
 internal class FakePlaylistRepository : PlaylistRepository {
     val playlists = MutableStateFlow<List<PlaylistSummary>>(value = emptyList())
     val playlist = MutableStateFlow<PlaylistRecord?>(value = null)
     val createM3UCalls = mutableListOf<CreateM3UCall>()
     val replacementCalls = mutableListOf<Pair<Long, List<M3UPlaylistItem>>>()
+    val updateM3UUrlCalls = mutableListOf<UpdateM3UUrlCall>()
+    val renameCalls = mutableListOf<Pair<Long, String>>()
     var createM3UFailure: Throwable? = null
     var replaceFailure: Throwable? = null
+    var updateM3UUrlFailure: Throwable? = null
     var createdId: Long = 42
 
     override fun observePlaylists(): Flow<List<PlaylistSummary>> = playlists
@@ -54,7 +64,24 @@ internal class FakePlaylistRepository : PlaylistRepository {
         replaceFailure?.let { throw it }
     }
 
-    override suspend fun rename(playlistId: Long, name: String) = Unit
+    override suspend fun updateM3UUrl(
+        playlistId: Long,
+        name: String,
+        source: String,
+        items: List<M3UPlaylistItem>,
+    ) {
+        updateM3UUrlCalls += UpdateM3UUrlCall(
+            playlistId = playlistId,
+            name = name,
+            source = source,
+            items = items,
+        )
+        updateM3UUrlFailure?.let { throw it }
+    }
+
+    override suspend fun rename(playlistId: Long, name: String) {
+        renameCalls += playlistId to name
+    }
 
     override suspend fun delete(playlistId: Long) = Unit
 

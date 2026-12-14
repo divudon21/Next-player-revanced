@@ -179,6 +179,14 @@ private class FakePlaylistRepository(initialRecord: PlaylistRecord?) : PlaylistR
     ): Long = error(message = "Not used")
     override suspend fun replaceM3UItems(playlistId: Long, items: List<M3UPlaylistItem>) =
         error(message = "Not used")
+
+    override suspend fun updateM3UUrl(
+        playlistId: Long,
+        name: String,
+        source: String,
+        items: List<M3UPlaylistItem>,
+    ) = error(message = "Not used")
+
     override suspend fun rename(playlistId: Long, name: String) = error(message = "Not used")
     override suspend fun delete(playlistId: Long) = error(message = "Not used")
     override suspend fun addVideos(playlistId: Long, videoUris: List<String>): Int =

@@ -21,6 +21,13 @@ interface PlaylistRepository {
 
     suspend fun replaceM3UItems(playlistId: Long, items: List<M3UPlaylistItem>)
 
+    suspend fun updateM3UUrl(
+        playlistId: Long,
+        name: String,
+        source: String,
+        items: List<M3UPlaylistItem>,
+    )
+
     suspend fun rename(playlistId: Long, name: String)
 
     suspend fun delete(playlistId: Long)

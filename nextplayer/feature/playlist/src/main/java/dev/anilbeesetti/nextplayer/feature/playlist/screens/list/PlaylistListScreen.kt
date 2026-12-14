@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -213,28 +215,61 @@ internal fun PlaylistListScreenContent(
         PlaylistCreationDialog.M3U_URL -> M3UUrlDialog(
             isSaving = state.saveActionState.isRunning,
             error = state.saveActionState.errorMessage,
-            onDismissRequest = { onAction(PlaylistUiAction.DismissCreation) },
-            onConfirm = { onAction(PlaylistUiAction.CreateM3UUrl(url = it)) },
-        )
-    }
-
-    state.showRenameDialogFor?.let { playlist ->
-        PlaylistNameDialog(
-            title = stringResource(R.string.rename_playlist),
-            confirmLabel = stringResource(R.string.save),
-            initialName = playlist.name,
-            isSaving = state.saveActionState.isRunning,
-            error = state.saveActionState.errorMessage,
-            onDismissRequest = { onAction(PlaylistUiAction.DismissRenameDialog) },
-            onConfirm = {
+            onDismissRequest = {
+                if (!state.saveActionState.isRunning) {
+                    onAction(PlaylistUiAction.DismissCreation)
+                }
+            },
+            onConfirm = { url, name ->
                 onAction(
-                    PlaylistUiAction.Rename(
-                        playlist.id,
-                        name = it,
+                    PlaylistUiAction.CreateM3UUrl(
+                        url = url,
+                        name = name,
                     ),
                 )
             },
         )
+    }
+
+    state.showRenameDialogFor?.let { playlist ->
+        if (playlist.type == PlaylistType.M3U_URL) {
+            EditM3UUrlPlaylistDialog(
+                playlist = playlist,
+                isSaving = state.saveActionState.isRunning,
+                error = state.saveActionState.errorMessage,
+                onDismissRequest = {
+                    if (!state.saveActionState.isRunning) {
+                        onAction(PlaylistUiAction.DismissRenameDialog)
+                    }
+                },
+                onConfirm = { name, url ->
+                    onAction(
+                        PlaylistUiAction.UpdateM3UUrl(
+                            playlistId = playlist.id,
+                            name = name,
+                            url = url,
+                        ),
+                    )
+                },
+            )
+        } else {
+            PlaylistNameDialog(
+                title = stringResource(R.string.rename_playlist),
+                confirmLabel = stringResource(R.string.save),
+                initialName = playlist.name,
+                isSaving = state.saveActionState.isRunning,
+                error = state.saveActionState.errorMessage,
+                onDismissRequest = { onAction(PlaylistUiAction.DismissRenameDialog) },
+                onConfirm = {
+                    onAction(
+                        PlaylistUiAction.Rename(
+                            playlist.id,
+                            name = it,
+                        ),
+                    )
+                },
+            )
+        }
     }
 
     state.showDeleteDialogFor?.let { playlist ->
@@ -330,10 +365,12 @@ private fun M3UUrlDialog(
     isSaving: Boolean,
     error: String?,
     onDismissRequest: () -> Unit,
-    onConfirm: (String) -> Unit,
+    onConfirm: (url: String, name: String?) -> Unit,
 ) {
     var url by rememberSaveable { mutableStateOf(value = "") }
+    var name by rememberSaveable { mutableStateOf(value = "") }
     val trimmedUrl = url.trim()
+    val trimmedName = name.trim()
     val isValid = remember(trimmedUrl) { trimmedUrl.isHttpUrl() }
 
     NextDialog(
@@ -344,8 +381,10 @@ private fun M3UUrlDialog(
                 NextOutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
+                    modifier = Modifier.fillMaxWidth(),
                     label = { Text(text = stringResource(R.string.playlist_url)) },
                     enabled = !isSaving,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     singleLine = true,
                     isError = error != null || (trimmedUrl.isNotEmpty() && !isValid),
                     supportingText = {
@@ -360,6 +399,15 @@ private fun M3UUrlDialog(
                         }
                     },
                 )
+                NextOutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.playlist_name_optional)) },
+                    enabled = !isSaving,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    singleLine = true,
+                )
                 if (isSaving) {
                     Text(
                         text = stringResource(R.string.saving_playlist),
@@ -370,10 +418,115 @@ private fun M3UUrlDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { if (isValid) onConfirm(trimmedUrl) },
+                onClick = {
+                    if (isValid) {
+                        onConfirm(
+                            trimmedUrl,
+                            trimmedName.takeIf(predicate = String::isNotEmpty),
+                        )
+                    }
+                },
                 enabled = !isSaving && isValid,
                 modifier = Modifier.tvFocusRing(),
             ) { Text(text = stringResource(R.string.create)) }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismissRequest,
+                enabled = !isSaving,
+                modifier = Modifier.tvFocusRing(),
+            ) { Text(text = stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun EditM3UUrlPlaylistDialog(
+    playlist: PlaylistSummary,
+    isSaving: Boolean,
+    error: String?,
+    onDismissRequest: () -> Unit,
+    onConfirm: (name: String, url: String) -> Unit,
+) {
+    var name by rememberSaveable(
+        playlist.id,
+        playlist.name,
+    ) {
+        mutableStateOf(value = playlist.name)
+    }
+    var url by rememberSaveable(
+        playlist.id,
+        playlist.source,
+    ) {
+        mutableStateOf(value = playlist.source.orEmpty())
+    }
+    val trimmedName = name.trim()
+    val trimmedUrl = url.trim()
+    val isUrlValid = remember(trimmedUrl) { trimmedUrl.isHttpUrl() }
+    val canSave = !isSaving && trimmedName.isNotEmpty() && isUrlValid
+
+    NextDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text(text = stringResource(R.string.rename_playlist)) },
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NextOutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.playlist_name)) },
+                    enabled = !isSaving,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    singleLine = true,
+                    isError = trimmedName.isEmpty(),
+                    supportingText = if (trimmedName.isEmpty()) {
+                        { Text(text = stringResource(R.string.name_required)) }
+                    } else {
+                        null
+                    },
+                )
+                NextOutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.playlist_url)) },
+                    enabled = !isSaving,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    singleLine = true,
+                    isError = error != null || (trimmedUrl.isNotEmpty() && !isUrlValid),
+                    supportingText = {
+                        when {
+                            trimmedUrl.isEmpty() -> Text(
+                                text = stringResource(R.string.url_required),
+                            )
+
+                            !isUrlValid -> Text(text = stringResource(R.string.invalid_url))
+
+                            error != null -> Text(text = error)
+                        }
+                    },
+                )
+                if (isSaving) {
+                    Text(
+                        text = stringResource(R.string.saving_playlist),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (canSave) {
+                        onConfirm(
+                            trimmedName,
+                            trimmedUrl,
+                        )
+                    }
+                },
+                enabled = canSave,
+                modifier = Modifier.tvFocusRing(),
+            ) { Text(text = stringResource(R.string.save)) }
         },
         dismissButton = {
             TextButton(

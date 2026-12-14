@@ -354,4 +354,83 @@ class PlaylistDaoTest {
             dao.getItems(playlistId = playlistId),
         )
     }
+
+    @Test
+    fun updateM3UUrlPlaylistUpdatesNameSourceItemsAndPreservesPlayedHistory() = runTest {
+        val playlistId = dao.createM3UPlaylist(
+            playlist = PlaylistEntity(
+                name = "Old Channels",
+                type = "M3U_URL",
+                source = "https://example.com/old.m3u",
+                lastRefreshedAt = 100L,
+            ),
+            items = listOf(
+                PlaylistItemEntity(
+                    playlistId = 0,
+                    uri = "https://example.com/kept",
+                    position = 0,
+                    title = "Old Title",
+                ),
+                PlaylistItemEntity(
+                    playlistId = 0,
+                    uri = "https://example.com/dropped",
+                    position = 1,
+                ),
+            ),
+        )
+        dao.markItemPlayed(
+            playlistId = playlistId,
+            uri = "https://example.com/kept",
+            playedAt = 555L,
+        )
+
+        dao.updateM3UUrlPlaylist(
+            playlistId = playlistId,
+            name = "New Channels",
+            source = "https://example.com/new.m3u",
+            items = listOf(
+                PlaylistItemEntity(
+                    playlistId = 0,
+                    uri = "https://example.com/added",
+                    position = 0,
+                    title = "Added",
+                ),
+                PlaylistItemEntity(
+                    playlistId = 0,
+                    uri = "https://example.com/kept",
+                    position = 1,
+                    title = "Updated Title",
+                ),
+            ),
+            refreshedAt = 999L,
+        )
+
+        val summary = dao.observeSummaries().first().single()
+        assertEquals(
+            "New Channels",
+            summary.name,
+        )
+        assertEquals(
+            "https://example.com/new.m3u",
+            summary.source,
+        )
+        assertEquals(
+            2,
+            summary.itemCount,
+        )
+        assertEquals(
+            999L,
+            summary.lastRefreshedAt,
+        )
+
+        val playlist = dao.getPlaylist(playlistId = playlistId)
+        assertEquals(
+            "https://example.com/new.m3u",
+            playlist?.playlist?.source,
+        )
+        assertEquals(
+            555L,
+            playlist?.items?.single { it.uri == "https://example.com/kept" }?.lastPlayedAt,
+        )
+    }
 }
