@@ -243,7 +243,6 @@ sealed interface PlayerPreferencesUiEffect {
 }
 
 sealed interface PlayerPreferenceDialog {
-    data object ResumeDialog : PlayerPreferenceDialog
     data object ControlButtonsDialog : PlayerPreferenceDialog
 }
 

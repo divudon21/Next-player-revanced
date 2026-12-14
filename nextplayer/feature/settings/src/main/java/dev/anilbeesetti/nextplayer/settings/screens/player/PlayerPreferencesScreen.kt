@@ -273,16 +273,10 @@ internal fun PlayerPreferencesScreenContent(
             Column(
                 verticalArrangement = Arrangement.spacedBy(space = ListItemDefaults.SegmentedGap),
             ) {
-                ClickablePreferenceItem(
-                    title = stringResource(id = R.string.resume),
-                    description = stringResource(id = R.string.resume_description),
-                    icon = NextIcons.Resume,
-                    onClick = {
-                        onAction(
-                            PlayerPreferencesUiEvent.ShowDialog(
-                                value = PlayerPreferenceDialog.ResumeDialog,
-                            ),
-                        )
+                PlayerResumePreference(
+                    selectedResume = state.preferences.resume,
+                    onResumeSelected = { resume ->
+                        onAction(PlayerPreferencesUiEvent.UpdatePlaybackResume(resume = resume))
                     },
                     isFirstItem = true,
                 )
@@ -400,28 +394,6 @@ internal fun PlayerPreferencesScreenContent(
 
         state.showDialog?.let { showDialog ->
             when (showDialog) {
-                PlayerPreferenceDialog.ResumeDialog -> {
-                    OptionsDialog(
-                        text = stringResource(id = R.string.resume),
-                        onDismissClick = {
-                            onAction(PlayerPreferencesUiEvent.ShowDialog(value = null))
-                        },
-                    ) {
-                        items(Resume.entries.toTypedArray()) {
-                            RadioTextButton(
-                                text = it.name(),
-                                selected = (it == state.preferences.resume),
-                                onClick = {
-                                    onAction(
-                                        PlayerPreferencesUiEvent.UpdatePlaybackResume(resume = it),
-                                    )
-                                    onAction(PlayerPreferencesUiEvent.ShowDialog(value = null))
-                                },
-                            )
-                        }
-                    }
-                }
-
                 PlayerPreferenceDialog.ControlButtonsDialog -> {
                     OptionsDialog(
                         text = stringResource(id = R.string.control_buttons_alignment),
@@ -443,6 +415,203 @@ internal fun PlayerPreferencesScreenContent(
                                 },
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PlayerResumePreference(
+    selectedResume: Resume,
+    onResumeSelected: (Resume) -> Unit,
+    modifier: Modifier = Modifier,
+    isFirstItem: Boolean = false,
+    isLastItem: Boolean = false,
+) {
+    var expanded by rememberSaveable { mutableStateOf(value = false) }
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    LaunchedEffect(key1 = expanded) {
+        if (expanded) {
+            delay(timeMillis = 220)
+            bringIntoViewRequester.bringIntoView()
+        }
+    }
+
+    val itemColors = ListItemDefaults.segmentedColors()
+    val defaultBaseShape = ListItemDefaults.shapes().shape
+    val overrideShape = MaterialTheme.shapes.large
+    val cardShape = remember(
+        isFirstItem,
+        isLastItem,
+        defaultBaseShape,
+        overrideShape,
+    ) {
+        if (defaultBaseShape is CornerBasedShape) {
+            defaultBaseShape.copy(
+                topStart = overrideShape.topStart.takeIf { isFirstItem }
+                    ?: defaultBaseShape.topStart,
+                topEnd = overrideShape.topEnd.takeIf { isFirstItem }
+                    ?: defaultBaseShape.topEnd,
+                bottomStart = overrideShape.bottomStart.takeIf { isLastItem }
+                    ?: defaultBaseShape.bottomStart,
+                bottomEnd = overrideShape.bottomEnd.takeIf { isLastItem }
+                    ?: defaultBaseShape.bottomEnd,
+            )
+        } else {
+            defaultBaseShape
+        }
+    }
+
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "resumeChevronRotation",
+    )
+    val headerInteractionSource = remember { MutableInteractionSource() }
+    val isHeaderFocused by headerInteractionSource.collectIsFocusedAsState()
+    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoViewRequester = bringIntoViewRequester),
+        shape = cardShape,
+        color = itemColors.containerColor,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        other = if (isHeaderFocused) {
+                            Modifier.border(
+                                width = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = overrideShape,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clickable(
+                        interactionSource = headerInteractionSource,
+                        onClick = { expanded = !expanded },
+                    )
+                    .padding(all = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(space = 16.dp),
+            ) {
+                Icon(
+                    imageVector = NextIcons.Resume,
+                    contentDescription = null,
+                    tint = itemColors.leadingContentColor,
+                    modifier = Modifier.size(size = 24.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(weight = 1f),
+                    verticalArrangement = Arrangement.spacedBy(space = 2.dp),
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.resume),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = itemColors.contentColor,
+                    )
+                    val resumeDescription = stringResource(id = R.string.resume_description)
+                    Text(
+                        text = "${selectedResume.name()} · $resumeDescription",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = itemColors.supportingContentColor,
+                    )
+                }
+                Icon(
+                    imageVector = NextIcons.ExpandMore,
+                    contentDescription = null,
+                    tint = itemColors.trailingContentColor,
+                    modifier = Modifier
+                        .size(size = 24.dp)
+                        .rotate(degrees = chevronRotation),
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(animationSpec = spatialSpec) +
+                    fadeIn(animationSpec = effectsSpec),
+                exit = shrinkVertically(animationSpec = spatialSpec) +
+                    fadeOut(animationSpec = effectsSpec),
+            ) {
+                val options = Resume.entries
+                ButtonGroup(
+                    overflowIndicator = {},
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            bottom = 16.dp,
+                        )
+                        .height(intrinsicSize = IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        space = ButtonGroupDefaults.ConnectedSpaceBetween,
+                    ),
+                ) {
+                    options.forEachIndexed { index, option ->
+                        customItem(
+                            buttonGroupContent = {
+                                val interactionSource =
+                                    remember { MutableInteractionSource() }
+                                val isSelected = selectedResume == option
+                                ToggleButton(
+                                    checked = isSelected,
+                                    onCheckedChange = {
+                                        if (!isSelected) {
+                                            onResumeSelected(option)
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .weight(weight = 1f)
+                                        .fillMaxHeight()
+                                        .animateWidth(interactionSource = interactionSource)
+                                        .semantics { role = Role.RadioButton },
+                                    shapes = when (index) {
+                                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+
+                                        options.lastIndex ->
+                                            ButtonGroupDefaults.connectedTrailingButtonShapes()
+
+                                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                    },
+                                    colors = ToggleButtonDefaults.toggleButtonColors(),
+                                    contentPadding = PaddingValues(
+                                        horizontal = 8.dp,
+                                        vertical = 8.dp,
+                                    ),
+                                    interactionSource = interactionSource,
+                                ) {
+                                    Icon(
+                                        imageVector = when (option) {
+                                            Resume.YES -> NextIcons.Check
+                                            Resume.NO -> NextIcons.Close
+                                        },
+                                        contentDescription = null,
+                                        modifier = Modifier.size(
+                                            size = ToggleButtonDefaults.IconSize,
+                                        ),
+                                    )
+                                    Spacer(modifier = Modifier.size(size = 6.dp))
+                                    Text(
+                                        text = option.name(),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            },
+                            menuContent = {},
+                        )
                     }
                 }
             }
