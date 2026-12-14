@@ -663,7 +663,6 @@
     <string name="player_layout_summary">%1$d active, %2$d removed</string>
     <string name="player_layout_reset_title">Reset player layout?</string>
     <string name="player_layout_reset_message">Restore all player buttons to their default positions?</string>
-    <string name="reset">Reset</string>
     <string name="player_layout_hint">Tap a button to select it, then tap another button to swap positions. Tap - to remove.</string>
     <string name="player_layout_selected_hint">Selected: %1$s — tap another button to swap, or use actions below</string>
     <string name="player_layout_top_bar">Top bar</string>
