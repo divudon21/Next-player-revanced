@@ -395,10 +395,7 @@ sealed interface PlaylistUiAction {
     data class CreateLocal(val name: String) : PlaylistUiAction
     data class CreateM3UUrl(val url: String, val name: String? = null) : PlaylistUiAction
     data class Rename(val playlistId: Long, val name: String) : PlaylistUiAction
-    data class UpdateM3UUrl(
-        val playlistId: Long,
-        val name: String,
-        val url: String,
-    ) : PlaylistUiAction
+    data class UpdateM3UUrl(val playlistId: Long, val name: String, val url: String) :
+        PlaylistUiAction
     data class Delete(val playlistId: Long) : PlaylistUiAction
 }
