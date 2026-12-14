@@ -30,10 +30,7 @@ class PlayerPreferencesViewModel(
     @InjectedParam internal var output: Output,
 ) : MviViewModel<PlayerPreferencesUiState, PlayerPreferencesUiEvent>() {
 
-    data class Output(
-        val navigateUp: () -> Unit,
-        val openPlayerLayout: () -> Unit = {},
-    )
+    data class Output(val navigateUp: () -> Unit, val openPlayerLayout: () -> Unit = {})
 
     private val stateInternal = MutableStateFlow(
         value = PlayerPreferencesUiState(
