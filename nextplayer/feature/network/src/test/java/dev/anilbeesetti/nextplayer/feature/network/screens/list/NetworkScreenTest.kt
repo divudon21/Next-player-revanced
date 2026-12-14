@@ -2,6 +2,7 @@ package dev.anilbeesetti.nextplayer.feature.network.screens.list
 
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import dev.anilbeesetti.nextplayer.core.model.StreamDrmScheme
 import dev.anilbeesetti.nextplayer.core.model.StreamManifestType
 import dev.anilbeesetti.nextplayer.core.model.StreamUriParser
 import dev.anilbeesetti.nextplayer.core.ui.R
@@ -34,7 +36,7 @@ class NetworkScreenTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun streamFormatUsesSingleChoiceSegmentedButtonsLikeMediaViewMode() {
+    fun streamFormatAndDrmSchemeUseSegmentedButtonsAndEnterUrlPromptIsRemoved() {
         val openedUris = mutableListOf<Uri>()
 
         composeRule.setContent {
@@ -50,14 +52,20 @@ class NetworkScreenTest {
             }
         }
 
+        val enterUrlPrompt = composeRule.activity.getString(R.string.enter_a_network_url)
         val urlPlaceholder = composeRule.activity.getString(R.string.example_url)
         val headersAndDrm = composeRule.activity.getString(R.string.stream_options)
         val streamFormat = composeRule.activity.getString(R.string.stream_format)
+        val drmScheme = composeRule.activity.getString(R.string.stream_drm_scheme)
         val autoLabel = composeRule.activity.getString(R.string.stream_format_auto)
         val dashLabel = composeRule.activity.getString(R.string.stream_format_dash)
         val hlsLabel = composeRule.activity.getString(R.string.stream_format_hls)
+        val widevineLabel = composeRule.activity.getString(R.string.stream_drm_widevine)
+        val clearKeyLabel = composeRule.activity.getString(R.string.stream_drm_clearkey)
+        val playReadyLabel = composeRule.activity.getString(R.string.stream_drm_playready)
         val openStreamLabel = composeRule.activity.getString(R.string.open_network_stream)
 
+        composeRule.onNodeWithText(text = enterUrlPrompt).assertDoesNotExist()
         composeRule.onNodeWithText(text = urlPlaceholder).performTextInput(
             text = "https://cdn.example.com/live/manifest",
         )
@@ -65,28 +73,64 @@ class NetworkScreenTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(text = streamFormat).assertIsDisplayed()
+        composeRule.onNodeWithText(text = drmScheme).assertIsDisplayed()
 
-        val autoSegment = composeRule.onNode(matcher = isSelectable() and hasText(autoLabel))
+        val autoSegments = composeRule.onAllNodes(matcher = isSelectable() and hasText(autoLabel))
+        autoSegments.assertCountEquals(2)
+        val formatAuto = autoSegments[0]
+        val drmAuto = autoSegments[1]
+
         val dashSegment = composeRule.onNode(matcher = isSelectable() and hasText(dashLabel))
         val hlsSegment = composeRule.onNode(matcher = isSelectable() and hasText(hlsLabel))
+        val widevineSegment =
+            composeRule.onNode(matcher = isSelectable() and hasText(widevineLabel))
+        val clearKeySegment =
+            composeRule.onNode(matcher = isSelectable() and hasText(clearKeyLabel))
+        val playReadySegment =
+            composeRule.onNode(matcher = isSelectable() and hasText(playReadyLabel))
 
-        autoSegment.assertIsSelected()
+        formatAuto.assertIsSelected()
         dashSegment.assertIsNotSelected()
         hlsSegment.assertIsNotSelected()
 
         dashSegment.performClick()
         composeRule.waitForIdle()
 
-        autoSegment.assertIsNotSelected()
+        formatAuto.assertIsNotSelected()
         dashSegment.assertIsSelected()
         hlsSegment.assertIsNotSelected()
 
         hlsSegment.performClick()
         composeRule.waitForIdle()
 
-        autoSegment.assertIsNotSelected()
+        formatAuto.assertIsNotSelected()
         dashSegment.assertIsNotSelected()
         hlsSegment.assertIsSelected()
+
+        drmAuto.assertIsSelected()
+        widevineSegment.assertIsNotSelected()
+        clearKeySegment.assertIsNotSelected()
+        playReadySegment.assertIsNotSelected()
+
+        widevineSegment.performClick()
+        composeRule.waitForIdle()
+
+        drmAuto.assertIsNotSelected()
+        widevineSegment.assertIsSelected()
+        clearKeySegment.assertIsNotSelected()
+        playReadySegment.assertIsNotSelected()
+
+        clearKeySegment.performClick()
+        composeRule.waitForIdle()
+
+        clearKeySegment.assertIsSelected()
+        widevineSegment.assertIsNotSelected()
+
+        playReadySegment.performClick()
+        composeRule.waitForIdle()
+
+        playReadySegment.assertIsSelected()
+        clearKeySegment.assertIsNotSelected()
 
         composeRule.onNodeWithText(text = openStreamLabel).performScrollTo().performClick()
 
@@ -98,6 +142,10 @@ class NetworkScreenTest {
         assertEquals(
             StreamManifestType.HLS,
             parsed.manifestType,
+        )
+        assertEquals(
+            StreamDrmScheme.PLAYREADY,
+            parsed.drmScheme,
         )
     }
 }

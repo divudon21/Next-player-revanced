@@ -9,6 +9,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -17,6 +19,7 @@ import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuStatus
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
+import dev.anilbeesetti.nextplayer.core.model.Resume
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import org.junit.Assert.assertEquals
@@ -188,5 +191,76 @@ class PlayerPreferencesScreenTest {
             customized.removedButtons.size,
         )
         composeRule.onNodeWithText(customDesc).assertIsDisplayed()
+    }
+
+    @Test
+    fun resumePreferenceExpandsInlineAndUpdatesSelectionWithoutDialog() {
+        var state by mutableStateOf(
+            PlayerPreferencesUiState(
+                preferences = PlayerPreferences(resume = Resume.YES),
+            ),
+        )
+        var shownDialog: PlayerPreferenceDialog? = null
+
+        composeRule.setContent {
+            NextPlayerTheme {
+                PlayerPreferencesScreenContent(
+                    state = state,
+                    isShizukuInstalled = true,
+                    onAction = { event ->
+                        when (event) {
+                            is PlayerPreferencesUiEvent.UpdatePlaybackResume -> {
+                                state = state.copy(
+                                    preferences = state.preferences.copy(resume = event.resume),
+                                )
+                            }
+
+                            is PlayerPreferencesUiEvent.ShowDialog -> {
+                                shownDialog = event.value
+                            }
+
+                            else -> Unit
+                        }
+                    },
+                )
+            }
+        }
+
+        val resumeTitle = composeRule.activity.getString(R.string.resume)
+        val yesLabel = composeRule.activity.getString(R.string.yes)
+        val noLabel = composeRule.activity.getString(R.string.no)
+        val resumeDesc = composeRule.activity.getString(R.string.resume_description)
+
+        composeRule.onNodeWithText("$yesLabel · $resumeDesc").performScrollTo().assertIsDisplayed()
+        composeRule.onNode(matcher = isToggleable() and hasText(yesLabel)).assertDoesNotExist()
+        composeRule.onNode(matcher = isToggleable() and hasText(noLabel)).assertDoesNotExist()
+
+        composeRule.onNodeWithText(resumeTitle).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            null,
+            shownDialog,
+        )
+        val yesToggle = composeRule.onNode(matcher = isToggleable() and hasText(yesLabel))
+        val noToggle = composeRule.onNode(matcher = isToggleable() and hasText(noLabel))
+        yesToggle.assertIsDisplayed().assertIsOn()
+        noToggle.assertIsDisplayed().assertIsOff()
+
+        noToggle.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            Resume.NO,
+            state.preferences.resume,
+        )
+        noToggle.assertIsOn()
+        yesToggle.assertIsOff()
+        composeRule.onNodeWithText("$noLabel · $resumeDesc").assertIsDisplayed()
+
+        composeRule.onNodeWithText(resumeTitle).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNode(matcher = isToggleable() and hasText(yesLabel)).assertDoesNotExist()
     }
 }

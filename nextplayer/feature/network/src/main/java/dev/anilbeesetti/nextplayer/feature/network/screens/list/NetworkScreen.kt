@@ -8,32 +8,27 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -41,8 +36,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,9 +51,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -361,11 +351,6 @@ private fun NetworkStreamCard(
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
         )
-        Text(
-            text = stringResource(R.string.enter_a_network_url),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         NextOutlinedTextField(
             value = url,
             onValueChange = onUrlChange,
@@ -450,7 +435,7 @@ private fun NetworkStreamCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                StreamOptionSelector(
+                StreamFormatSelector(
                     options = listOf(
                         null to stringResource(R.string.stream_format_auto),
                         StreamDrmScheme.WIDEVINE to stringResource(R.string.stream_drm_widevine),
@@ -539,6 +524,7 @@ private fun <T> StreamFormatSelector(
     selected: T,
     onSelected: (T) -> Unit,
 ) {
+    val compactSegments = options.size > 3
     SingleChoiceSegmentedButtonRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -555,76 +541,24 @@ private fun <T> StreamFormatSelector(
                     activeContentColor = MaterialTheme.colorScheme.primary,
                     activeBorderColor = MaterialTheme.colorScheme.primary,
                 ),
+                icon = {
+                    if (!compactSegments) {
+                        SegmentedButtonDefaults.Icon(active = selected == optionValue)
+                    }
+                },
                 modifier = Modifier.tvFocusRing(shape = shape),
             ) {
                 Text(
                     text = label,
+                    style = if (compactSegments) {
+                        MaterialTheme.typography.labelMedium
+                    } else {
+                        LocalTextStyle.current
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun <T> StreamOptionSelector(
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelected: (T) -> Unit,
-) {
-    ButtonGroup(
-        overflowIndicator = {},
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(intrinsicSize = IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(
-            space = ButtonGroupDefaults.ConnectedSpaceBetween,
-        ),
-    ) {
-        options.forEachIndexed { index, (optionValue, label) ->
-            customItem(
-                buttonGroupContent = {
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val isSelected = selected == optionValue
-                    ToggleButton(
-                        checked = isSelected,
-                        onCheckedChange = {
-                            if (!isSelected) {
-                                onSelected(optionValue)
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(weight = 1f)
-                            .fillMaxHeight()
-                            .animateWidth(interactionSource = interactionSource)
-                            .semantics { role = Role.RadioButton },
-                        shapes = when (index) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-
-                            options.lastIndex ->
-                                ButtonGroupDefaults.connectedTrailingButtonShapes()
-
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        },
-                        colors = ToggleButtonDefaults.toggleButtonColors(),
-                        contentPadding = PaddingValues(
-                            horizontal = 8.dp,
-                            vertical = 8.dp,
-                        ),
-                        interactionSource = interactionSource,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                menuContent = {},
-            )
         }
     }
 }
