@@ -894,10 +894,7 @@ private val PlayerControlButton.drawableRes: Int
         PlayerControlButton.LOOP -> R.drawable.ic_loop_off
         PlayerControlButton.SHUFFLE -> R.drawable.ic_shuffle
         PlayerControlButton.ROTATE -> R.drawable.ic_screen_rotation
-        PlayerControlButton.DECODER,
-        PlayerControlButton.VIDEO_QUALITY,
-        PlayerControlButton.PLAYBACK_SPEED,
-        -> R.drawable.ic_play
+        else -> R.drawable.ic_play
     }
 
 @get:StringRes
