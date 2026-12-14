@@ -890,15 +890,11 @@ private fun RefreshRatePreference(
 }
 
 @Composable
-private fun displayRefreshRateLabel(refreshRate: DisplayRefreshRate): String = when (refreshRate) {
-    DisplayRefreshRate.AUTO -> stringResource(id = R.string.refresh_rate_auto)
-
-    DisplayRefreshRate.HZ_60,
-    DisplayRefreshRate.HZ_90,
-    DisplayRefreshRate.HZ_120,
-    DisplayRefreshRate.HZ_144 -> stringResource(
+private fun displayRefreshRateLabel(refreshRate: DisplayRefreshRate): String {
+    val hz = refreshRate.hz ?: return stringResource(id = R.string.refresh_rate_auto)
+    return stringResource(
         id = R.string.refresh_rate_hz,
-        refreshRate.hz ?: 0,
+        hz,
     )
 }
 
