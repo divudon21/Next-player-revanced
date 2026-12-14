@@ -1,6 +1,7 @@
 package dev.anilbeesetti.nextplayer.settings.backup
 
 import dev.anilbeesetti.nextplayer.core.model.ApplicationPreferences
+import dev.anilbeesetti.nextplayer.core.model.DisplayRefreshRate
 import dev.anilbeesetti.nextplayer.core.model.NetworkConnection
 import dev.anilbeesetti.nextplayer.core.model.NetworkProtocol
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
@@ -359,6 +360,7 @@ class SettingsBackupCodecTest {
     @Test
     fun updatePreferencesRoundTripThroughBackupCodec() {
         val modified = application.copy(
+            displayRefreshRate = DisplayRefreshRate.HZ_120,
             autoCheckUpdates = false,
             updateNotificationsEnabled = false,
             includeBetaUpdates = true,

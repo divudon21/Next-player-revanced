@@ -39,6 +39,7 @@ import dev.anilbeesetti.nextplayer.core.data.repository.PlaylistRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
 import dev.anilbeesetti.nextplayer.core.model.StreamUriParser
 import dev.anilbeesetti.nextplayer.core.ui.R as coreUiR
+import dev.anilbeesetti.nextplayer.core.ui.display.ObserveAndApplyDisplayRefreshRate
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import dev.anilbeesetti.nextplayer.feature.player.extensions.OpenDocumentAtInitialUri
 import dev.anilbeesetti.nextplayer.feature.player.extensions.uriToSubtitleConfiguration
@@ -260,6 +261,7 @@ class PlayerActivity : ComponentActivity() {
             if (!playerApi.launchInBackground) {
                 val preferences by preferencesRepository.applicationPreferences
                     .collectAsStateWithLifecycle()
+                ObserveAndApplyDisplayRefreshRate(refreshRate = preferences.displayRefreshRate)
                 NextPlayerTheme(
                     darkTheme = true,
                     highContrastDarkTheme = preferences.useHighContrastDarkTheme,

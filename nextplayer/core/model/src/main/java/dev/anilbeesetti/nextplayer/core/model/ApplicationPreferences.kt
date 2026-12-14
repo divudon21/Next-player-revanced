@@ -9,6 +9,7 @@ data class ApplicationPreferences(
     val themeConfig: ThemeConfig = ThemeConfig.SYSTEM,
     val useHighContrastDarkTheme: Boolean = false,
     val appThemeColor: AppThemeColor = AppThemeColor.TEAL,
+    val displayRefreshRate: DisplayRefreshRate = DisplayRefreshRate.AUTO,
     val markLastPlayedMedia: Boolean = true,
     val isHistoryPaused: Boolean = false,
     val includeNetworkWatchHistory: Boolean = true,
