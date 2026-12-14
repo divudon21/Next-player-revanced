@@ -20,10 +20,12 @@ import dev.anilbeesetti.nextplayer.settings.navigation.navigateToGeneralPreferen
 import dev.anilbeesetti.nextplayer.settings.navigation.navigateToGesturePreferences
 import dev.anilbeesetti.nextplayer.settings.navigation.navigateToLibraries
 import dev.anilbeesetti.nextplayer.settings.navigation.navigateToMediaLibraryPreferencesScreen
+import dev.anilbeesetti.nextplayer.settings.navigation.navigateToPlayerLayout
 import dev.anilbeesetti.nextplayer.settings.navigation.navigateToPlayerPreferences
 import dev.anilbeesetti.nextplayer.settings.navigation.navigateToSubtitlePreferences
 import dev.anilbeesetti.nextplayer.settings.navigation.navigateToThumbnailPreferencesScreen
 import dev.anilbeesetti.nextplayer.settings.navigation.navigateToUpdatesPreferences
+import dev.anilbeesetti.nextplayer.settings.navigation.playerLayoutEntry
 import dev.anilbeesetti.nextplayer.settings.navigation.playerPreferencesEntry
 import dev.anilbeesetti.nextplayer.settings.navigation.settingsEntry
 import dev.anilbeesetti.nextplayer.settings.navigation.subtitlePreferencesEntry
@@ -62,6 +64,10 @@ fun EntryProviderScope<NavKey>.settingsNavGraph(backStack: NavBackStack<NavKey>)
         onNavigateUp = { backStack.removeLastIfNotRoot() },
     )
     playerPreferencesEntry(
+        onNavigateUp = { backStack.removeLastIfNotRoot() },
+        onPlayerLayoutClick = backStack::navigateToPlayerLayout,
+    )
+    playerLayoutEntry(
         onNavigateUp = { backStack.removeLastIfNotRoot() },
     )
     gesturePreferencesEntry(

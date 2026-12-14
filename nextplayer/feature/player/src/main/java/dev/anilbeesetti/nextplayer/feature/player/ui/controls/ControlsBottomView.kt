@@ -33,7 +33,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -45,17 +44,18 @@ import androidx.media3.common.util.Util.getStringForTime
 import androidx.media3.ui.compose.state.ProgressStateWithTickInterval
 import androidx.media3.ui.compose.state.rememberProgressStateWithTickInterval
 import dev.anilbeesetti.nextplayer.core.common.extensions.isTelevision
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
+import dev.anilbeesetti.nextplayer.core.model.PlayerLayoutRegion
 import dev.anilbeesetti.nextplayer.core.model.VideoContentScale
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.extensions.copy
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
-import dev.anilbeesetti.nextplayer.feature.player.buttons.LoopButton
 import dev.anilbeesetti.nextplayer.feature.player.buttons.PlaybackSpeedButton
 import dev.anilbeesetti.nextplayer.feature.player.buttons.PlayerButton
 import dev.anilbeesetti.nextplayer.feature.player.buttons.PlayerButtonBlackAlpha
 import dev.anilbeesetti.nextplayer.feature.player.buttons.RotateButton
-import dev.anilbeesetti.nextplayer.feature.player.buttons.ShuffleButton
-import dev.anilbeesetti.nextplayer.feature.player.extensions.drawableRes
+import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.state.ChaptersState
 import dev.anilbeesetti.nextplayer.feature.player.state.rememberChaptersState
 import dev.anilbeesetti.nextplayer.feature.player.ui.preview.rememberPreviewPlayer
@@ -84,6 +84,13 @@ fun ControlsBottomView(
     onPlayInBackgroundClick: () -> Unit,
     onSeek: (Long) -> Unit,
     onSeekEnd: () -> Unit,
+    buttons: List<PlayerControlButton> = PlayerControlLayout.DEFAULT_BOTTOM_BUTTONS,
+    videoDecoderMode: DecoderMode? = null,
+    onDecoderClick: () -> Unit = {},
+    onVideoQualityClick: () -> Unit = {},
+    onPlaylistClick: () -> Unit = {},
+    onAudioClick: () -> Unit = {},
+    onSubtitleClick: () -> Unit = {},
 ) {
     val systemBarsPadding = WindowInsets.systemBars.union(
         WindowInsets.displayCutout,
@@ -91,8 +98,45 @@ fun ControlsBottomView(
     val context = LocalContext.current
     val isTv = remember { context.isTelevision }
     val timeButtonFocusRequester = remember { FocusRequester() }
+    val visibleButtons = remember(
+        buttons,
+        isPipSupported,
+    ) {
+        buttons.filter { it != PlayerControlButton.PIP || isPipSupported }
+    }
+    val actions = PlayerControlActions(
+        player = player,
+        videoDecoderMode = videoDecoderMode,
+        videoContentScale = videoContentScale,
+        isPipSupported = isPipSupported,
+        onDecoderClick = onDecoderClick,
+        onVideoQualityClick = onVideoQualityClick,
+        onPlaylistClick = onPlaylistClick,
+        onAudioClick = onAudioClick,
+        onSubtitleClick = onSubtitleClick,
+        onLockControlsClick = onLockControlsClick,
+        onVideoContentScaleClick = onVideoContentScaleClick,
+        onVideoContentScaleLongClick = onVideoContentScaleLongClick,
+        onPictureInPictureClick = onPictureInPictureClick,
+        onPlayInBackgroundClick = onPlayInBackgroundClick,
+        onPlaybackSpeedClick = onPlaybackSpeedClick,
+    )
     BoxWithConstraints(modifier = modifier) {
         val useCompactControls = maxWidth < 600.dp && !isTv
+        val promoteDefaultTailButtons =
+            !useCompactControls && buttons == PlayerControlLayout.DEFAULT_BOTTOM_BUTTONS
+        val bottomRowButtons = remember(
+            visibleButtons,
+            promoteDefaultTailButtons,
+        ) {
+            if (promoteDefaultTailButtons) {
+                visibleButtons.filterNot {
+                    it == PlayerControlButton.PLAYBACK_SPEED || it == PlayerControlButton.ROTATE
+                }
+            } else {
+                visibleButtons
+            }
+        }
         Column(
             modifier = Modifier
                 .padding(systemBarsPadding.copy(top = 0.dp))
@@ -198,7 +242,7 @@ fun ControlsBottomView(
                     }
                 }
 
-                if (!useCompactControls) {
+                if (promoteDefaultTailButtons) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -221,53 +265,24 @@ fun ControlsBottomView(
                 onSeek = { onSeek(it.toLong()) },
                 onSeekFinished = { onSeekEnd() },
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(state = rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(
-                    8.dp,
-                    alignment = controlsAlignment,
-                ),
-            ) {
-                PlayerButton(onClick = onLockControlsClick) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_lock_open),
-                        contentDescription = null,
-                    )
-                }
-                PlayerButton(
-                    onClick = onVideoContentScaleClick,
-                    onLongClick = onVideoContentScaleLongClick,
+            if (bottomRowButtons.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(state = rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(
+                        8.dp,
+                        alignment = controlsAlignment,
+                    ),
                 ) {
-                    Icon(
-                        painter = painterResource(videoContentScale.drawableRes()),
-                        contentDescription = null,
-                    )
-                }
-                if (isPipSupported) {
-                    PlayerButton(onClick = onPictureInPictureClick) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_pip),
-                            contentDescription = null,
+                    bottomRowButtons.forEach { button ->
+                        PlayerControlButtonItem(
+                            button = button,
+                            region = PlayerLayoutRegion.BOTTOM,
+                            actions = actions,
                         )
                     }
-                }
-                PlayerButton(onClick = onPlayInBackgroundClick) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_headset),
-                        contentDescription = null,
-                    )
-                }
-                LoopButton(player = player)
-                ShuffleButton(player = player)
-                if (useCompactControls) {
-                    PlaybackSpeedButton(
-                        player = player,
-                        onClick = onPlaybackSpeedClick,
-                    )
-                    RotateButton()
                 }
             }
         }

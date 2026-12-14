@@ -78,6 +78,7 @@ import dev.anilbeesetti.nextplayer.core.common.shizuku.SHIZUKU_MANAGER_PACKAGE_N
 import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuRequestOutcome
 import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuStatus
 import dev.anilbeesetti.nextplayer.core.model.ControlButtonsPosition
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import dev.anilbeesetti.nextplayer.core.model.Resume
 import dev.anilbeesetti.nextplayer.core.model.ScreenOrientation
@@ -199,6 +200,27 @@ internal fun PlayerPreferencesScreenContent(
                     isChecked = state.preferences.useMaterialYouControls,
                     onClick = { onAction(PlayerPreferencesUiEvent.ToggleUseMaterialYouControls) },
                     isFirstItem = true,
+                )
+                val controlLayout = remember(
+                    state.preferences.topControlButtons,
+                    state.preferences.middleControlButtons,
+                    state.preferences.bottomControlButtons,
+                ) {
+                    PlayerControlLayout.from(preferences = state.preferences)
+                }
+                ClickablePreferenceItem(
+                    title = stringResource(id = R.string.player_layout),
+                    description = if (controlLayout.isDefault) {
+                        stringResource(id = R.string.player_layout_desc)
+                    } else {
+                        stringResource(
+                            id = R.string.player_layout_summary,
+                            controlLayout.allPlacedButtons.size,
+                            controlLayout.removedButtons.size,
+                        )
+                    },
+                    icon = NextIcons.DashBoard,
+                    onClick = { onAction(PlayerPreferencesUiEvent.OpenPlayerLayout) },
                 )
                 PreferenceSlider(
                     title = stringResource(id = R.string.controller_timeout),
