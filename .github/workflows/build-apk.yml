@@ -124,7 +124,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
               echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
@@ -139,8 +139,7 @@ jobs:
           ## NextPlayer ${VERSION_NAME} (build ${VERSION_CODE})
 
           ### Changelog
-          - Added an optional **Playlist name** field when adding an M3U playlist from URL, and allowed editing both the playlist name and M3U URL link from the 3-dots **Rename playlist** dialog.
-          - Updated the **Stream format** selector (**Auto**, **DASH**, **HLS**) under **Headers & DRM** to match the segmented button style of **Quick Settings -> Media view mode**.
+          - Added a **Refresh rate** selector (**Auto**, **60 Hz**, **90 Hz**, **120 Hz**, **144 Hz**) in **Settings -> Appearance** with hardware display capability detection, active-resolution display mode pinning, and unsupported-rate notices when a device does not support the chosen rate.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then

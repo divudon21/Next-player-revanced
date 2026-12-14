@@ -66,6 +66,7 @@ import dev.anilbeesetti.nextplayer.core.common.extensions.isTelevision
 import dev.anilbeesetti.nextplayer.core.common.service.system.SystemService
 import dev.anilbeesetti.nextplayer.core.media.services.MediaOperationsService
 import dev.anilbeesetti.nextplayer.core.model.AppThemeColor
+import dev.anilbeesetti.nextplayer.core.model.DisplayRefreshRate
 import dev.anilbeesetti.nextplayer.core.model.ThemeConfig
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationBottomPadding
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelBottomBarVisibleSetter
@@ -73,6 +74,7 @@ import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelFabSetter
 import dev.anilbeesetti.nextplayer.core.ui.components.TopLevelFabState
 import dev.anilbeesetti.nextplayer.core.ui.components.UpdateAvailableDialog
 import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
+import dev.anilbeesetti.nextplayer.core.ui.display.ObserveAndApplyDisplayRefreshRate
 import dev.anilbeesetti.nextplayer.core.ui.extensions.openUriOrShowToast
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import dev.anilbeesetti.nextplayer.feature.player.hdr.ShizukuManager
@@ -149,6 +151,10 @@ class MainActivity : FragmentActivity() {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val pendingUpdateRelease by viewModel.pendingUpdateRelease.collectAsStateWithLifecycle()
             val shouldUseDarkTheme = shouldUseDarkTheme(state = state)
+
+            ObserveAndApplyDisplayRefreshRate(
+                refreshRate = shouldUseDisplayRefreshRate(state = state),
+            )
 
             LaunchedEffect(key1 = shouldUseDarkTheme) {
                 darkSystemBars = shouldUseDarkTheme
@@ -416,4 +422,10 @@ fun shouldUseHighContrastDarkTheme(state: MainActivityUiState): Boolean = when (
 fun shouldUseAppThemeColor(state: MainActivityUiState): AppThemeColor = when (state) {
     MainActivityUiState.Loading -> AppThemeColor.TEAL
     is MainActivityUiState.Success -> state.preferences.appThemeColor
+}
+
+@Composable
+fun shouldUseDisplayRefreshRate(state: MainActivityUiState): DisplayRefreshRate = when (state) {
+    MainActivityUiState.Loading -> DisplayRefreshRate.AUTO
+    is MainActivityUiState.Success -> state.preferences.displayRefreshRate
 }

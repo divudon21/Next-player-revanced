@@ -651,4 +651,10 @@
     <string name="shizuku_authorize_in_manager_toast">Allow Next Player inside Shizuku, then return.</string>
     <string name="shizuku_not_installed_toast">Install and start Shizuku to grant permission.</string>
     <string name="shizuku_update_required_toast">Update Shizuku to version 11 or higher.</string>
+    <string name="refresh_rate">Refresh rate</string>
+    <string name="refresh_rate_auto">Auto</string>
+    <string name="refresh_rate_hz">%1$d Hz</string>
+    <string name="refresh_rate_max_supported">Up to %1$d Hz</string>
+    <string name="refresh_rate_not_supported">Device not supported (%1$d Hz unavailable, max %2$d Hz)</string>
+    <string name="refresh_rate_mode_not_supported">Device not supported (%1$d Hz not available on this display)</string>
 </resources>
