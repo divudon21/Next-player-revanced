@@ -524,8 +524,10 @@ private fun AddTargetSelector(
                                 .semantics { role = Role.RadioButton },
                             shapes = when (index) {
                                 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+
                                 options.lastIndex ->
                                     ButtonGroupDefaults.connectedTrailingButtonShapes()
+
                                 else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                             },
                             colors = ToggleButtonDefaults.toggleButtonColors(),
@@ -753,10 +755,7 @@ private fun EditablePlayerButtonTile(
 }
 
 @Composable
-private fun RemovedPlayerButtonTile(
-    button: PlayerControlButton,
-    onAdd: () -> Unit,
-) {
+private fun RemovedPlayerButtonTile(button: PlayerControlButton, onAdd: () -> Unit) {
     val label = stringResource(id = button.labelRes)
     val addDescription = stringResource(
         id = R.string.player_layout_add_button_cd,
@@ -828,10 +827,7 @@ private fun RemovedPlayerButtonTile(
 }
 
 @Composable
-private fun PlayerButtonGlyph(
-    button: PlayerControlButton,
-    tint: Color,
-) {
+private fun PlayerButtonGlyph(button: PlayerControlButton, tint: Color) {
     when (button) {
         PlayerControlButton.DECODER -> Text(
             text = "HW",

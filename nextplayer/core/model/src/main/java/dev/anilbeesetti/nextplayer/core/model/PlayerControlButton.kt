@@ -74,10 +74,7 @@ data class PlayerControlLayout(
         )
     }
 
-    fun swapButtons(
-        first: PlayerControlButton,
-        second: PlayerControlButton,
-    ): PlayerControlLayout {
+    fun swapButtons(first: PlayerControlButton, second: PlayerControlButton): PlayerControlLayout {
         if (first == second) return this
         val clean = sanitized()
         val firstRegion = clean.regionOf(button = first) ?: return clean

@@ -16,11 +16,7 @@ import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 
 @OptIn(UnstableApi::class)
 @Composable
-fun PlayPauseButton(
-    modifier: Modifier = Modifier,
-    player: Player?,
-    compact: Boolean = false,
-) {
+fun PlayPauseButton(modifier: Modifier = Modifier, player: Player?, compact: Boolean = false) {
     val state = rememberPlayPauseButtonState(player = player)
     val icon = when (state.showPlay) {
         true -> painterResource(coreUiR.drawable.ic_play)
