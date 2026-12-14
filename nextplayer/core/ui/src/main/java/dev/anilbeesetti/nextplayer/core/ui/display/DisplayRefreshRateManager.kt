@@ -169,10 +169,8 @@ object DisplayRefreshRateManager {
             attrs.preferredDisplayModeId = request.preferredDisplayModeId
             changed = true
         }
-        val refreshRateChanged = Float.compare(
-            attrs.preferredRefreshRate,
-            request.preferredRefreshRate,
-        ) != 0
+        val refreshRateChanged =
+            attrs.preferredRefreshRate.compareTo(request.preferredRefreshRate) != 0
         if (refreshRateChanged) {
             attrs.preferredRefreshRate = request.preferredRefreshRate
             changed = true
