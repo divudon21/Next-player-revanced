@@ -140,7 +140,7 @@ jobs:
 
           ### Changelog
           - Enabled seeking on Matroska/WebM streams whose **Cues** index sits behind chained **SeekHead** entries by resolving nested **SeekHead** chains into an **IndexSeekMap**.
-          - Enabled fragmented MP4 multi-**sidx** index merging, constant-bitrate (CBR) seeking, and an expanded MPEG-TS PCR timestamp search window (2500 packets) in Media3 extractors.
+          - Enabled fragmented MP4 multi-**sidx** index merging, constant-bitrate (CBR) seeking, and an expanded MPEG-TS PCR timestamp search window (1500 packets) in Media3 extractors.
           - Retained a 30-second back-buffer in **DefaultLoadControl** so short backward seeks resolve instantaneously from buffered media.
           EOF
           )

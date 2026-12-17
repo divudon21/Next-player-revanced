@@ -1016,9 +1016,9 @@ class StreamExtractorsFactoryTest {
             putShort(360)
             putInt(0x00480000)
             putInt(0x00480000)
-            position(44)
+            position(40)
             putShort(1)
-            position(76)
+            position(74)
             putShort(24)
             putShort(-1)
         }.array() + avcC
@@ -1200,7 +1200,7 @@ class StreamExtractorsFactoryTest {
         "sidx",
         0,
         0,
-        ByteBuffer.allocate(28).apply {
+        ByteBuffer.allocate(32).apply {
             putInt(1)
             putInt(1000)
             putInt(earliestPresentationTime)

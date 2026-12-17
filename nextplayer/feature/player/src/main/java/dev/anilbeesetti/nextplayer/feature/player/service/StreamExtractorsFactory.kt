@@ -15,21 +15,19 @@ import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
-import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.extractor.ts.TsExtractor
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegSubtitleExtractorsFactory
 import java.io.EOFException
 import java.io.IOException
 import java.io.InterruptedIOException
 
-internal const val TS_TIMESTAMP_SEARCH_BYTES = 2500 * TsExtractor.TS_PACKET_SIZE
+internal const val TS_TIMESTAMP_SEARCH_BYTES = 1500 * TsExtractor.TS_PACKET_SIZE
 
 @UnstableApi
 internal fun createConfiguredDefaultExtractorsFactory(): DefaultExtractorsFactory =
     DefaultExtractorsFactory()
         .setFragmentedMp4ExtractorFlags(FragmentedMp4Extractor.FLAG_MERGE_FRAGMENTED_SIDX)
         .setConstantBitrateSeekingEnabled(true)
-        .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS)
         .setTsExtractorTimestampSearchBytes(TS_TIMESTAMP_SEARCH_BYTES)
 
 @UnstableApi
