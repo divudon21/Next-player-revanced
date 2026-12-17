@@ -70,6 +70,63 @@ jobs:
           restore-keys: |
             robolectric-m2-${{ runner.os }}-
 
+      - name: Pre-fetch Robolectric SDK jars
+        run: |
+          set -e
+          M2_DIR="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
+          VERSIONS="
+            7.0.0_r1-robolectric-r1-i7
+            9-robolectric-4913185-2-i7
+            10-robolectric-5803371-i7
+            11-robolectric-6757853-i7
+            14-robolectric-10818077-i7
+            15-robolectric-13954326-i7
+            16-robolectric-13921718-i7
+          "
+          REPOS="
+            https://maven-central.storage-download.googleapis.com/maven2
+            https://repo.maven.apache.org/maven2
+            https://repo1.maven.org/maven2
+          "
+          for ver in $VERSIONS; do
+            dir="$M2_DIR/$ver"
+            jar="$dir/android-all-instrumented-$ver.jar"
+            if [ -s "$jar" ]; then
+              echo "Cached $ver"
+              continue
+            fi
+            mkdir -p "$dir"
+            tmp_jar="$(mktemp)"
+            tmp_sha="$(mktemp)"
+            fetched=false
+            for repo in $REPOS; do
+              base_url="$repo/org/robolectric/android-all-instrumented/$ver/android-all-instrumented-$ver.jar"
+              hash_algo=""
+              if curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 -A "Mozilla/5.0" "$base_url.sha512" -o "$tmp_sha"; then
+                hash_algo="sha512"
+              elif curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 -A "Mozilla/5.0" "$base_url.sha1" -o "$tmp_sha"; then
+                hash_algo="sha1"
+              fi
+              if [ -n "$hash_algo" ] &&
+                 curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 -A "Mozilla/5.0" "$base_url" -o "$tmp_jar"; then
+                expected="$(tr -d '[:space:]' < "$tmp_sha")"
+                actual="$("${hash_algo}sum" "$tmp_jar" | awk '{print $1}')"
+                if [ -n "$expected" ] && [ "$expected" = "$actual" ]; then
+                  mv "$tmp_jar" "$jar"
+                  mv "$tmp_sha" "$jar.$hash_algo"
+                  echo "Pre-fetched $ver from $repo ($hash_algo verified)"
+                  fetched=true
+                  break
+                fi
+              fi
+            done
+            rm -f "$tmp_jar" "$tmp_sha"
+            if [ "$fetched" != "true" ]; then
+              echo "Failed to pre-fetch Robolectric SDK $ver"
+              exit 1
+            fi
+          done
+
       - name: Run ktlintCheck
         working-directory: nextplayer
         run: |
