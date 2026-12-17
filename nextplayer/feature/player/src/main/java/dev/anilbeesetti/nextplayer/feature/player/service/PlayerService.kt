@@ -30,6 +30,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.DecoderCounters
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -1077,6 +1078,14 @@ class PlayerService : MediaSessionService() {
         val player = ExoPlayer.Builder(applicationContext)
             .setRenderersFactory(renderersFactory)
             .setTrackSelector(trackSelector)
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBackBuffer(
+                        BACK_BUFFER_DURATION_MS,
+                        true,
+                    )
+                    .build(),
+            )
             .setMediaSourceFactory(
                 ExternalAudioMediaSourceFactory(
                     ApiMediaSourceFactory(
@@ -1700,6 +1709,7 @@ private val DecoderTrackType.mediaTrackType: Int
         DecoderTrackType.AUDIO -> C.TRACK_TYPE_AUDIO
     }
 
+private const val BACK_BUFFER_DURATION_MS = 30_000
 private const val DECODER_RESTART_WINDOW_MS = 5_000L
 private const val DECODER_LOG_TAG = "Decoder"
 private const val MAX_SESSION_ARTWORK_SIZE = 500

@@ -62,17 +62,98 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Cache Robolectric SDK jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-m2-${{ runner.os }}-${{ hashFiles('nextplayer/gradle/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-m2-${{ runner.os }}-
+
+      - name: Pre-fetch Robolectric SDK jars
+        run: |
+          set -e
+          M2_DIR="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
+          VERSIONS="
+            7.0.0_r1-robolectric-r1-i7
+            9-robolectric-4913185-2-i7
+            10-robolectric-5803371-i7
+            11-robolectric-6757853-i7
+            14-robolectric-10818077-i7
+            15-robolectric-13954326-i7
+            16-robolectric-13921718-i7
+          "
+          REPOS="
+            https://maven-central.storage-download.googleapis.com/maven2
+            https://repo.maven.apache.org/maven2
+            https://repo1.maven.org/maven2
+          "
+          for ver in $VERSIONS; do
+            dir="$M2_DIR/$ver"
+            jar="$dir/android-all-instrumented-$ver.jar"
+            if [ -s "$jar" ]; then
+              echo "Cached $ver"
+              continue
+            fi
+            mkdir -p "$dir"
+            tmp_jar="$(mktemp)"
+            tmp_sha="$(mktemp)"
+            fetched=false
+            for repo in $REPOS; do
+              base_url="$repo/org/robolectric/android-all-instrumented/$ver/android-all-instrumented-$ver.jar"
+              hash_algo=""
+              if curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 -A "Mozilla/5.0" "$base_url.sha512" -o "$tmp_sha"; then
+                hash_algo="sha512"
+              elif curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 -A "Mozilla/5.0" "$base_url.sha1" -o "$tmp_sha"; then
+                hash_algo="sha1"
+              fi
+              if [ -n "$hash_algo" ] &&
+                 curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 -A "Mozilla/5.0" "$base_url" -o "$tmp_jar"; then
+                expected="$(tr -d '[:space:]' < "$tmp_sha")"
+                actual="$("${hash_algo}sum" "$tmp_jar" | awk '{print $1}')"
+                if [ -n "$expected" ] && [ "$expected" = "$actual" ]; then
+                  mv "$tmp_jar" "$jar"
+                  mv "$tmp_sha" "$jar.$hash_algo"
+                  echo "Pre-fetched $ver from $repo ($hash_algo verified)"
+                  fetched=true
+                  break
+                fi
+              fi
+            done
+            rm -f "$tmp_jar" "$tmp_sha"
+            if [ "$fetched" != "true" ]; then
+              echo "Failed to pre-fetch Robolectric SDK $ver"
+              exit 1
+            fi
+          done
+
+      - name: Configure Gradle mirror
+        run: |
+          cat <<'EOF' > /tmp/gradle-maven-mirror.gradle
+          gradle.beforeSettings { settings ->
+              def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+              settings.pluginManagement.repositories.maven {
+                  name = "MavenCentralGcsMirror"
+                  url = mirrorUrl
+              }
+              settings.dependencyResolutionManagement.repositories.maven {
+                  name = "MavenCentralGcsMirror"
+                  url = mirrorUrl
+              }
+          }
+          EOF
+
       - name: Run ktlintCheck
         working-directory: nextplayer
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew ktlintCheck --continue --no-configuration-cache > /tmp/ktlint.log 2>&1
+          ./gradlew ktlintCheck --continue --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/ktlint.log 2>&1
           STATUS=$?
           cat /tmp/ktlint.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            grep -v "^> Task " /tmp/ktlint.log | grep -E "(\.kt|\.kts):[0-9]+(:[0-9]+)?|\(.*:.*\)|Execution failed|FAILURE:|> " | tail -n 60 | while IFS= read -r line; do
+            grep -v "^> Task " /tmp/ktlint.log | grep -E "(\.kt|\.kts):[0-9]+(:[0-9]+)?|\(.*:.*\)|Execution failed|FAILURE:|Could not|status code|429|Caused by:|> " | tail -n 60 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
@@ -82,12 +163,12 @@ jobs:
         working-directory: nextplayer
         run: |
           set +e
-          ./gradlew test --continue --no-configuration-cache > /tmp/test.log 2>&1
+          ./gradlew test --continue --no-configuration-cache --no-parallel --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/test.log 2>&1
           STATUS=$?
           cat /tmp/test.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            grep -E " > .* FAILED$|^e: |Execution failed for task|^\* What went wrong:|^    > " /tmp/test.log | head -n 10 | while IFS= read -r line; do
+            grep -E " > .* FAILED$|Exception|AssertionError|Caused by:|^e: |Execution failed for task|^\* What went wrong:|^    > " /tmp/test.log | head -n 25 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
@@ -96,7 +177,7 @@ jobs:
       - name: Build APKs (arm64-v8a, armeabi-v7a, x86_64, universal)
         working-directory: nextplayer
         run: |
-          ./gradlew :app:assembleRelease-with-debug-signing --stacktrace --no-configuration-cache
+          ./gradlew :app:assembleRelease-with-debug-signing --stacktrace --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
 
       - name: Collect APKs
         run: |
@@ -124,7 +205,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
               echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
@@ -139,10 +220,9 @@ jobs:
           ## NextPlayer ${VERSION_NAME} (build ${VERSION_CODE})
 
           ### Changelog
-          - Added an interactive **Player layout** editor in **Settings -> Player** allowing users to swap and reorder buttons across player control bars, remove buttons using the top-right **-** badge, and re-add removed buttons back into any bar or their default position.
-          - Updated **DRM scheme** in **Headers & DRM** to use the segmented control style matching **Stream format**.
-          - Removed the redundant `"Enter a network URL:"` prompt text above the URL input field in **Network Stream**.
-          - Replaced the **Resume** popup dialog in **Settings -> Player** with an inline expandable preference card.
+          - Enabled seeking on Matroska/WebM streams whose **Cues** index sits behind chained **SeekHead** entries by resolving nested **SeekHead** chains into an **IndexSeekMap**.
+          - Enabled fragmented MP4 multi-**sidx** index merging, constant-bitrate (CBR) seeking, and an expanded MPEG-TS PCR timestamp search window (1500 packets) in Media3 extractors.
+          - Retained a 30-second back-buffer in **DefaultLoadControl** so short backward seeks resolve instantaneously from buffered media.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then

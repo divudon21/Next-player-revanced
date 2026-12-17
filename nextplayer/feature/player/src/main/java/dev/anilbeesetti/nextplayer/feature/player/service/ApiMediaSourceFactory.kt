@@ -20,7 +20,6 @@ import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.utils.apiHeaders
 import dev.anilbeesetti.nextplayer.feature.player.utils.streamPlaybackSpec
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegMediaSourceFactory
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegSubtitleExtractorsFactory
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.withFfmpegSubtitles
 import java.util.Locale
 
@@ -32,6 +31,7 @@ internal class ApiMediaSourceFactory(
         StreamHttpClientFactory::createHttpDataSourceFactory,
 ) : MediaSource.Factory by DefaultMediaSourceFactory(
     context,
+    createStreamExtractorsFactory(),
 ).setDataSourceFactory(dataSourceFactory) {
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
         val mergedHeaders = HttpHeaderSanitizer.mergeHeaders(
@@ -48,7 +48,7 @@ internal class ApiMediaSourceFactory(
         }
         return DefaultMediaSourceFactory(
             context,
-            FfmpegSubtitleExtractorsFactory(),
+            createStreamExtractorsFactory(),
         )
             .setDataSourceFactory(sources)
             .setDrmSessionManagerProvider(
