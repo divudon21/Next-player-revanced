@@ -127,17 +127,33 @@ jobs:
             fi
           done
 
+      - name: Configure Gradle mirror
+        run: |
+          cat <<'EOF' > /tmp/gradle-maven-mirror.gradle
+          gradle.beforeSettings { settings ->
+              def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+              settings.pluginManagement.repositories.maven {
+                  name = "MavenCentralGcsMirror"
+                  url = mirrorUrl
+              }
+              settings.dependencyResolutionManagement.repositories.maven {
+                  name = "MavenCentralGcsMirror"
+                  url = mirrorUrl
+              }
+          }
+          EOF
+
       - name: Run ktlintCheck
         working-directory: nextplayer
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew ktlintCheck --continue --no-configuration-cache > /tmp/ktlint.log 2>&1
+          ./gradlew ktlintCheck --continue --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/ktlint.log 2>&1
           STATUS=$?
           cat /tmp/ktlint.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            grep -v "^> Task " /tmp/ktlint.log | grep -E "(\.kt|\.kts):[0-9]+(:[0-9]+)?|\(.*:.*\)|Execution failed|FAILURE:|> " | tail -n 60 | while IFS= read -r line; do
+            grep -v "^> Task " /tmp/ktlint.log | grep -E "(\.kt|\.kts):[0-9]+(:[0-9]+)?|\(.*:.*\)|Execution failed|FAILURE:|Could not|status code|429|Caused by:|> " | tail -n 60 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
@@ -147,7 +163,7 @@ jobs:
         working-directory: nextplayer
         run: |
           set +e
-          ./gradlew test --continue --no-configuration-cache --no-parallel > /tmp/test.log 2>&1
+          ./gradlew test --continue --no-configuration-cache --no-parallel --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/test.log 2>&1
           STATUS=$?
           cat /tmp/test.log
           set -e
@@ -161,7 +177,7 @@ jobs:
       - name: Build APKs (arm64-v8a, armeabi-v7a, x86_64, universal)
         working-directory: nextplayer
         run: |
-          ./gradlew :app:assembleRelease-with-debug-signing --stacktrace --no-configuration-cache
+          ./gradlew :app:assembleRelease-with-debug-signing --stacktrace --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
 
       - name: Collect APKs
         run: |
