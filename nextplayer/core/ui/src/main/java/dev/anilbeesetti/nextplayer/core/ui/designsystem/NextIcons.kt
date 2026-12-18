@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.CropLandscape
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.MoreHoriz
@@ -162,6 +163,7 @@ object NextIcons {
     val Headset = Icons.Rounded.Headset
     val HeadsetOff = Icons.Rounded.HeadsetOff
     val Info = Icons.Rounded.Info
+    val InfoOutline = Icons.Outlined.Info
     val Home = Icons.Rounded.Home
     val HomeOutline = Icons.Outlined.Home
     val Network = Icons.Rounded.Lan

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.swipe
 import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakePreferencesRepository
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
+import dev.anilbeesetti.nextplayer.core.model.PlayerLayoutRegion
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import org.junit.Assert.assertEquals
@@ -145,6 +146,52 @@ class PlayerLayoutScreenTest {
         assertTrue(PlayerControlButton.LOCK in repository.playerPreferences.value.topControlButtons)
         assertFalse(
             PlayerControlButton.LOCK in repository.playerPreferences.value.bottomControlButtons,
+        )
+    }
+
+    @Test
+    fun draggingInfoButtonAboveSeekbarEndPlacesItInSeekbarTopEndRegion() {
+        val repository = FakePreferencesRepository()
+        val viewModel = PlayerLayoutViewModel(
+            preferencesRepository = repository,
+            output = PlayerLayoutViewModel.Output(navigateUp = {}),
+        )
+
+        composeRule.setContent {
+            NextPlayerTheme {
+                PlayerLayoutScreen(viewModel = viewModel)
+            }
+        }
+
+        val infoLabel = composeRule.activity.getString(R.string.player_layout_button_info)
+        val speedLabel = composeRule.activity.getString(R.string.player_layout_button_speed)
+
+        val infoBounds = composeRule.onNodeWithContentDescription(infoLabel)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val speedBounds = composeRule.onNodeWithContentDescription(speedLabel)
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+        composeRule.onNodeWithContentDescription(infoLabel).performTouchInput {
+            swipe(
+                start = center,
+                end = Offset(
+                    x = center.x + (speedBounds.center.x - infoBounds.center.x),
+                    y = center.y + (speedBounds.center.y - infoBounds.center.y),
+                ),
+                durationMillis = 300L,
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            PlayerControlButton.INFO in
+                repository.playerPreferences.value.seekbarTopEndControlButtons,
+        )
+        assertEquals(
+            PlayerLayoutRegion.SEEKBAR_TOP_END,
+            viewModel.state.value.layout.regionOf(PlayerControlButton.INFO),
         )
     }
 }

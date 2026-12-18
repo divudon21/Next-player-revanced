@@ -47,6 +47,8 @@ data class PlayerPreferences(
     val topControlButtons: List<PlayerControlButton> = PlayerControlLayout.DEFAULT_TOP_BUTTONS,
     val middleControlButtons: List<PlayerControlButton> =
         PlayerControlLayout.DEFAULT_MIDDLE_BUTTONS,
+    val seekbarTopEndControlButtons: List<PlayerControlButton> =
+        PlayerControlLayout.DEFAULT_SEEKBAR_TOP_END_BUTTONS,
     val bottomControlButtons: List<PlayerControlButton> =
         PlayerControlLayout.DEFAULT_BOTTOM_BUTTONS,
 

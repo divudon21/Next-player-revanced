@@ -3,6 +3,7 @@ package dev.anilbeesetti.nextplayer.settings.backup
 import dev.anilbeesetti.nextplayer.core.model.ApplicationPreferences
 import dev.anilbeesetti.nextplayer.core.model.NetworkConnection
 import dev.anilbeesetti.nextplayer.core.model.NetworkProtocol
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerializationException
@@ -97,23 +98,42 @@ internal class SettingsBackupCodec(private val subtitleEncodings: Set<String>) {
         applicationPreferences: ApplicationPreferences,
         playerPreferences: PlayerPreferences,
         networkConnections: List<NetworkConnection>,
-    ): ImportedSettings = ImportedSettings(
-        applicationPreferences = merge(
-            applicationPreferences,
-            content["applicationPreferences"],
-        ),
-        playerPreferences = merge(
+    ): ImportedSettings {
+        val playerFields = content["playerPreferences"] as? JsonObject
+        val mergedPlayer = merge(
             playerPreferences,
-            content["playerPreferences"],
-        ),
-        networkConnections = mergeConnections(
-            content["networkConnections"],
-            networkConnections,
-        ),
-        sshKeys = (content["sshKeys"] as? JsonObject).orEmpty().mapNotNull { (name, value) ->
-            (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { name to it }
-        }.toMap(),
-    )
+            playerFields,
+        )
+        val hasControlLayoutFields = playerFields != null && (
+            "topControlButtons" in playerFields ||
+                "middleControlButtons" in playerFields ||
+                "seekbarTopEndControlButtons" in playerFields ||
+                "bottomControlButtons" in playerFields
+            )
+        val normalizedPlayer = if (hasControlLayoutFields) {
+            PlayerControlLayout.migrateLegacyPreferences(
+                preferences = mergedPlayer,
+                hasSeekbarTopEndField = "seekbarTopEndControlButtons" in playerFields,
+                hasBottomField = "bottomControlButtons" in playerFields,
+            )
+        } else {
+            mergedPlayer
+        }
+        return ImportedSettings(
+            applicationPreferences = merge(
+                applicationPreferences,
+                content["applicationPreferences"],
+            ),
+            playerPreferences = normalizedPlayer,
+            networkConnections = mergeConnections(
+                content["networkConnections"],
+                networkConnections,
+            ),
+            sshKeys = (content["sshKeys"] as? JsonObject).orEmpty().mapNotNull { (name, value) ->
+                (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { name to it }
+            }.toMap(),
+        )
+    }
 
     private fun mergeConnections(
         fields: JsonElement?,

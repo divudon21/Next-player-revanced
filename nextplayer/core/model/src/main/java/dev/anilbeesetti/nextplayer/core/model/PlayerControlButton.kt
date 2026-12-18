@@ -20,24 +20,28 @@ enum class PlayerControlButton {
     SHUFFLE,
     PLAYBACK_SPEED,
     ROTATE,
+    INFO,
 }
 
 @Serializable
 enum class PlayerLayoutRegion {
     TOP,
     MIDDLE,
+    SEEKBAR_TOP_END,
     BOTTOM,
 }
 
 data class PlayerControlLayout(
     val topButtons: List<PlayerControlButton> = DEFAULT_TOP_BUTTONS,
     val middleButtons: List<PlayerControlButton> = DEFAULT_MIDDLE_BUTTONS,
+    val seekbarTopEndButtons: List<PlayerControlButton> = DEFAULT_SEEKBAR_TOP_END_BUTTONS,
     val bottomButtons: List<PlayerControlButton> = DEFAULT_BOTTOM_BUTTONS,
 ) {
     val allPlacedButtons: Set<PlayerControlButton>
         get() = buildSet {
             addAll(topButtons)
             addAll(middleButtons)
+            addAll(seekbarTopEndButtons)
             addAll(bottomButtons)
         }
 
@@ -50,11 +54,13 @@ data class PlayerControlLayout(
     val isDefault: Boolean
         get() = topButtons == DEFAULT_TOP_BUTTONS &&
             middleButtons == DEFAULT_MIDDLE_BUTTONS &&
+            seekbarTopEndButtons == DEFAULT_SEEKBAR_TOP_END_BUTTONS &&
             bottomButtons == DEFAULT_BOTTOM_BUTTONS
 
     fun regionOf(button: PlayerControlButton): PlayerLayoutRegion? = when (button) {
         in topButtons -> PlayerLayoutRegion.TOP
         in middleButtons -> PlayerLayoutRegion.MIDDLE
+        in seekbarTopEndButtons -> PlayerLayoutRegion.SEEKBAR_TOP_END
         in bottomButtons -> PlayerLayoutRegion.BOTTOM
         else -> null
     }
@@ -62,6 +68,7 @@ data class PlayerControlLayout(
     fun buttonsFor(region: PlayerLayoutRegion): List<PlayerControlButton> = when (region) {
         PlayerLayoutRegion.TOP -> topButtons
         PlayerLayoutRegion.MIDDLE -> middleButtons
+        PlayerLayoutRegion.SEEKBAR_TOP_END -> seekbarTopEndButtons
         PlayerLayoutRegion.BOTTOM -> bottomButtons
     }
 
@@ -70,6 +77,7 @@ data class PlayerControlLayout(
         return PlayerControlLayout(
             topButtons = topButtons.filter { seen.add(it) },
             middleButtons = middleButtons.filter { seen.add(it) },
+            seekbarTopEndButtons = seekbarTopEndButtons.filter { seen.add(it) },
             bottomButtons = bottomButtons.filter { seen.add(it) },
         )
     }
@@ -149,6 +157,7 @@ data class PlayerControlLayout(
         return PlayerControlLayout(
             topButtons = clean.topButtons.filterNot { it == button },
             middleButtons = clean.middleButtons.filterNot { it == button },
+            seekbarTopEndButtons = clean.seekbarTopEndButtons.filterNot { it == button },
             bottomButtons = clean.bottomButtons.filterNot { it == button },
         )
     }
@@ -192,6 +201,7 @@ data class PlayerControlLayout(
     ): PlayerControlLayout = when (region) {
         PlayerLayoutRegion.TOP -> copy(topButtons = buttons)
         PlayerLayoutRegion.MIDDLE -> copy(middleButtons = buttons)
+        PlayerLayoutRegion.SEEKBAR_TOP_END -> copy(seekbarTopEndButtons = buttons)
         PlayerLayoutRegion.BOTTOM -> copy(bottomButtons = buttons)
     }
 
@@ -210,7 +220,22 @@ data class PlayerControlLayout(
             PlayerControlButton.NEXT,
         )
 
+        val DEFAULT_SEEKBAR_TOP_END_BUTTONS: List<PlayerControlButton> = listOf(
+            PlayerControlButton.PLAYBACK_SPEED,
+            PlayerControlButton.ROTATE,
+        )
+
         val DEFAULT_BOTTOM_BUTTONS: List<PlayerControlButton> = listOf(
+            PlayerControlButton.LOCK,
+            PlayerControlButton.VIDEO_CONTENT_SCALE,
+            PlayerControlButton.PIP,
+            PlayerControlButton.BACKGROUND_PLAY,
+            PlayerControlButton.LOOP,
+            PlayerControlButton.SHUFFLE,
+            PlayerControlButton.INFO,
+        )
+
+        val LEGACY_DEFAULT_BOTTOM_BUTTONS: List<PlayerControlButton> = listOf(
             PlayerControlButton.LOCK,
             PlayerControlButton.VIDEO_CONTENT_SCALE,
             PlayerControlButton.PIP,
@@ -226,8 +251,63 @@ data class PlayerControlLayout(
         fun from(preferences: PlayerPreferences): PlayerControlLayout = PlayerControlLayout(
             topButtons = preferences.topControlButtons,
             middleButtons = preferences.middleControlButtons,
+            seekbarTopEndButtons = preferences.seekbarTopEndControlButtons,
             bottomButtons = preferences.bottomControlButtons,
         ).sanitized()
+
+        fun migrateLegacyPreferences(
+            preferences: PlayerPreferences,
+            hasSeekbarTopEndField: Boolean,
+            hasBottomField: Boolean,
+        ): PlayerPreferences {
+            if (hasSeekbarTopEndField) {
+                val clean = from(preferences = preferences)
+                return preferences.copy(
+                    topControlButtons = clean.topButtons,
+                    middleControlButtons = clean.middleButtons,
+                    seekbarTopEndControlButtons = clean.seekbarTopEndButtons,
+                    bottomControlButtons = clean.bottomButtons,
+                )
+            }
+            if (!hasBottomField ||
+                preferences.bottomControlButtons == LEGACY_DEFAULT_BOTTOM_BUTTONS
+            ) {
+                val upgraded = PlayerControlLayout(
+                    topButtons = preferences.topControlButtons,
+                    middleButtons = preferences.middleControlButtons,
+                    seekbarTopEndButtons = DEFAULT_SEEKBAR_TOP_END_BUTTONS,
+                    bottomButtons = DEFAULT_BOTTOM_BUTTONS,
+                ).sanitized()
+                return preferences.copy(
+                    topControlButtons = upgraded.topButtons,
+                    middleControlButtons = upgraded.middleButtons,
+                    seekbarTopEndControlButtons = upgraded.seekbarTopEndButtons,
+                    bottomControlButtons = upgraded.bottomButtons,
+                )
+            }
+            val existingPlaced = buildSet {
+                addAll(preferences.topControlButtons)
+                addAll(preferences.middleControlButtons)
+                addAll(preferences.bottomControlButtons)
+            }
+            val updatedBottom = if (PlayerControlButton.INFO in existingPlaced) {
+                preferences.bottomControlButtons
+            } else {
+                preferences.bottomControlButtons + PlayerControlButton.INFO
+            }
+            val clean = PlayerControlLayout(
+                topButtons = preferences.topControlButtons,
+                middleButtons = preferences.middleControlButtons,
+                seekbarTopEndButtons = emptyList(),
+                bottomButtons = updatedBottom,
+            ).sanitized()
+            return preferences.copy(
+                topControlButtons = clean.topButtons,
+                middleControlButtons = clean.middleButtons,
+                seekbarTopEndControlButtons = clean.seekbarTopEndButtons,
+                bottomControlButtons = clean.bottomButtons,
+            )
+        }
     }
 }
 
@@ -245,13 +325,16 @@ val PlayerControlButton.defaultRegion: PlayerLayoutRegion
         PlayerControlButton.NEXT,
         -> PlayerLayoutRegion.MIDDLE
 
+        PlayerControlButton.PLAYBACK_SPEED,
+        PlayerControlButton.ROTATE,
+        -> PlayerLayoutRegion.SEEKBAR_TOP_END
+
         PlayerControlButton.LOCK,
         PlayerControlButton.VIDEO_CONTENT_SCALE,
         PlayerControlButton.PIP,
         PlayerControlButton.BACKGROUND_PLAY,
         PlayerControlButton.LOOP,
         PlayerControlButton.SHUFFLE,
-        PlayerControlButton.PLAYBACK_SPEED,
-        PlayerControlButton.ROTATE,
+        PlayerControlButton.INFO,
         -> PlayerLayoutRegion.BOTTOM
     }

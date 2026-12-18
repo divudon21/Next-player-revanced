@@ -5,6 +5,8 @@ import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakeMediaRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakePreferencesRepository
 import dev.anilbeesetti.nextplayer.core.domain.GetSortedPlaylistUseCase
 import dev.anilbeesetti.nextplayer.core.domain.GetSortedVideosUseCase
+import dev.anilbeesetti.nextplayer.core.model.MediaInfo
+import dev.anilbeesetti.nextplayer.core.model.Video
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderServiceState
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +20,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -30,12 +33,12 @@ import org.robolectric.RuntimeEnvironment
 class PlayerViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val preferences = FakePreferencesRepository()
+    private val mediaRepository = FakeMediaRepository()
     private lateinit var viewModel: PlayerViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher = dispatcher)
-        val mediaRepository = FakeMediaRepository()
         viewModel = PlayerViewModel(
             mediaRepository = mediaRepository,
             preferencesRepository = preferences,
@@ -127,5 +130,36 @@ class PlayerViewModelTest {
             viewModel.onAction(action = PlayerAction.ToggleTimeDisplay)
             runCurrent()
             assertTrue(viewModel.state.value.playerPreferences.showRemainingTime)
+        }
+
+    @Test
+    fun `loadMediaInfo updates state for active uri and clears stale info when uri changes`() =
+        runTest(context = dispatcher) {
+            val infoA = MediaInfo(
+                video = Video(
+                    id = 1L,
+                    path = "/movies/sample_a.mkv",
+                    parentPath = "/movies",
+                    duration = 120_000L,
+                    uriString = "content://media/1",
+                    nameWithExtension = "sample_a.mkv",
+                    width = 1920,
+                    height = 1080,
+                    size = 10_000L,
+                    format = "Matroska",
+                ),
+            )
+            mediaRepository.mediaInfoByUri["content://media/1"] = infoA
+
+            viewModel.onAction(PlayerAction.LoadMediaInfo(uri = "content://media/1"))
+            runCurrent()
+            assertEquals(
+                infoA,
+                viewModel.state.value.mediaInfo,
+            )
+
+            viewModel.onAction(PlayerAction.LoadMediaInfo(uri = "content://media/2"))
+            runCurrent()
+            assertNull(viewModel.state.value.mediaInfo)
         }
 }

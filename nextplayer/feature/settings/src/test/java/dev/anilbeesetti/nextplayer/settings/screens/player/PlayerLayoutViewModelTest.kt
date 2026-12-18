@@ -167,4 +167,33 @@ class PlayerLayoutViewModelTest {
             viewModel.state.value.layout.regionOf(PlayerControlButton.LOCK),
         )
     }
+
+    @Test
+    fun movingInfoToSeekbarTopEndPersistsAcrossPreferences() = runTest(context = dispatcher) {
+        val viewModel = PlayerLayoutViewModel(
+            preferencesRepository = repository,
+            output = PlayerLayoutViewModel.Output(navigateUp = {}),
+        )
+
+        viewModel.onAction(
+            PlayerLayoutUiEvent.SelectOrSwapButton(button = PlayerControlButton.INFO),
+        )
+        viewModel.onAction(
+            PlayerLayoutUiEvent.MoveSelectedToRegion(region = PlayerLayoutRegion.SEEKBAR_TOP_END),
+        )
+        advanceUntilIdle()
+
+        assertEquals(
+            PlayerLayoutRegion.SEEKBAR_TOP_END,
+            viewModel.state.value.layout.regionOf(PlayerControlButton.INFO),
+        )
+        assertTrue(
+            PlayerControlButton.INFO in
+                repository.playerPreferences.value.seekbarTopEndControlButtons,
+        )
+        assertEquals(
+            viewModel.state.value.layout.bottomButtons,
+            repository.playerPreferences.value.bottomControlButtons,
+        )
+    }
 }

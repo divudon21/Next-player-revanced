@@ -7,6 +7,7 @@ import dev.anilbeesetti.nextplayer.core.data.repository.MediaRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
 import dev.anilbeesetti.nextplayer.core.domain.GetSortedPlaylistUseCase
 import dev.anilbeesetti.nextplayer.core.model.LoopMode
+import dev.anilbeesetti.nextplayer.core.model.MediaInfo
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import dev.anilbeesetti.nextplayer.core.model.Video
 import dev.anilbeesetti.nextplayer.core.model.VideoContentScale
@@ -15,6 +16,7 @@ import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderServiceState
 import dev.anilbeesetti.nextplayer.feature.player.state.SubtitleOptionsEvent
 import dev.anilbeesetti.nextplayer.feature.player.state.VideoZoomEvent
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +49,9 @@ class PlayerViewModel(
         ),
     )
     override val state: StateFlow<PlayerUiState> = stateInternal.asStateFlow()
+
+    private var mediaInfoJob: Job? = null
+    private var loadedMediaInfoUri: String? = null
 
     init {
         viewModelScope.launch {
@@ -91,10 +96,31 @@ class PlayerViewModel(
             is PlayerAction.OnVideoZoomEvent -> onVideoZoomEvent(action.event)
 
             is PlayerAction.OnSubtitleOptionEvent -> onSubtitleOptionEvent(action.event)
+
+            is PlayerAction.LoadMediaInfo -> loadMediaInfo(uri = action.uri)
         }
     }
 
     suspend fun getPlaylistFromUri(uri: Uri): List<Video> = getSortedPlaylistUseCase.invoke(uri)
+
+    private fun loadMediaInfo(uri: String) {
+        if (uri.isBlank()) {
+            mediaInfoJob?.cancel()
+            loadedMediaInfoUri = null
+            stateInternal.update { it.copy(mediaInfo = null) }
+            return
+        }
+        if (loadedMediaInfoUri == uri && stateInternal.value.mediaInfo != null) return
+        mediaInfoJob?.cancel()
+        loadedMediaInfoUri = uri
+        stateInternal.update { it.copy(mediaInfo = null) }
+        mediaInfoJob = viewModelScope.launch {
+            val info = mediaRepository.getMediaInfo(uri = uri)
+            if (loadedMediaInfoUri == uri) {
+                stateInternal.update { it.copy(mediaInfo = info) }
+            }
+        }
+    }
 
     private fun updateVideoZoom(uri: String, zoom: Float) {
         viewModelScope.launch {
@@ -196,6 +222,7 @@ data class PlayerUiState(
     val playerPreferences: PlayerPreferences = PlayerPreferences(),
     val playWhenReady: Boolean = true,
     val decoderServiceState: DecoderServiceState = DecoderServiceState(),
+    val mediaInfo: MediaInfo? = null,
 )
 
 sealed interface PlayerAction {
@@ -214,4 +241,5 @@ sealed interface PlayerAction {
     data object ToggleTimeDisplay : PlayerAction
     data class OnVideoZoomEvent(val event: VideoZoomEvent) : PlayerAction
     data class OnSubtitleOptionEvent(val event: SubtitleOptionsEvent) : PlayerAction
+    data class LoadMediaInfo(val uri: String) : PlayerAction
 }

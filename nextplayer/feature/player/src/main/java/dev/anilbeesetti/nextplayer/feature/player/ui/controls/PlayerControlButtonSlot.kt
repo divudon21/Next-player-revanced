@@ -45,6 +45,7 @@ data class PlayerControlActions(
     val onPictureInPictureClick: () -> Unit = {},
     val onPlayInBackgroundClick: () -> Unit = {},
     val onPlaybackSpeedClick: () -> Unit = {},
+    val onInfoClick: () -> Unit = {},
 )
 
 @OptIn(UnstableApi::class)
@@ -228,6 +229,19 @@ fun PlayerControlButtonItem(
 
         PlayerControlButton.ROTATE -> {
             RotateButton(modifier = modifier)
+        }
+
+        PlayerControlButton.INFO -> {
+            val description = stringResource(R.string.info)
+            PlayerButton(
+                modifier = modifier.semantics { contentDescription = description },
+                onClick = actions.onInfoClick,
+            ) {
+                Icon(
+                    imageVector = NextIcons.InfoOutline,
+                    contentDescription = null,
+                )
+            }
         }
     }
 }

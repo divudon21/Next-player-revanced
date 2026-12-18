@@ -205,7 +205,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
               echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
@@ -221,7 +221,9 @@ jobs:
 
           ### Changelog
           - Added **Back-buffer** setting in **Settings -> Player** (`0–300 s`, default `30 s`) with an inline reset-to-default action, backup serialization/validation, and **PlayerService** `DefaultLoadControl` integration.
-          - Redesigned **Settings -> Player -> Player layout** as an immersive fullscreen landscape player-style editor over the preview frame, matching the live player HUD with drag-and-drop reordering/moving/removal, tap-to-select/swap editing, and an inline Removed tray + reset control.
+          - Redesigned **Settings -> Player -> Player layout** as an immersive fullscreen landscape player-style editor over the preview frame, with drag-and-drop reordering/moving/removal, tap-to-select/swap editing, an inline Removed tray + reset control, and an editable **Seekbar** (`above seekbar end`) region defaulting to **Playback speed** (`1.0`) and **Rotate** on wide layouts while folding cleanly on compact screens.
+          - Added the **Info** player control button (placed in the bottom bar by default) and an in-player **Media info** panel displaying File metadata, Video stream details (codec, dynamic range HDR/SDR, resolution, frame rate, bitrate, active decoder), Audio tracks, and Subtitle tracks.
+          - Fixed the **Select decoders** header badge layout so dynamic range (`SDR`/`HDR`), codec (`H.264`), and bitrate (`2.5 Mbps`) badges stay on one horizontal row beside **Select decoders** without wrapping.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.state.rememberProgressStateWithTickInterval
@@ -116,6 +117,7 @@ class PlayerControlsCustomLayoutTest {
                     onPlayInBackgroundClick = {},
                     onSeek = {},
                     onSeekEnd = {},
+                    seekbarTopEndButtons = emptyList(),
                     buttons = listOf(
                         PlayerControlButton.PLAYBACK_SPEED,
                         PlayerControlButton.LOCK,
@@ -134,5 +136,108 @@ class PlayerControlsCustomLayoutTest {
 
         composeRule.onAllNodesWithContentDescription(rotateDescription).assertCountEquals(0)
         assertTrue(speedBounds.left < lockBounds.left)
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land")
+    fun bottomViewRendersCustomSeekbarTopEndButtonsAboveSeekbarAndTriggersInfoCallback() {
+        var infoClicked = false
+        composeRule.setContent {
+            NextPlayerTheme {
+                val player = rememberPreviewPlayer()
+                val progressState = rememberProgressStateWithTickInterval(player = player)
+                ControlsBottomView(
+                    modifier = Modifier.width(640.dp),
+                    player = player,
+                    progressState = progressState,
+                    chaptersState = rememberChaptersState(
+                        player = player,
+                        progressState = progressState,
+                    ),
+                    controlsAlignment = Alignment.Start,
+                    videoContentScale = VideoContentScale.BEST_FIT,
+                    isPipSupported = true,
+                    showRemainingTime = false,
+                    onToggleTimeDisplay = {},
+                    onChaptersClick = {},
+                    onVideoContentScaleClick = {},
+                    onVideoContentScaleLongClick = {},
+                    onLockControlsClick = {},
+                    onPictureInPictureClick = {},
+                    onPlaybackSpeedClick = {},
+                    onPlayInBackgroundClick = {},
+                    onSeek = {},
+                    onSeekEnd = {},
+                    seekbarTopEndButtons = listOf(
+                        PlayerControlButton.INFO,
+                        PlayerControlButton.PLAYBACK_SPEED,
+                    ),
+                    buttons = listOf(PlayerControlButton.LOCK),
+                    onInfoClick = { infoClicked = true },
+                )
+            }
+        }
+
+        val infoBounds = composeRule.onNodeWithContentDescription(
+            composeRule.activity.getString(R.string.info),
+        ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val speedBounds = composeRule.onNodeWithContentDescription(
+            composeRule.activity.getString(R.string.select_playback_speed),
+        ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val lockBounds = composeRule.onNodeWithContentDescription(
+            composeRule.activity.getString(R.string.controls_lock),
+        ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+
+        assertTrue(infoBounds.left < speedBounds.left)
+        assertTrue(infoBounds.bottom < lockBounds.top)
+        composeRule.onNodeWithContentDescription(
+            composeRule.activity.getString(R.string.info),
+        ).performClick()
+        assertTrue(infoClicked)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-port")
+    fun bottomViewFoldsCustomSeekbarTopEndButtonsBelowSeekbarOnCompactWidth() {
+        composeRule.setContent {
+            NextPlayerTheme {
+                val player = rememberPreviewPlayer()
+                val progressState = rememberProgressStateWithTickInterval(player = player)
+                ControlsBottomView(
+                    modifier = Modifier.width(360.dp),
+                    player = player,
+                    progressState = progressState,
+                    chaptersState = rememberChaptersState(
+                        player = player,
+                        progressState = progressState,
+                    ),
+                    controlsAlignment = Alignment.Start,
+                    videoContentScale = VideoContentScale.BEST_FIT,
+                    isPipSupported = true,
+                    showRemainingTime = false,
+                    onToggleTimeDisplay = {},
+                    onChaptersClick = {},
+                    onVideoContentScaleClick = {},
+                    onVideoContentScaleLongClick = {},
+                    onLockControlsClick = {},
+                    onPictureInPictureClick = {},
+                    onPlaybackSpeedClick = {},
+                    onPlayInBackgroundClick = {},
+                    onSeek = {},
+                    onSeekEnd = {},
+                    seekbarTopEndButtons = listOf(PlayerControlButton.INFO),
+                    buttons = listOf(PlayerControlButton.LOCK),
+                )
+            }
+        }
+
+        val lockBounds = composeRule.onNodeWithContentDescription(
+            composeRule.activity.getString(R.string.controls_lock),
+        ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val infoBounds = composeRule.onNodeWithContentDescription(
+            composeRule.activity.getString(R.string.info),
+        ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+
+        assertTrue(infoBounds.left >= lockBounds.right)
     }
 }

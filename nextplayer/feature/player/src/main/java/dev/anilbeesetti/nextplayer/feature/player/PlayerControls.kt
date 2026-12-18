@@ -57,6 +57,7 @@ fun PlayerControls(
     val controlLayout = remember(
         playerPreferences.topControlButtons,
         playerPreferences.middleControlButtons,
+        playerPreferences.seekbarTopEndControlButtons,
         playerPreferences.bottomControlButtons,
     ) {
         PlayerControlLayout.from(preferences = playerPreferences)
@@ -67,6 +68,7 @@ fun PlayerControls(
     val onSubtitleClick = { onShowOverlay(OverlayView.SUBTITLE_SELECTOR) }
     val onPlaylistClick = { onShowOverlay(OverlayView.PLAYLIST) }
     val onPlaybackSpeedClick = { onShowOverlay(OverlayView.PLAYBACK_SPEED) }
+    val onInfoClick = { onShowOverlay(OverlayView.MEDIA_INFO) }
     val onLockControlsClick = {
         controlsVisibilityState.showControls()
         controlsVisibilityState.lockControls()
@@ -105,6 +107,7 @@ fun PlayerControls(
                     onPictureInPictureClick = onPictureInPictureClick,
                     onPlayInBackgroundClick = onPlayInBackgroundClick,
                     onPlaybackSpeedClick = onPlaybackSpeedClick,
+                    onInfoClick = onInfoClick,
                     onBackClick = onBackClick,
                 )
             }
@@ -137,6 +140,7 @@ fun PlayerControls(
                     onVideoContentScaleClick = onVideoContentScaleClick,
                     onVideoContentScaleLongClick = onVideoContentScaleLongClick,
                     onPictureInPictureClick = onPictureInPictureClick,
+                    seekbarTopEndButtons = controlLayout.seekbarTopEndButtons,
                     buttons = controlLayout.bottomButtons,
                     videoDecoderMode = videoDecoderMode,
                     onDecoderClick = onDecoderClick,
@@ -144,6 +148,7 @@ fun PlayerControls(
                     onPlaylistClick = onPlaylistClick,
                     onAudioClick = onAudioClick,
                     onSubtitleClick = onSubtitleClick,
+                    onInfoClick = onInfoClick,
                 )
             }
         }
@@ -180,6 +185,7 @@ fun PlayerControls(
                 onPictureInPictureClick = onPictureInPictureClick,
                 onPlayInBackgroundClick = onPlayInBackgroundClick,
                 onPlaybackSpeedClick = onPlaybackSpeedClick,
+                onInfoClick = onInfoClick,
             )
         }
     }

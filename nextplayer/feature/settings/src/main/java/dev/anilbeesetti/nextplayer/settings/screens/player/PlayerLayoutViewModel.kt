@@ -178,6 +178,7 @@ class PlayerLayoutViewModel(
                 prefs.copy(
                     topControlButtons = updated.topButtons,
                     middleControlButtons = updated.middleButtons,
+                    seekbarTopEndControlButtons = updated.seekbarTopEndButtons,
                     bottomControlButtons = updated.bottomButtons,
                 )
             }

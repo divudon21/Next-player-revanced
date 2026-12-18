@@ -199,7 +199,21 @@ class PlayerControlLayoutTest {
             movedToMiddleStart.middleButtons.first(),
         )
 
-        val removedAndRestoredEnd = movedToMiddleStart
+        val movedAboveSeekbar = movedToMiddleStart.placeButtonAt(
+            button = PlayerControlButton.INFO,
+            targetRegion = PlayerLayoutRegion.SEEKBAR_TOP_END,
+            targetIndex = 1,
+        )
+        assertEquals(
+            PlayerLayoutRegion.SEEKBAR_TOP_END,
+            movedAboveSeekbar.regionOf(PlayerControlButton.INFO),
+        )
+        assertEquals(
+            PlayerControlButton.INFO,
+            movedAboveSeekbar.seekbarTopEndButtons[1],
+        )
+
+        val removedAndRestoredEnd = movedAboveSeekbar
             .removeButton(button = PlayerControlButton.PIP)
             .placeButtonAt(
                 button = PlayerControlButton.PIP,
@@ -211,5 +225,65 @@ class PlayerControlLayoutTest {
             removedAndRestoredEnd.topButtons.last(),
         )
         assertTrue(removedAndRestoredEnd.removedButtons.isEmpty())
+    }
+
+    @Test
+    fun migrateLegacyPreferencesUpgradesDefaultsAndPreservesCustomLayouts() {
+        val uncustomizedLegacy = PlayerPreferences(
+            bottomControlButtons = PlayerControlLayout.LEGACY_DEFAULT_BOTTOM_BUTTONS,
+        )
+        val upgraded = PlayerControlLayout.migrateLegacyPreferences(
+            preferences = uncustomizedLegacy,
+            hasSeekbarTopEndField = false,
+            hasBottomField = true,
+        )
+        assertEquals(
+            PlayerControlLayout.DEFAULT_SEEKBAR_TOP_END_BUTTONS,
+            upgraded.seekbarTopEndControlButtons,
+        )
+        assertEquals(
+            PlayerControlLayout.DEFAULT_BOTTOM_BUTTONS,
+            upgraded.bottomControlButtons,
+        )
+
+        val customizedLegacy = PlayerPreferences(
+            bottomControlButtons = listOf(
+                PlayerControlButton.VIDEO_CONTENT_SCALE,
+                PlayerControlButton.ROTATE,
+                PlayerControlButton.PLAYBACK_SPEED,
+                PlayerControlButton.LOCK,
+            ),
+        )
+        val preserved = PlayerControlLayout.migrateLegacyPreferences(
+            preferences = customizedLegacy,
+            hasSeekbarTopEndField = false,
+            hasBottomField = true,
+        )
+        assertTrue(preserved.seekbarTopEndControlButtons.isEmpty())
+        assertEquals(
+            listOf(
+                PlayerControlButton.VIDEO_CONTENT_SCALE,
+                PlayerControlButton.ROTATE,
+                PlayerControlButton.PLAYBACK_SPEED,
+                PlayerControlButton.LOCK,
+                PlayerControlButton.INFO,
+            ),
+            preserved.bottomControlButtons,
+        )
+
+        val v2RemovedInfo = PlayerPreferences(
+            seekbarTopEndControlButtons = listOf(PlayerControlButton.PLAYBACK_SPEED),
+            bottomControlButtons = listOf(PlayerControlButton.LOCK),
+        )
+        val keepsRemoval = PlayerControlLayout.migrateLegacyPreferences(
+            preferences = v2RemovedInfo,
+            hasSeekbarTopEndField = true,
+            hasBottomField = true,
+        )
+        assertFalse(PlayerControlButton.INFO in keepsRemoval.bottomControlButtons)
+        assertEquals(
+            listOf(PlayerControlButton.PLAYBACK_SPEED),
+            keepsRemoval.seekbarTopEndControlButtons,
+        )
     }
 }

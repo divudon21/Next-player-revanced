@@ -59,4 +59,17 @@ class PlayerPreferencesTest {
             restored.backBufferDuration,
         )
     }
+
+    @Test
+    fun `missing control layout fields default to seekbar top end and info in bottom`() {
+        val preferences = Json.decodeFromString<PlayerPreferences>(
+            string = """{"autoplay":true}""",
+        )
+
+        assertEquals(
+            PlayerControlLayout.DEFAULT_SEEKBAR_TOP_END_BUTTONS,
+            preferences.seekbarTopEndControlButtons,
+        )
+        assertTrue(PlayerControlButton.INFO in preferences.bottomControlButtons)
+    }
 }

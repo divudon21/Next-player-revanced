@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.anilbeesetti.nextplayer.core.common.Utils
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.feature.player.model.ActiveHdrFormat
@@ -219,12 +220,15 @@ private fun StreamInfoBadge(text: String, highlighted: Boolean = false) {
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+            ),
             maxLines = 1,
             softWrap = false,
             modifier = Modifier.padding(
-                horizontal = 6.dp,
-                vertical = 3.dp,
+                horizontal = 5.dp,
+                vertical = 2.dp,
             ),
         )
     }

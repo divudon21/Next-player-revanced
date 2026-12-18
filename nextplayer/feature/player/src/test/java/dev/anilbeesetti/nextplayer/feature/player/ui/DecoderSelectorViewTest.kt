@@ -16,6 +16,7 @@ import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import dev.anilbeesetti.nextplayer.feature.player.model.ActiveHdrFormat
 import dev.anilbeesetti.nextplayer.feature.player.model.ActiveStreamInfo
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,5 +83,48 @@ class DecoderSelectorViewTest {
         composeRule.onNodeWithText("H.264").assertDoesNotExist()
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.hdr_format_sdr))
             .assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun keepsAllThreeBadgesOnSameRowBesideSelectDecodersInLandscape() {
+        val formattedBitrate = Utils.formatBitrate(2_500_000L)!!
+        composeRule.setContent {
+            NextPlayerTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    DecoderSelectorView(
+                        show = true,
+                        videoMode = DecoderMode.HARDWARE,
+                        audioMode = DecoderMode.HARDWARE,
+                        activeStreamInfo = ActiveStreamInfo(
+                            hdrFormat = ActiveHdrFormat.SDR,
+                            codecName = "H.264",
+                            bitrateBps = 2_500_000L,
+                        ),
+                        onVideoModeSelected = {},
+                        onAudioModeSelected = {},
+                    )
+                }
+            }
+        }
+
+        val titleNode = composeRule.onNodeWithText(
+            composeRule.activity.getString(R.string.select_decoders),
+        ).assertIsDisplayed()
+        val sdrNode = composeRule.onNodeWithText(
+            composeRule.activity.getString(R.string.hdr_format_sdr),
+        ).assertIsDisplayed()
+        val codecNode = composeRule.onNodeWithText("H.264").assertIsDisplayed()
+        val bitrateNode = composeRule.onNodeWithText(formattedBitrate).assertIsDisplayed()
+
+        val titleBounds = titleNode.fetchSemanticsNode().boundsInRoot
+        val sdrBounds = sdrNode.fetchSemanticsNode().boundsInRoot
+        val codecBounds = codecNode.fetchSemanticsNode().boundsInRoot
+        val bitrateBounds = bitrateNode.fetchSemanticsNode().boundsInRoot
+
+        assertTrue(sdrBounds.center.y in titleBounds.top..titleBounds.bottom)
+        assertTrue(codecBounds.center.y in titleBounds.top..titleBounds.bottom)
+        assertTrue(bitrateBounds.center.y in titleBounds.top..titleBounds.bottom)
+        assertTrue(bitrateBounds.left >= codecBounds.right)
     }
 }

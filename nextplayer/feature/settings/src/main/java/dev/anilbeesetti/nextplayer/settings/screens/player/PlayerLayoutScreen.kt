@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,8 +55,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -105,6 +106,7 @@ import dev.anilbeesetti.nextplayer.core.ui.designsystem.NextIcons
 import dev.anilbeesetti.nextplayer.core.ui.preview.DayNightPreview
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -166,19 +168,37 @@ private fun PlayerLayoutHostEffect() {
 private enum class LayoutDropZone {
     TOP,
     MIDDLE,
+    SEEKBAR_TOP_END,
     BOTTOM,
     REMOVED,
 }
 
 private class DragCoordinator {
-    var rootCoordinates by mutableStateOf<LayoutCoordinates?>(value = null)
-    val regionBounds = mutableStateMapOf<PlayerLayoutRegion, Rect>()
-    var removedBounds by mutableStateOf<Rect?>(value = null)
-    val placedButtonBounds = mutableStateMapOf<PlayerControlButton, Rect>()
+    var rootCoordinates: LayoutCoordinates? = null
+    val regionCoordinates = mutableMapOf<PlayerLayoutRegion, LayoutCoordinates>()
+    var removedCoordinates: LayoutCoordinates? = null
+    val placedButtonCoordinates = mutableMapOf<PlayerControlButton, LayoutCoordinates>()
 
     var activeButton by mutableStateOf<PlayerControlButton?>(value = null)
     var activeFromRemoved by mutableStateOf(value = false)
     var pointerInRoot by mutableStateOf(value = Offset.Zero)
+
+    fun regionRect(region: PlayerLayoutRegion): Rect? =
+        regionCoordinates[region]?.rectInRoot(root = rootCoordinates)
+
+    fun removedRect(): Rect? =
+        removedCoordinates?.rectInRoot(root = rootCoordinates)
+
+    fun buttonRect(button: PlayerControlButton): Rect? =
+        placedButtonCoordinates[button]?.rectInRoot(root = rootCoordinates)
+}
+
+private fun LayoutCoordinates.rectInRoot(root: LayoutCoordinates?): Rect? {
+    if (root == null || !root.isAttached || !isAttached) return null
+    return root.localBoundingBoxOf(
+        this,
+        clipBounds = false,
+    )
 }
 
 private data class DropPreview(val zone: LayoutDropZone, val insertIndex: Int = 0)
@@ -198,17 +218,25 @@ internal fun PlayerLayoutScreenContent(
         appThemeColor = state.appThemeColor,
     ) {
         val density = LocalDensity.current
-        val zoneSlopPx = with(density) { 20.dp.toPx() }
+        val zoneSlopPx = with(density) { 18.dp.toPx() }
         val coordinator = remember { DragCoordinator() }
         val activeButton = coordinator.activeButton
-        val dropPreview = if (activeButton != null) {
-            resolveDropPreview(
-                coordinator = coordinator,
-                layout = state.layout,
-                zoneSlopPx = zoneSlopPx,
-            )
-        } else {
-            null
+        val latestLayout by rememberUpdatedState(newValue = state.layout)
+        val dropPreview by remember(
+            coordinator,
+            zoneSlopPx,
+        ) {
+            derivedStateOf {
+                if (coordinator.activeButton != null) {
+                    resolveDropPreview(
+                        coordinator = coordinator,
+                        layout = latestLayout,
+                        zoneSlopPx = zoneSlopPx,
+                    )
+                } else {
+                    null
+                }
+            }
         }
 
         val selectedButton = state.selectedButton
@@ -219,6 +247,7 @@ internal fun PlayerLayoutScreenContent(
         val selectedIndex = selectedButton?.let { selectedRegionButtons.indexOf(it) } ?: -1
 
         val topScrollState = rememberScrollState()
+        val seekbarTopEndScrollState = rememberScrollState()
         val bottomScrollState = rememberScrollState()
         val removedScrollState = rememberScrollState()
 
@@ -338,6 +367,7 @@ internal fun PlayerLayoutScreenContent(
                 Spacer(modifier = Modifier.height(height = 6.dp))
 
                 BottomPlayerPreviewBar(
+                    seekbarTopEndButtons = state.layout.seekbarTopEndButtons,
                     buttons = state.layout.bottomButtons,
                     selectedButton = selectedButton,
                     useMaterialYouControls = state.useMaterialYouControls,
@@ -345,7 +375,10 @@ internal fun PlayerLayoutScreenContent(
                         ControlButtonsPosition.LEFT -> Alignment.Start
                         ControlButtonsPosition.RIGHT -> Alignment.End
                     },
+                    seekbarTopEndScrollState = seekbarTopEndScrollState,
                     scrollState = bottomScrollState,
+                    isSeekbarTopEndHighlighted =
+                        dropPreview?.zone == LayoutDropZone.SEEKBAR_TOP_END,
                     isHighlighted = dropPreview?.zone == LayoutDropZone.BOTTOM,
                     isDragging = activeButton != null,
                     coordinator = coordinator,
@@ -355,13 +388,14 @@ internal fun PlayerLayoutScreenContent(
                 )
             }
 
+            val currentDropPreview = dropPreview
             if (activeButton != null &&
-                dropPreview != null &&
-                dropPreview.zone != LayoutDropZone.REMOVED
+                currentDropPreview != null &&
+                currentDropPreview.zone != LayoutDropZone.REMOVED
             ) {
                 InsertionIndicatorOverlay(
-                    region = dropPreview.zone.toLayoutRegion(),
-                    insertIndex = dropPreview.insertIndex,
+                    region = currentDropPreview.zone.toLayoutRegion(),
+                    insertIndex = currentDropPreview.insertIndex,
                     activeButton = activeButton,
                     layout = state.layout,
                     coordinator = coordinator,
@@ -371,7 +405,7 @@ internal fun PlayerLayoutScreenContent(
             if (activeButton != null) {
                 DragGhostOverlay(
                     button = activeButton,
-                    pointerInRoot = coordinator.pointerInRoot,
+                    pointerProvider = { coordinator.pointerInRoot },
                     useMaterialYouControls = state.useMaterialYouControls,
                 )
             }
@@ -414,7 +448,7 @@ private fun TopPlayerPreviewBar(
     buttons: List<PlayerControlButton>,
     selectedButton: PlayerControlButton?,
     useMaterialYouControls: Boolean,
-    scrollState: androidx.compose.foundation.ScrollState,
+    scrollState: ScrollState,
     isHighlighted: Boolean,
     isDragging: Boolean,
     coordinator: DragCoordinator,
@@ -463,13 +497,7 @@ private fun TopPlayerPreviewBar(
                         isHighlighted = isHighlighted,
                     )
                     .onGloballyPositioned { coords ->
-                        coordinator.rootCoordinates?.let { root ->
-                            val bounds = root.localBoundingBoxOf(
-                                coords,
-                                clipBounds = false,
-                            )
-                            coordinator.regionBounds[PlayerLayoutRegion.TOP] = bounds
-                        }
+                        coordinator.regionCoordinates[PlayerLayoutRegion.TOP] = coords
                     }
                     .padding(
                         horizontal = 4.dp,
@@ -540,13 +568,7 @@ private fun MiddlePlayerPreviewBar(
                 isHighlighted = isHighlighted,
             )
             .onGloballyPositioned { coords ->
-                coordinator.rootCoordinates?.let { root ->
-                    val bounds = root.localBoundingBoxOf(
-                        coords,
-                        clipBounds = false,
-                    )
-                    coordinator.regionBounds[PlayerLayoutRegion.MIDDLE] = bounds
-                }
+                coordinator.regionCoordinates[PlayerLayoutRegion.MIDDLE] = coords
             }
             .padding(
                 horizontal = 12.dp,
@@ -599,11 +621,14 @@ private fun MiddlePlayerPreviewBar(
 
 @Composable
 private fun BottomPlayerPreviewBar(
+    seekbarTopEndButtons: List<PlayerControlButton>,
     buttons: List<PlayerControlButton>,
     selectedButton: PlayerControlButton?,
     useMaterialYouControls: Boolean,
     controlsAlignment: Alignment.Horizontal,
-    scrollState: androidx.compose.foundation.ScrollState,
+    seekbarTopEndScrollState: ScrollState,
+    scrollState: ScrollState,
+    isSeekbarTopEndHighlighted: Boolean,
     isHighlighted: Boolean,
     isDragging: Boolean,
     coordinator: DragCoordinator,
@@ -615,19 +640,85 @@ private fun BottomPlayerPreviewBar(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(space = 4.dp),
     ) {
-        Surface(
-            shape = CircleShape,
-            color = PlayerPillScrim,
-        ) {
-            Text(
-                text = "00:00 / 00:10",
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White,
-                modifier = Modifier.padding(
-                    horizontal = 10.dp,
-                    vertical = 3.dp,
-                ),
-            )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val maxSeekbarTopEndWidth = maxWidth * 0.62f
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(space = 8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.weight(weight = 1f),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = PlayerPillScrim,
+                    ) {
+                        Text(
+                            text = "00:00 / 00:10",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            modifier = Modifier.padding(
+                                horizontal = 10.dp,
+                                vertical = 3.dp,
+                            ),
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = maxSeekbarTopEndWidth)
+                        .dropRegionHighlight(
+                            isDragging = isDragging,
+                            isHighlighted = isSeekbarTopEndHighlighted,
+                        )
+                        .onGloballyPositioned { coords ->
+                            coordinator.regionCoordinates[PlayerLayoutRegion.SEEKBAR_TOP_END] =
+                                coords
+                        }
+                        .padding(
+                            horizontal = 4.dp,
+                            vertical = 2.dp,
+                        ),
+                ) {
+                    if (seekbarTopEndButtons.isEmpty()) {
+                        EmptyDropZoneLabel(
+                            text = stringResource(id = R.string.player_layout_drop_here),
+                            onClick = {
+                                if (selectedButton != null) {
+                                    onAction(
+                                        PlayerLayoutUiEvent.MoveSelectedToRegion(
+                                            region = PlayerLayoutRegion.SEEKBAR_TOP_END,
+                                        ),
+                                    )
+                                }
+                            },
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.horizontalScroll(state = seekbarTopEndScrollState),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(space = 6.dp),
+                        ) {
+                            seekbarTopEndButtons.forEach { button ->
+                                EditableCirclePlayerButton(
+                                    button = button,
+                                    region = PlayerLayoutRegion.SEEKBAR_TOP_END,
+                                    isSelected = selectedButton == button,
+                                    useMaterialYouControls = useMaterialYouControls,
+                                    isRowScrollable = seekbarTopEndScrollState.maxValue > 0,
+                                    coordinator = coordinator,
+                                    layout = layout,
+                                    zoneSlopPx = zoneSlopPx,
+                                    onAction = onAction,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         PreviewSeekbarTrack(useMaterialYouControls = useMaterialYouControls)
@@ -640,13 +731,7 @@ private fun BottomPlayerPreviewBar(
                     isHighlighted = isHighlighted,
                 )
                 .onGloballyPositioned { coords ->
-                    coordinator.rootCoordinates?.let { root ->
-                        val bounds = root.localBoundingBoxOf(
-                            coords,
-                            clipBounds = false,
-                        )
-                        coordinator.regionBounds[PlayerLayoutRegion.BOTTOM] = bounds
-                    }
+                    coordinator.regionCoordinates[PlayerLayoutRegion.BOTTOM] = coords
                 }
                 .padding(
                     horizontal = 4.dp,
@@ -870,7 +955,7 @@ private fun RemovedButtonsOverlayTray(
     addTargetRegion: PlayerLayoutRegion?,
     canReset: Boolean,
     useMaterialYouControls: Boolean,
-    scrollState: androidx.compose.foundation.ScrollState,
+    scrollState: ScrollState,
     isDropHighlighted: Boolean,
     coordinator: DragCoordinator,
     layout: PlayerControlLayout,
@@ -881,12 +966,7 @@ private fun RemovedButtonsOverlayTray(
         modifier = Modifier
             .fillMaxWidth()
             .onGloballyPositioned { coords ->
-                coordinator.rootCoordinates?.let { root ->
-                    coordinator.removedBounds = root.localBoundingBoxOf(
-                        coords,
-                        clipBounds = false,
-                    )
-                }
+                coordinator.removedCoordinates = coords
             },
         shape = RoundedCornerShape(size = 20.dp),
         color = if (isDropHighlighted) {
@@ -940,6 +1020,7 @@ private fun RemovedButtonsOverlayTray(
                     null,
                     PlayerLayoutRegion.TOP,
                     PlayerLayoutRegion.MIDDLE,
+                    PlayerLayoutRegion.SEEKBAR_TOP_END,
                     PlayerLayoutRegion.BOTTOM,
                 )
                 val targetLabel = stringResource(
@@ -1113,6 +1194,12 @@ private fun EditableCirclePlayerButton(
     val isDragged = coordinator.activeButton == button
     var buttonCoords by remember { mutableStateOf<LayoutCoordinates?>(value = null) }
 
+    DisposableEffect(button) {
+        onDispose {
+            coordinator.placedButtonCoordinates.remove(button)
+        }
+    }
+
     Box(
         modifier = Modifier.alpha(alpha = if (isDragged) 0.25f else 1f),
     ) {
@@ -1125,13 +1212,7 @@ private fun EditableCirclePlayerButton(
                 .size(size = circleSize)
                 .onGloballyPositioned { coords ->
                     buttonCoords = coords
-                    coordinator.rootCoordinates?.let { root ->
-                        val bounds = root.localBoundingBoxOf(
-                            coords,
-                            clipBounds = false,
-                        )
-                        coordinator.placedButtonBounds[button] = bounds
-                    }
+                    coordinator.placedButtonCoordinates[button] = coords
                 }
                 .clip(shape = CircleShape)
                 .clickable(
@@ -1403,7 +1484,7 @@ private fun InsertionIndicatorOverlay(
     coordinator: DragCoordinator,
 ) {
     val otherButtons = layout.buttonsFor(region = region).filter { it != activeButton }
-    val regionRect = coordinator.regionBounds[region] ?: return
+    val regionRect = coordinator.regionRect(region = region) ?: return
     val density = LocalDensity.current
     val gapOffset = with(density) { 4.dp.toPx() }
     val barWidthPx = with(density) { 3.dp.toPx() }
@@ -1415,7 +1496,7 @@ private fun InsertionIndicatorOverlay(
         ) to regionRect.height * 0.65f
 
         insertIndex <= 0 -> {
-            val first = coordinator.placedButtonBounds[otherButtons.first()] ?: return
+            val first = coordinator.buttonRect(button = otherButtons.first()) ?: return
             Offset(
                 x = first.left - gapOffset,
                 y = first.center.y,
@@ -1423,7 +1504,7 @@ private fun InsertionIndicatorOverlay(
         }
 
         insertIndex >= otherButtons.size -> {
-            val last = coordinator.placedButtonBounds[otherButtons.last()] ?: return
+            val last = coordinator.buttonRect(button = otherButtons.last()) ?: return
             Offset(
                 x = last.right + gapOffset,
                 y = last.center.y,
@@ -1431,8 +1512,8 @@ private fun InsertionIndicatorOverlay(
         }
 
         else -> {
-            val prev = coordinator.placedButtonBounds[otherButtons[insertIndex - 1]] ?: return
-            val next = coordinator.placedButtonBounds[otherButtons[insertIndex]] ?: return
+            val prev = coordinator.buttonRect(button = otherButtons[insertIndex - 1]) ?: return
+            val next = coordinator.buttonRect(button = otherButtons[insertIndex]) ?: return
             val sameRow = abs(prev.center.y - next.center.y) <= prev.height * 0.6f
             if (sameRow) {
                 Offset(
@@ -1473,7 +1554,7 @@ private fun InsertionIndicatorOverlay(
 @Composable
 private fun DragGhostOverlay(
     button: PlayerControlButton,
-    pointerInRoot: Offset,
+    pointerProvider: () -> Offset,
     useMaterialYouControls: Boolean,
 ) {
     val density = LocalDensity.current
@@ -1495,6 +1576,7 @@ private fun DragGhostOverlay(
         modifier = Modifier
             .zIndex(zIndex = 20f)
             .offset {
+                val pointerInRoot = pointerProvider()
                 IntOffset(
                     x = (pointerInRoot.x - halfSizePx).roundToInt(),
                     y = (pointerInRoot.y - halfSizePx).roundToInt(),
@@ -1615,11 +1697,19 @@ private fun Modifier.playerButtonDragGesture(
             }
 
             if (dragStarted) {
-                val startRoot = currentCoords?.let { c ->
-                    coordinator.rootCoordinates?.localPositionOf(
-                        c,
+                val root = coordinator.rootCoordinates
+                val startCoords = currentCoords
+                val startRoot = if (root != null &&
+                    root.isAttached &&
+                    startCoords != null &&
+                    startCoords.isAttached
+                ) {
+                    root.localPositionOf(
+                        startCoords,
                         lastPosition,
                     )
+                } else {
+                    null
                 }
                 if (startRoot != null) {
                     var holdingDrag = true
@@ -1629,14 +1719,17 @@ private fun Modifier.playerButtonDragGesture(
                         coordinator.pointerInRoot = startRoot
                         val finished = drag(down.id) { change ->
                             change.consume()
-                            val rootPos = currentCoords?.let { c ->
-                                coordinator.rootCoordinates?.localPositionOf(
-                                    c,
+                            val activeRoot = coordinator.rootCoordinates
+                            val coords = currentCoords
+                            if (activeRoot != null &&
+                                activeRoot.isAttached &&
+                                coords != null &&
+                                coords.isAttached
+                            ) {
+                                coordinator.pointerInRoot = activeRoot.localPositionOf(
+                                    coords,
                                     change.position,
                                 )
-                            }
-                            if (rootPos != null) {
-                                coordinator.pointerInRoot = rootPos
                             }
                         }
                         if (finished) {
@@ -1652,6 +1745,7 @@ private fun Modifier.playerButtonDragGesture(
 
                                 LayoutDropZone.TOP,
                                 LayoutDropZone.MIDDLE,
+                                LayoutDropZone.SEEKBAR_TOP_END,
                                 LayoutDropZone.BOTTOM,
                                 -> currentAction(
                                     PlayerLayoutUiEvent.PlaceButtonAt(
@@ -1682,7 +1776,7 @@ private fun resolveDropPreview(
     zoneSlopPx: Float,
 ): DropPreview? {
     val point = coordinator.pointerInRoot
-    val removedRect = coordinator.removedBounds
+    val removedRect = coordinator.removedRect()
     if (!coordinator.activeFromRemoved &&
         removedRect != null &&
         removedRect.inflate(delta = zoneSlopPx * 0.6f).contains(offset = point)
@@ -1691,16 +1785,20 @@ private fun resolveDropPreview(
     }
 
     val active = coordinator.activeButton ?: return null
-    val targetRegion = PlayerLayoutRegion.entries.firstOrNull { region ->
-        coordinator.regionBounds[region]
-            ?.inflate(delta = zoneSlopPx)
-            ?.contains(offset = point) == true
-    } ?: return null
+    val targetRegion = PlayerLayoutRegion.entries
+        .mapNotNull { region ->
+            val rect = coordinator.regionRect(region = region) ?: return@mapNotNull null
+            val distance = rect.distanceTo(point = point)
+            if (distance <= zoneSlopPx) region to distance else null
+        }
+        .minByOrNull { (_, distance) -> distance }
+        ?.first
+        ?: return null
 
     val otherButtons = layout.buttonsFor(region = targetRegion).filter { it != active }
     var insertIndex = 0
     for (candidate in otherButtons) {
-        val rect = coordinator.placedButtonBounds[candidate] ?: continue
+        val rect = coordinator.buttonRect(button = candidate) ?: continue
         val rowTolerance = (rect.height * 0.55f).coerceAtLeast(minimumValue = 1f)
         val precedesPointer = when {
             point.y > rect.center.y + rowTolerance -> true
@@ -1718,15 +1816,34 @@ private fun resolveDropPreview(
     )
 }
 
+private fun Rect.distanceTo(point: Offset): Float {
+    val dx = when {
+        point.x < left -> left - point.x
+        point.x > right -> point.x - right
+        else -> 0f
+    }
+    val dy = when {
+        point.y < top -> top - point.y
+        point.y > bottom -> point.y - bottom
+        else -> 0f
+    }
+    return hypot(
+        dx.toDouble(),
+        dy.toDouble(),
+    ).toFloat()
+}
+
 private fun PlayerLayoutRegion.toDropZone(): LayoutDropZone = when (this) {
     PlayerLayoutRegion.TOP -> LayoutDropZone.TOP
     PlayerLayoutRegion.MIDDLE -> LayoutDropZone.MIDDLE
+    PlayerLayoutRegion.SEEKBAR_TOP_END -> LayoutDropZone.SEEKBAR_TOP_END
     PlayerLayoutRegion.BOTTOM -> LayoutDropZone.BOTTOM
 }
 
 private fun LayoutDropZone.toLayoutRegion(): PlayerLayoutRegion = when (this) {
     LayoutDropZone.TOP -> PlayerLayoutRegion.TOP
     LayoutDropZone.MIDDLE -> PlayerLayoutRegion.MIDDLE
+    LayoutDropZone.SEEKBAR_TOP_END -> PlayerLayoutRegion.SEEKBAR_TOP_END
     LayoutDropZone.BOTTOM -> PlayerLayoutRegion.BOTTOM
     LayoutDropZone.REMOVED -> error("REMOVED does not map to a PlayerLayoutRegion")
 }
@@ -1752,6 +1869,13 @@ private fun PlayerButtonGlyph(
 
         PlayerControlButton.VIDEO_QUALITY -> Icon(
             imageVector = NextIcons.VideoQuality,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(size = iconSize),
+        )
+
+        PlayerControlButton.INFO -> Icon(
+            imageVector = NextIcons.InfoOutline,
             contentDescription = null,
             tint = tint,
             modifier = Modifier.size(size = iconSize),
@@ -1785,6 +1909,7 @@ private val PlayerControlButton.labelRes: Int
         PlayerControlButton.SHUFFLE -> R.string.player_layout_button_shuffle
         PlayerControlButton.PLAYBACK_SPEED -> R.string.player_layout_button_speed
         PlayerControlButton.ROTATE -> R.string.player_layout_button_rotate
+        PlayerControlButton.INFO -> R.string.player_layout_button_info
     }
 
 @get:DrawableRes
@@ -1811,6 +1936,7 @@ private val PlayerLayoutRegion.shortLabelRes: Int
     get() = when (this) {
         PlayerLayoutRegion.TOP -> R.string.player_layout_region_top
         PlayerLayoutRegion.MIDDLE -> R.string.player_layout_region_middle
+        PlayerLayoutRegion.SEEKBAR_TOP_END -> R.string.player_layout_region_seekbar_top_end
         PlayerLayoutRegion.BOTTOM -> R.string.player_layout_region_bottom
     }
 
