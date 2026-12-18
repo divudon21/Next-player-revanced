@@ -442,7 +442,7 @@ abstract class MediaDatabase : RoomDatabase() {
                 orderedIds.forEachIndexed { index, id ->
                     db.execSQL(
                         sql = "UPDATE `playlist` SET `position` = ? WHERE `id` = ?",
-                        bindArgs = arrayOf(
+                        bindArgs = arrayOf<Any>(
                             index,
                             id,
                         ),
