@@ -51,6 +51,7 @@ class PlaybackMediaInfoTest {
                     title = "Main Video",
                     codecName = "hevc",
                     language = "en",
+                    disposition = 0,
                     bitRate = 18_500_000L,
                     frameRate = 23.976,
                     frameWidth = 3840,
@@ -62,6 +63,7 @@ class PlaybackMediaInfoTest {
                         title = "English Atmos",
                         codecName = "eac3",
                         language = "en",
+                        disposition = 0,
                         bitRate = 768_000L,
                         sampleFormat = "fltp",
                         sampleRate = 48_000,
@@ -75,6 +77,7 @@ class PlaybackMediaInfoTest {
                         title = "English SDH",
                         codecName = "subrip",
                         language = "en",
+                        disposition = 0,
                     ),
                 ),
             )

@@ -2,6 +2,8 @@ package dev.anilbeesetti.nextplayer.feature.player.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -52,6 +54,7 @@ class MediaInfoOverlayViewTest {
                 title = "Main Video",
                 codecName = "h264",
                 language = "en",
+                disposition = 0,
                 bitRate = 4_500_000L,
                 frameRate = 24.0,
                 frameWidth = 1920,
@@ -63,6 +66,7 @@ class MediaInfoOverlayViewTest {
                     title = "English Stereo",
                     codecName = "aac",
                     language = "en",
+                    disposition = 0,
                     bitRate = 192_000L,
                     sampleFormat = "fltp",
                     sampleRate = 48_000,
@@ -76,13 +80,14 @@ class MediaInfoOverlayViewTest {
                     title = "English CC",
                     codecName = "subrip",
                     language = "en",
+                    disposition = 0,
                 ),
             ),
         )
 
         composeRule.setContent {
             NextPlayerTheme {
-                Box {
+                Box(modifier = Modifier.fillMaxSize()) {
                     MediaInfoOverlayView(
                         show = true,
                         player = rememberPreviewPlayer(),
