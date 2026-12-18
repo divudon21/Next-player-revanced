@@ -410,12 +410,18 @@ class PlaylistListScreenRobolectricTest {
             }
         }
 
-        val firstHandle = composeRule.onNodeWithContentDescription(label = "Reorder First")
+        val firstHandle = composeRule.onNodeWithContentDescription(
+            label = "Reorder First",
+            useUnmergedTree = true,
+        )
         val firstHandleCenter = firstHandle
             .fetchSemanticsNode()
             .boundsInRoot
             .center
-        val thirdHandleCenter = composeRule.onNodeWithContentDescription(label = "Reorder Third")
+        val thirdHandleCenter = composeRule.onNodeWithContentDescription(
+            label = "Reorder Third",
+            useUnmergedTree = true,
+        )
             .fetchSemanticsNode()
             .boundsInRoot
             .center
