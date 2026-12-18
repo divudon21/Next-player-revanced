@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -409,7 +410,8 @@ class PlaylistListScreenRobolectricTest {
             }
         }
 
-        val firstHandleCenter = composeRule.onNodeWithContentDescription(label = "Reorder First")
+        val firstHandle = composeRule.onNodeWithContentDescription(label = "Reorder First")
+        val firstHandleCenter = firstHandle
             .fetchSemanticsNode()
             .boundsInRoot
             .center
@@ -417,21 +419,23 @@ class PlaylistListScreenRobolectricTest {
             .fetchSemanticsNode()
             .boundsInRoot
             .center
-        val touchSlopClearance = 32f
-        val remainingDeltaY = (thirdHandleCenter.y - firstHandleCenter.y) + 48f
         val steps = 8
-        val stepDeltaY = remainingDeltaY / steps
+        val stepDeltaY = ((thirdHandleCenter.y - firstHandleCenter.y) + 16f) / steps
 
-        composeRule.onNodeWithContentDescription(label = "Reorder First").performTouchInput {
+        firstHandle.performTouchInput {
             down(center)
             moveBy(
                 delta = Offset(
                     x = 0f,
-                    y = touchSlopClearance,
+                    y = 32f,
                 ),
                 delayMillis = 16L,
             )
-            repeat(times = steps) {
+        }
+        composeRule.waitForIdle()
+
+        repeat(times = steps) {
+            composeRule.onRoot().performTouchInput {
                 moveBy(
                     delta = Offset(
                         x = 0f,
@@ -440,6 +444,10 @@ class PlaylistListScreenRobolectricTest {
                     delayMillis = 16L,
                 )
             }
+            composeRule.waitForIdle()
+        }
+
+        composeRule.onRoot().performTouchInput {
             up()
         }
         composeRule.waitForIdle()

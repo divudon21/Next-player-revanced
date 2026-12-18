@@ -3,7 +3,6 @@ package dev.anilbeesetti.nextplayer.core.data.repository
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
-import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import dev.anilbeesetti.nextplayer.core.database.MediaDatabase
 import dev.anilbeesetti.nextplayer.core.model.M3UPlaylist
 import dev.anilbeesetti.nextplayer.core.model.M3UPlaylistItem
@@ -39,7 +38,14 @@ class LocalPlaylistRepositoryTest {
                 source = "https://example.com/channels.m3u",
                 playlist = M3UPlaylist(
                     playlistName = "Channels",
-                    items = listOf(element = M3UPlaylistItem(uri = "https://example.com/1")),
+                    items = listOf(
+                        element = M3UPlaylistItem(
+                            uri = "https://example.com/1",
+                            title = null,
+                            tvgLogo = null,
+                            groupTitle = null,
+                        ),
+                    ),
                 ),
             )
             val fileId = repository.createM3U(
@@ -47,7 +53,14 @@ class LocalPlaylistRepositoryTest {
                 source = "content://docs/list.m3u",
                 playlist = M3UPlaylist(
                     playlistName = "Imported",
-                    items = listOf(element = M3UPlaylistItem(uri = "https://example.com/2")),
+                    items = listOf(
+                        element = M3UPlaylistItem(
+                            uri = "https://example.com/2",
+                            title = null,
+                            tvgLogo = null,
+                            groupTitle = null,
+                        ),
+                    ),
                 ),
             )
 
@@ -106,7 +119,10 @@ class LocalPlaylistRepositoryTest {
 
     @Test
     fun `migration 13 to 14 adds playlist position ordered by created_at and id`() {
-        val helper = FrameworkSQLiteOpenHelperFactory().create(
+        val factory = Class.forName(
+            "androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory",
+        ).getDeclaredConstructor().newInstance() as SupportSQLiteOpenHelper.Factory
+        val helper = factory.create(
             SupportSQLiteOpenHelper.Configuration.builder(RuntimeEnvironment.getApplication())
                 .name(null)
                 .callback(

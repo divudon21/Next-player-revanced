@@ -169,7 +169,7 @@ jobs:
           cat /tmp/test.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            grep -E -A 6 " > .* FAILED$|^\* What went wrong:" /tmp/test.log | tail -n 80 | while IFS= read -r line; do
+            grep -E -A 6 " > .* FAILED$|^e: |^\* What went wrong:" /tmp/test.log | tail -n 80 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
