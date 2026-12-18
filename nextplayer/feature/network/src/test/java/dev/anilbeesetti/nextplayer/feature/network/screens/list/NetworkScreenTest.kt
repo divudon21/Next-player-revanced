@@ -206,10 +206,7 @@ class NetworkScreenTest {
         )
     }
 
-    private fun assertSingleLineNoOverflow(
-        node: SemanticsNodeInteraction,
-        expectedLabel: String,
-    ) {
+    private fun assertSingleLineNoOverflow(node: SemanticsNodeInteraction, expectedLabel: String) {
         node.assertIsDisplayed()
         val results = mutableListOf<TextLayoutResult>()
         node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
