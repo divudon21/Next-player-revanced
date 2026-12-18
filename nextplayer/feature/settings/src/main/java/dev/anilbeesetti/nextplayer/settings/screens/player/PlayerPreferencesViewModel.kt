@@ -106,6 +106,10 @@ class PlayerPreferencesViewModel(
                 action.value,
             )
 
+            is PlayerPreferencesUiEvent.UpdateBackBufferDuration -> updateBackBufferDuration(
+                action.value,
+            )
+
             is PlayerPreferencesUiEvent.UpdateControlAutoHideTimeout ->
                 updateControlAutoHideTimeout(
                     action.value,
@@ -213,6 +217,18 @@ class PlayerPreferencesViewModel(
         }
     }
 
+    private fun updateBackBufferDuration(value: Int) {
+        val clamped = value.coerceIn(
+            PlayerPreferences.MIN_BACK_BUFFER_DURATION,
+            PlayerPreferences.MAX_BACK_BUFFER_DURATION,
+        )
+        viewModelScope.launch {
+            preferencesRepository.updatePlayerPreferences {
+                it.copy(backBufferDuration = clamped)
+            }
+        }
+    }
+
     private fun updateControlAutoHideTimeout(value: Int) {
         viewModelScope.launch {
             preferencesRepository.updatePlayerPreferences {
@@ -244,6 +260,7 @@ sealed interface PlayerPreferencesUiEffect {
 
 sealed interface PlayerPreferenceDialog {
     data object ControlButtonsDialog : PlayerPreferenceDialog
+    data object BackBufferDialog : PlayerPreferenceDialog
 }
 
 sealed interface PlayerPreferencesUiEvent {
@@ -265,6 +282,7 @@ sealed interface PlayerPreferencesUiEvent {
     data class UpdatePreferredControlButtonsPosition(val value: ControlButtonsPosition) :
         PlayerPreferencesUiEvent
     data class UpdateDefaultPlaybackSpeed(val value: Float) : PlayerPreferencesUiEvent
+    data class UpdateBackBufferDuration(val value: Int) : PlayerPreferencesUiEvent
     data class UpdateControlAutoHideTimeout(val value: Int) : PlayerPreferencesUiEvent
     data object ToggleUseMaterialYouControls : PlayerPreferencesUiEvent
 }

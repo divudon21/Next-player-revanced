@@ -14,6 +14,7 @@ class FakeMediaRepository : MediaRepository {
 
     val videos = mutableListOf<Video>()
     val directories = mutableListOf<Folder>()
+    val mediaInfoByUri = mutableMapOf<String, MediaInfo>()
     private val updates = MutableStateFlow(value = 0L)
 
     override fun observeFolders(folderPath: String?): Flow<List<Folder>> = updates.map {
@@ -46,7 +47,7 @@ class FakeMediaRepository : MediaRepository {
 
     override suspend fun getVideoState(uri: String): VideoState? = null
 
-    override suspend fun getMediaInfo(uri: String): MediaInfo? = null
+    override suspend fun getMediaInfo(uri: String): MediaInfo? = mediaInfoByUri[uri]
 
     override suspend fun clearPlaybackHistory() {
     }

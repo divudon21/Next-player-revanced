@@ -75,8 +75,19 @@ internal fun MediaPlayerControls(
         dpadUpDown = dpadUpDown,
     )
     var overlayView by remember { mutableStateOf<OverlayView?>(value = null) }
+    val activeMediaUri = metadataState.mediaId
+        ?: player.currentMediaItem?.localConfiguration?.uri?.toString()
+        ?: player.currentMediaItem?.mediaId
     LaunchedEffect(metadataState.mediaId) {
         if (overlayView == OverlayView.CHAPTERS) overlayView = null
+    }
+    LaunchedEffect(
+        overlayView,
+        activeMediaUri,
+    ) {
+        if (overlayView == OverlayView.MEDIA_INFO) {
+            onAction(PlayerAction.LoadMediaInfo(uri = activeMediaUri.orEmpty()))
+        }
     }
 
     fun showOverlay(overlay: OverlayView) {
@@ -196,6 +207,7 @@ internal fun MediaPlayerControls(
                 videoDecoderMode = state.decoderServiceState.videoMode,
                 audioDecoderMode = state.decoderServiceState.audioMode,
                 activeStreamInfo = state.decoderServiceState.activeStreamInfo,
+                loadedMediaInfo = state.mediaInfo,
                 videoContentScale = videoZoomAndContentScaleState.videoContentScale,
                 onDismiss = { overlayView = null },
                 onVideoDecoderModeSelected = {

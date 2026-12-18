@@ -4,6 +4,7 @@ import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuPermissionControll
 import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuRequestOutcome
 import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuStatus
 import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakePreferencesRepository
+import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -169,6 +170,53 @@ class PlayerPreferencesViewModelTest {
         advanceUntilIdle()
 
         assertTrue(viewModel.state.value.preferences.enableTunneledPlayback)
+    }
+
+    @Test
+    fun updateBackBufferDurationClampsRangeAndRestoresDefault() = runTest(context = dispatcher) {
+        val shizukuController = FakeShizukuPermissionController(
+            initialStatus = ShizukuStatus(
+                isBinderAlive = true,
+                isPermissionGranted = false,
+            ),
+        )
+        val viewModel = PlayerPreferencesViewModel(
+            preferencesRepository = repository,
+            shizukuPermissionController = shizukuController,
+            PlayerPreferencesViewModel.Output(navigateUp = {}),
+        )
+
+        viewModel.onAction(action = PlayerPreferencesUiEvent.UpdateBackBufferDuration(value = 120))
+        advanceUntilIdle()
+        assertEquals(
+            120,
+            repository.playerPreferences.value.backBufferDuration,
+        )
+
+        viewModel.onAction(action = PlayerPreferencesUiEvent.UpdateBackBufferDuration(value = 999))
+        advanceUntilIdle()
+        assertEquals(
+            PlayerPreferences.MAX_BACK_BUFFER_DURATION,
+            repository.playerPreferences.value.backBufferDuration,
+        )
+
+        viewModel.onAction(action = PlayerPreferencesUiEvent.UpdateBackBufferDuration(value = -10))
+        advanceUntilIdle()
+        assertEquals(
+            PlayerPreferences.MIN_BACK_BUFFER_DURATION,
+            repository.playerPreferences.value.backBufferDuration,
+        )
+
+        viewModel.onAction(
+            action = PlayerPreferencesUiEvent.UpdateBackBufferDuration(
+                value = PlayerPreferences.DEFAULT_BACK_BUFFER_DURATION,
+            ),
+        )
+        advanceUntilIdle()
+        assertEquals(
+            PlayerPreferences.DEFAULT_BACK_BUFFER_DURATION,
+            repository.playerPreferences.value.backBufferDuration,
+        )
     }
 }
 

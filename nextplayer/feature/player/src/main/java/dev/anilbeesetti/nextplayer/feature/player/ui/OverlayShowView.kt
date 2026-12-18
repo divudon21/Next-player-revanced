@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.media3.common.Player
 import androidx.media3.extractor.metadata.Chapter
+import dev.anilbeesetti.nextplayer.core.model.MediaInfo
 import dev.anilbeesetti.nextplayer.core.model.VideoContentScale
 import dev.anilbeesetti.nextplayer.feature.player.extensions.noRippleClickable
 import dev.anilbeesetti.nextplayer.feature.player.model.ActiveStreamInfo
@@ -20,6 +21,7 @@ fun BoxScope.OverlayShowView(
     videoDecoderMode: DecoderMode?,
     audioDecoderMode: DecoderMode?,
     activeStreamInfo: ActiveStreamInfo = ActiveStreamInfo(),
+    loadedMediaInfo: MediaInfo? = null,
     videoContentScale: VideoContentScale,
     chapters: List<Chapter>,
     currentChapterIndex: Int,
@@ -97,6 +99,14 @@ fun BoxScope.OverlayShowView(
         currentChapterIndex = currentChapterIndex,
         onChapterSelected = onChapterSelected,
     )
+
+    MediaInfoOverlayView(
+        show = overlayView == OverlayView.MEDIA_INFO,
+        player = player,
+        activeStreamInfo = activeStreamInfo,
+        videoDecoderMode = videoDecoderMode,
+        loadedMediaInfo = loadedMediaInfo,
+    )
 }
 
 val Configuration.isPortrait: Boolean
@@ -111,4 +121,5 @@ enum class OverlayView {
     VIDEO_CONTENT_SCALE,
     PLAYLIST,
     CHAPTERS,
+    MEDIA_INFO,
 }

@@ -49,12 +49,11 @@ import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
 import dev.anilbeesetti.nextplayer.core.model.PlayerLayoutRegion
 import dev.anilbeesetti.nextplayer.core.model.VideoContentScale
 import dev.anilbeesetti.nextplayer.core.ui.R
+import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 import dev.anilbeesetti.nextplayer.core.ui.extensions.copy
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
-import dev.anilbeesetti.nextplayer.feature.player.buttons.PlaybackSpeedButton
 import dev.anilbeesetti.nextplayer.feature.player.buttons.PlayerButton
 import dev.anilbeesetti.nextplayer.feature.player.buttons.PlayerButtonBlackAlpha
-import dev.anilbeesetti.nextplayer.feature.player.buttons.RotateButton
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.state.ChaptersState
 import dev.anilbeesetti.nextplayer.feature.player.state.rememberChaptersState
@@ -84,6 +83,8 @@ fun ControlsBottomView(
     onPlayInBackgroundClick: () -> Unit,
     onSeek: (Long) -> Unit,
     onSeekEnd: () -> Unit,
+    seekbarTopEndButtons: List<PlayerControlButton> =
+        PlayerControlLayout.DEFAULT_SEEKBAR_TOP_END_BUTTONS,
     buttons: List<PlayerControlButton> = PlayerControlLayout.DEFAULT_BOTTOM_BUTTONS,
     videoDecoderMode: DecoderMode? = null,
     onDecoderClick: () -> Unit = {},
@@ -91,6 +92,7 @@ fun ControlsBottomView(
     onPlaylistClick: () -> Unit = {},
     onAudioClick: () -> Unit = {},
     onSubtitleClick: () -> Unit = {},
+    onInfoClick: () -> Unit = {},
 ) {
     val systemBarsPadding = WindowInsets.systemBars.union(
         WindowInsets.displayCutout,
@@ -98,11 +100,23 @@ fun ControlsBottomView(
     val context = LocalContext.current
     val isTv = remember { context.isTelevision }
     val timeButtonFocusRequester = remember { FocusRequester() }
-    val visibleButtons = remember(
+    val visibleBottomButtons = remember(
         buttons,
         isPipSupported,
     ) {
         buttons.filter { it != PlayerControlButton.PIP || isPipSupported }
+    }
+    val visibleSeekbarTopEndButtons = remember(
+        seekbarTopEndButtons,
+        visibleBottomButtons,
+        isPipSupported,
+        isTv,
+    ) {
+        seekbarTopEndButtons.filter {
+            (it != PlayerControlButton.PIP || isPipSupported) &&
+                (it != PlayerControlButton.ROTATE || !isTv) &&
+                it !in visibleBottomButtons
+        }
     }
     val actions = PlayerControlActions(
         player = player,
@@ -120,21 +134,24 @@ fun ControlsBottomView(
         onPictureInPictureClick = onPictureInPictureClick,
         onPlayInBackgroundClick = onPlayInBackgroundClick,
         onPlaybackSpeedClick = onPlaybackSpeedClick,
+        onInfoClick = onInfoClick,
     )
     BoxWithConstraints(modifier = modifier) {
         val useCompactControls = maxWidth < 600.dp && !isTv
-        val promoteDefaultTailButtons =
-            !useCompactControls && buttons == PlayerControlLayout.DEFAULT_BOTTOM_BUTTONS
+        val shownSeekbarTopEndButtons = if (useCompactControls) {
+            emptyList()
+        } else {
+            visibleSeekbarTopEndButtons
+        }
         val bottomRowButtons = remember(
-            visibleButtons,
-            promoteDefaultTailButtons,
+            visibleBottomButtons,
+            visibleSeekbarTopEndButtons,
+            useCompactControls,
         ) {
-            if (promoteDefaultTailButtons) {
-                visibleButtons.filterNot {
-                    it == PlayerControlButton.PLAYBACK_SPEED || it == PlayerControlButton.ROTATE
-                }
+            if (useCompactControls) {
+                (visibleBottomButtons + visibleSeekbarTopEndButtons).distinct()
             } else {
-                visibleButtons
+                visibleBottomButtons
             }
         }
         Column(
@@ -242,18 +259,27 @@ fun ControlsBottomView(
                     }
                 }
 
-                if (promoteDefaultTailButtons) {
+                if (shownSeekbarTopEndButtons.isNotEmpty()) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.thenIf(
+                            condition = shownSeekbarTopEndButtons.size > 3,
+                        ) {
+                            weight(
+                                weight = 0.6f,
+                                fill = false,
+                            ).horizontalScroll(state = rememberScrollState())
+                        },
+                        horizontalArrangement = Arrangement.spacedBy(
+                            if (shownSeekbarTopEndButtons.size <= 2) 16.dp else 8.dp,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        PlaybackSpeedButton(
-                            player = player,
-                            onClick = onPlaybackSpeedClick,
-                        )
-
-                        if (!isTv) {
-                            RotateButton()
+                        shownSeekbarTopEndButtons.forEach { button ->
+                            PlayerControlButtonItem(
+                                button = button,
+                                region = PlayerLayoutRegion.SEEKBAR_TOP_END,
+                                actions = actions,
+                            )
                         }
                     }
                 }

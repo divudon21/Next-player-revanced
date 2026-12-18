@@ -670,6 +670,7 @@
     <string name="player_layout_bottom_bar">Bottom bar</string>
     <string name="player_layout_region_top">Top</string>
     <string name="player_layout_region_middle">Middle</string>
+    <string name="player_layout_region_seekbar_top_end">Above bar</string>
     <string name="player_layout_region_bottom">Bottom</string>
     <string name="player_layout_empty_bar">No buttons in this bar</string>
     <string name="player_layout_move_here">Move here</string>
@@ -697,5 +698,28 @@
     <string name="player_layout_button_shuffle">Shuffle</string>
     <string name="player_layout_button_speed">Speed</string>
     <string name="player_layout_button_rotate">Rotate</string>
-    <string name="player_layout_sample_title">Sample video.mp4</string>
+    <string name="player_layout_button_info">Info</string>
+    <string name="player_layout_sample_title">Big_Buck_Bunny_1080_10s_30MB.mp4</string>
+    <string name="player_layout_fullscreen_hint">Drag buttons to move or drop in Removed • Tap to select</string>
+    <string name="player_layout_drop_here">Drop here</string>
+    <string name="player_layout_drop_to_remove">Drop here to remove</string>
+    <string name="player_layout_removed_count">Removed (%1$d)</string>
+    <string name="player_layout_removed_empty">No removed buttons — tap - or drag here</string>
+    <string name="player_layout_remove">Remove</string>
+
+    <!-- Media Info Overlay -->
+    <string name="media_info">Media info</string>
+    <string name="media_info_source">Source</string>
+    <string name="media_info_dynamic_range">Dynamic range</string>
+    <string name="media_info_decoder">Decoder</string>
+    <string name="media_info_active_badge">Active</string>
+    <string name="media_info_no_tracks">None</string>
+
+    <!-- Back-buffer -->
+    <string name="back_buffer">Back-buffer</string>
+    <string name="back_buffer_description">Keep played video in memory for instant backward seeks (%1$d–%2$d seconds). Applies to new playback sessions.</string>
+    <string name="back_buffer_input_label">Duration (seconds)</string>
+    <string name="back_buffer_range_hint">Range: %1$d–%2$d seconds (0 = off, default: %3$d)</string>
+    <string name="back_buffer_range_error">Enter a value between %1$d and %2$d seconds</string>
+    <string name="reset_back_buffer">Reset back-buffer to default</string>
 </resources>

@@ -32,6 +32,8 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
@@ -40,9 +42,11 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
@@ -64,6 +68,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -83,8 +89,12 @@ import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import dev.anilbeesetti.nextplayer.core.model.Resume
 import dev.anilbeesetti.nextplayer.core.model.ScreenOrientation
 import dev.anilbeesetti.nextplayer.core.ui.R
+import dev.anilbeesetti.nextplayer.core.ui.components.CancelButton
 import dev.anilbeesetti.nextplayer.core.ui.components.ClickablePreferenceItem
+import dev.anilbeesetti.nextplayer.core.ui.components.DoneButton
 import dev.anilbeesetti.nextplayer.core.ui.components.ListSectionTitle
+import dev.anilbeesetti.nextplayer.core.ui.components.NextDialog
+import dev.anilbeesetti.nextplayer.core.ui.components.NextOutlinedTextField
 import dev.anilbeesetti.nextplayer.core.ui.components.NextTopAppBar
 import dev.anilbeesetti.nextplayer.core.ui.components.PreferenceItem
 import dev.anilbeesetti.nextplayer.core.ui.components.PreferenceSlider
@@ -99,6 +109,7 @@ import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import dev.anilbeesetti.nextplayer.settings.composables.OptionsDialog
 import dev.anilbeesetti.nextplayer.settings.extensions.name
 import dev.anilbeesetti.nextplayer.settings.screens.player.PlayerPreferencesUiEvent.UpdatePreferredControlButtonsPosition
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 @Composable
@@ -307,6 +318,44 @@ internal fun PlayerPreferencesScreenContent(
                         }
                     },
                 )
+                PreferenceItem(
+                    title = stringResource(id = R.string.back_buffer),
+                    description = if (state.preferences.backBufferDuration == 0) {
+                        stringResource(id = R.string.off)
+                    } else {
+                        stringResource(
+                            R.string.seconds,
+                            state.preferences.backBufferDuration,
+                        )
+                    },
+                    icon = NextIcons.Storage,
+                    enabled = true,
+                    onClick = {
+                        onAction(
+                            PlayerPreferencesUiEvent.ShowDialog(
+                                value = PlayerPreferenceDialog.BackBufferDialog,
+                            ),
+                        )
+                    },
+                    trailingContent = {
+                        FilledIconButton(
+                            onClick = {
+                                onAction(
+                                    PlayerPreferencesUiEvent.UpdateBackBufferDuration(
+                                        value = PlayerPreferences.DEFAULT_BACK_BUFFER_DURATION,
+                                    ),
+                                )
+                            },
+                        ) {
+                            Icon(
+                                imageVector = NextIcons.Refresh,
+                                contentDescription = stringResource(
+                                    id = R.string.reset_back_buffer,
+                                ),
+                            )
+                        }
+                    },
+                )
                 PreferenceSwitch(
                     title = stringResource(id = R.string.autoplay_settings),
                     description = stringResource(
@@ -417,9 +466,136 @@ internal fun PlayerPreferencesScreenContent(
                         }
                     }
                 }
+
+                PlayerPreferenceDialog.BackBufferDialog -> {
+                    BackBufferDialog(
+                        initialSeconds = state.preferences.backBufferDuration,
+                        onConfirm = { seconds ->
+                            onAction(
+                                PlayerPreferencesUiEvent.UpdateBackBufferDuration(
+                                    value = seconds,
+                                ),
+                            )
+                            onAction(PlayerPreferencesUiEvent.ShowDialog(value = null))
+                        },
+                        onDismiss = {
+                            onAction(PlayerPreferencesUiEvent.ShowDialog(value = null))
+                        },
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun BackBufferDialog(
+    initialSeconds: Int,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val minSeconds = PlayerPreferences.MIN_BACK_BUFFER_DURATION
+    val maxSeconds = PlayerPreferences.MAX_BACK_BUFFER_DURATION
+    val defaultSeconds = PlayerPreferences.DEFAULT_BACK_BUFFER_DURATION
+    var input by rememberSaveable {
+        mutableStateOf(
+            value = initialSeconds
+                .coerceIn(
+                    minSeconds,
+                    maxSeconds,
+                )
+                .toString(),
+        )
+    }
+    val parsedValue = input.toIntOrNull()?.takeIf { it in minSeconds..maxSeconds }
+    val isError = input.isNotEmpty() && parsedValue == null
+    val sliderValue = (input.toIntOrNull() ?: initialSeconds)
+        .coerceIn(
+            minSeconds,
+            maxSeconds,
+        )
+        .toFloat()
+
+    NextDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(id = R.string.back_buffer)) },
+        confirmButton = {
+            DoneButton(
+                enabled = parsedValue != null,
+                onClick = { parsedValue?.let(onConfirm) },
+            )
+        },
+        dismissButton = { CancelButton(onClick = onDismiss) },
+        content = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(space = 12.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.back_buffer_description,
+                        minSeconds,
+                        maxSeconds,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                NextOutlinedTextField(
+                    value = input,
+                    onValueChange = { next ->
+                        input = next.filter { it.isDigit() }.take(n = 4)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = {
+                        Text(text = stringResource(id = R.string.back_buffer_input_label))
+                    },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { input = defaultSeconds.toString() },
+                        ) {
+                            Icon(
+                                imageVector = NextIcons.Refresh,
+                                contentDescription = stringResource(id = R.string.reset),
+                            )
+                        }
+                    },
+                    supportingText = {
+                        Text(
+                            text = if (isError) {
+                                stringResource(
+                                    R.string.back_buffer_range_error,
+                                    minSeconds,
+                                    maxSeconds,
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.back_buffer_range_hint,
+                                    minSeconds,
+                                    maxSeconds,
+                                    defaultSeconds,
+                                )
+                            },
+                        )
+                    },
+                    isError = isError,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { parsedValue?.let(onConfirm) },
+                    ),
+                )
+                Slider(
+                    value = sliderValue,
+                    onValueChange = { value ->
+                        input = value.roundToInt().toString()
+                    },
+                    valueRange = minSeconds.toFloat()..maxSeconds.toFloat(),
+                )
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

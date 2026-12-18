@@ -9,12 +9,15 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuStatus
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
@@ -262,5 +265,95 @@ class PlayerPreferencesScreenTest {
         composeRule.waitForIdle()
 
         composeRule.onNode(matcher = isToggleable() and hasText(yesLabel)).assertDoesNotExist()
+    }
+
+    @Test
+    fun backBufferPreferenceAllowsCustomValueClampsToLimitAndResetsToDefault() {
+        var state by mutableStateOf(
+            PlayerPreferencesUiState(
+                preferences = PlayerPreferences(backBufferDuration = 90),
+            ),
+        )
+
+        composeRule.setContent {
+            NextPlayerTheme {
+                PlayerPreferencesScreenContent(
+                    state = state,
+                    isShizukuInstalled = true,
+                    onAction = { event ->
+                        when (event) {
+                            is PlayerPreferencesUiEvent.ShowDialog -> {
+                                state = state.copy(showDialog = event.value)
+                            }
+
+                            is PlayerPreferencesUiEvent.UpdateBackBufferDuration -> {
+                                state = state.copy(
+                                    preferences = state.preferences.copy(
+                                        backBufferDuration = event.value,
+                                    ),
+                                )
+                            }
+
+                            else -> Unit
+                        }
+                    },
+                )
+            }
+        }
+
+        val title = composeRule.activity.getString(R.string.back_buffer)
+        val resetRowCd = composeRule.activity.getString(R.string.reset_back_buffer)
+        val resetDialogCd = composeRule.activity.getString(R.string.reset)
+        val doneLabel = composeRule.activity.getString(R.string.done)
+        val rangeError = composeRule.activity.getString(
+            R.string.back_buffer_range_error,
+            PlayerPreferences.MIN_BACK_BUFFER_DURATION,
+            PlayerPreferences.MAX_BACK_BUFFER_DURATION,
+        )
+        val ninetySecondsText = composeRule.activity.getString(
+            R.string.seconds,
+            90,
+        )
+        val defaultSecondsText = composeRule.activity.getString(
+            R.string.seconds,
+            PlayerPreferences.DEFAULT_BACK_BUFFER_DURATION,
+        )
+        val offText = composeRule.activity.getString(R.string.off)
+
+        composeRule.onNodeWithText(ninetySecondsText).performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithText(title).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNode(hasSetTextAction()).performTextReplacement(text = "500")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(rangeError).assertIsDisplayed()
+        composeRule.onNodeWithText(doneLabel).assertIsNotEnabled()
+
+        composeRule.onNodeWithContentDescription(label = resetDialogCd).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(doneLabel).assertIsEnabled()
+
+        composeRule.onNode(hasSetTextAction()).performTextReplacement(text = "0")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(doneLabel).assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            0,
+            state.preferences.backBufferDuration,
+        )
+        composeRule.onNodeWithText(offText).performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription(label = resetRowCd)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            PlayerPreferences.DEFAULT_BACK_BUFFER_DURATION,
+            state.preferences.backBufferDuration,
+        )
+        composeRule.onNodeWithText(defaultSecondsText).performScrollTo().assertIsDisplayed()
     }
 }

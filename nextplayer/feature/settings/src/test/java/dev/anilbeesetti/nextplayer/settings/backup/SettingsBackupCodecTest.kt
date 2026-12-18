@@ -4,6 +4,8 @@ import dev.anilbeesetti.nextplayer.core.model.ApplicationPreferences
 import dev.anilbeesetti.nextplayer.core.model.DisplayRefreshRate
 import dev.anilbeesetti.nextplayer.core.model.NetworkConnection
 import dev.anilbeesetti.nextplayer.core.model.NetworkProtocol
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
@@ -375,6 +377,88 @@ class SettingsBackupCodecTest {
         assertEquals(
             modified,
             restored,
+        )
+    }
+
+    @Test
+    fun backBufferDurationRoundTripsAndRejectsOutOfRangeValues() {
+        val modified = player.copy(backBufferDuration = 180)
+        val restored = decode(
+            content = codec.encode(
+                applicationPreferences = application,
+                playerPreferences = modified,
+            ),
+        ).playerPreferences
+
+        assertEquals(
+            180,
+            restored.backBufferDuration,
+        )
+
+        val disabled = decode(content = """{"playerPreferences":{"backBufferDuration":0}}""")
+        assertEquals(
+            0,
+            disabled.playerPreferences.backBufferDuration,
+        )
+
+        val tooHigh = decode(content = """{"playerPreferences":{"backBufferDuration":301}}""")
+        assertEquals(
+            player.backBufferDuration,
+            tooHigh.playerPreferences.backBufferDuration,
+        )
+
+        val negative = decode(content = """{"playerPreferences":{"backBufferDuration":-5}}""")
+        assertEquals(
+            player.backBufferDuration,
+            negative.playerPreferences.backBufferDuration,
+        )
+    }
+
+    @Test
+    fun controlLayoutRoundTripsAndMigratesLegacyBackups() {
+        val modified = player.copy(
+            seekbarTopEndControlButtons = listOf(PlayerControlButton.INFO),
+            bottomControlButtons = listOf(
+                PlayerControlButton.LOCK,
+                PlayerControlButton.ROTATE,
+            ),
+        )
+        val restored = decode(
+            content = codec.encode(
+                applicationPreferences = application,
+                playerPreferences = modified,
+            ),
+        ).playerPreferences
+
+        assertEquals(
+            listOf(PlayerControlButton.INFO),
+            restored.seekbarTopEndControlButtons,
+        )
+        assertEquals(
+            listOf(
+                PlayerControlButton.LOCK,
+                PlayerControlButton.ROTATE,
+            ),
+            restored.bottomControlButtons,
+        )
+
+        val legacyJson =
+            """{"playerPreferences":""" +
+                """{"bottomControlButtons":["LOCK","ROTATE","PLAYBACK_SPEED"]}}"""
+        val legacyImport = decode(content = legacyJson).playerPreferences
+        assertTrue(legacyImport.seekbarTopEndControlButtons.isEmpty())
+        assertEquals(
+            listOf(
+                PlayerControlButton.LOCK,
+                PlayerControlButton.ROTATE,
+                PlayerControlButton.PLAYBACK_SPEED,
+                PlayerControlButton.INFO,
+            ),
+            legacyImport.bottomControlButtons,
+        )
+        assertEquals(
+            PlayerControlLayout.DEFAULT_TOP_BUTTONS,
+            legacyImport.topControlButtons,
         )
     }
 

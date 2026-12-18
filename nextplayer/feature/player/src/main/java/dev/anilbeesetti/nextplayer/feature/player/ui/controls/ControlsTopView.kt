@@ -64,6 +64,7 @@ fun ControlsTopView(
     onPictureInPictureClick: () -> Unit = {},
     onPlayInBackgroundClick: () -> Unit = {},
     onPlaybackSpeedClick: () -> Unit = {},
+    onInfoClick: () -> Unit = {},
 ) {
     val firstControlFocusRequester = remember { FocusRequester() }
     val systemBarsPadding = WindowInsets.systemBars.union(
@@ -92,6 +93,7 @@ fun ControlsTopView(
         onPictureInPictureClick = onPictureInPictureClick,
         onPlayInBackgroundClick = onPlayInBackgroundClick,
         onPlaybackSpeedClick = onPlaybackSpeedClick,
+        onInfoClick = onInfoClick,
     )
     Row(
         modifier = modifier

@@ -1,555 +1,542 @@
 package dev.anilbeesetti.nextplayer.settings.screens.player
 
+import android.content.pm.ActivityInfo
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.anilbeesetti.nextplayer.core.common.extensions.isTelevision
+import dev.anilbeesetti.nextplayer.core.model.ControlButtonsPosition
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
 import dev.anilbeesetti.nextplayer.core.model.PlayerLayoutRegion
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.components.CancelButton
-import dev.anilbeesetti.nextplayer.core.ui.components.ListSectionTitle
 import dev.anilbeesetti.nextplayer.core.ui.components.NextDialog
-import dev.anilbeesetti.nextplayer.core.ui.components.NextTopAppBar
-import dev.anilbeesetti.nextplayer.core.ui.components.rememberTvListFocusRequester
-import dev.anilbeesetti.nextplayer.core.ui.components.tvFocusDown
-import dev.anilbeesetti.nextplayer.core.ui.components.tvListFocus
 import dev.anilbeesetti.nextplayer.core.ui.designsystem.NextIcons
 import dev.anilbeesetti.nextplayer.core.ui.preview.DayNightPreview
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.roundToInt
 
-private val PreviewFrameColor = Color(color = 0xFF11141B)
-private val PreviewButtonFill = Color.White.copy(alpha = 0.12f)
-private val PreviewButtonBorder = Color.White.copy(alpha = 0.22f)
+private val PlayerPillScrim = Color.Black.copy(alpha = 0.42f)
+private val RemovedTrayScrim = Color.Black.copy(alpha = 0.58f)
+private const val LONG_PRESS_DRAG_TIMEOUT_MS = 220L
+private const val NANOS_PER_MILLI = 1_000_000L
 
 @Composable
 fun PlayerLayoutScreen(viewModel: PlayerLayoutViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    PlayerLayoutHostEffect()
+    BackHandler {
+        when {
+            state.showResetDialog -> viewModel.onAction(PlayerLayoutUiEvent.DismissResetDialog)
+            state.selectedButton != null -> viewModel.onAction(PlayerLayoutUiEvent.ClearSelection)
+            else -> viewModel.onAction(PlayerLayoutUiEvent.NavigateUp)
+        }
+    }
     PlayerLayoutScreenContent(
         state = state,
         onAction = viewModel::onAction,
     )
 }
 
+@Composable
+private fun PlayerLayoutHostEffect() {
+    val activity = LocalActivity.current ?: return
+    val context = LocalContext.current
+    val isTv = remember(context) { context.isTelevision }
+
+    DisposableEffect(
+        activity,
+        isTv,
+    ) {
+        val controller = WindowCompat.getInsetsController(
+            activity.window,
+            activity.window.decorView,
+        )
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        if (!isTv &&
+            activity.requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        ) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        onDispose {
+            if (!activity.isChangingConfigurations) {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+                if (!isTv) {
+                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+            }
+        }
+    }
+}
+
+private enum class LayoutDropZone {
+    TOP,
+    MIDDLE,
+    SEEKBAR_TOP_END,
+    BOTTOM,
+    REMOVED,
+}
+
+private class DragCoordinator {
+    var rootCoordinates: LayoutCoordinates? = null
+    val regionCoordinates = mutableMapOf<PlayerLayoutRegion, LayoutCoordinates>()
+    var removedCoordinates: LayoutCoordinates? = null
+    val placedButtonCoordinates = mutableMapOf<PlayerControlButton, LayoutCoordinates>()
+
+    var activeButton by mutableStateOf<PlayerControlButton?>(value = null)
+    var activeFromRemoved by mutableStateOf(value = false)
+    var pointerInRoot by mutableStateOf(value = Offset.Zero)
+
+    fun regionRect(region: PlayerLayoutRegion): Rect? =
+        regionCoordinates[region]?.rectInRoot(root = rootCoordinates)
+
+    fun removedRect(): Rect? = removedCoordinates?.rectInRoot(root = rootCoordinates)
+
+    fun buttonRect(button: PlayerControlButton): Rect? =
+        placedButtonCoordinates[button]?.rectInRoot(root = rootCoordinates)
+}
+
+private fun LayoutCoordinates.rectInRoot(root: LayoutCoordinates?): Rect? {
+    if (root == null || !root.isAttached || !isAttached) return null
+    return root.localBoundingBoxOf(
+        this,
+        clipBounds = false,
+    )
+}
+
+private data class DropPreview(val zone: LayoutDropZone, val insertIndex: Int = 0)
+
 @OptIn(
     ExperimentalLayoutApi::class,
     ExperimentalMaterial3Api::class,
-    ExperimentalMaterial3ExpressiveApi::class,
 )
 @Composable
 internal fun PlayerLayoutScreenContent(
     state: PlayerLayoutUiState,
     onAction: (PlayerLayoutUiEvent) -> Unit,
 ) {
-    val listFocusRequester = rememberTvListFocusRequester()
-    val selectedButton = state.selectedButton
-    val selectedRegion = selectedButton?.let { state.layout.regionOf(button = it) }
-    val selectedRegionButtons = selectedRegion?.let {
-        state.layout.buttonsFor(region = it)
-    }.orEmpty()
-    val selectedIndex = selectedButton?.let { selectedRegionButtons.indexOf(it) } ?: -1
+    NextPlayerTheme(
+        darkTheme = true,
+        highContrastDarkTheme = state.useHighContrastDarkTheme,
+        appThemeColor = state.appThemeColor,
+    ) {
+        val density = LocalDensity.current
+        val zoneSlopPx = with(density) { 18.dp.toPx() }
+        val coordinator = remember { DragCoordinator() }
+        val activeButton = coordinator.activeButton
+        val latestLayout by rememberUpdatedState(newValue = state.layout)
+        val dropPreview by remember(
+            coordinator,
+            zoneSlopPx,
+        ) {
+            derivedStateOf {
+                if (coordinator.activeButton != null) {
+                    resolveDropPreview(
+                        coordinator = coordinator,
+                        layout = latestLayout,
+                        zoneSlopPx = zoneSlopPx,
+                    )
+                } else {
+                    null
+                }
+            }
+        }
 
-    Scaffold(
-        topBar = {
-            NextTopAppBar(
-                title = stringResource(id = R.string.player_layout),
-                navigationIcon = {
-                    FilledTonalIconButton(
-                        onClick = { onAction(PlayerLayoutUiEvent.NavigateUp) },
-                        modifier = Modifier.tvFocusDown(target = listFocusRequester),
-                    ) {
-                        Icon(
-                            imageVector = NextIcons.ArrowBack,
-                            contentDescription = stringResource(id = R.string.navigate_up),
-                        )
-                    }
-                },
-                actions = {
-                    FilledTonalIconButton(
-                        onClick = { onAction(PlayerLayoutUiEvent.ShowResetDialog) },
-                        enabled = !state.layout.isDefault,
-                    ) {
-                        Icon(
-                            imageVector = NextIcons.History,
-                            contentDescription = stringResource(id = R.string.reset),
-                        )
-                    }
-                },
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-    ) { innerPadding ->
-        Column(
+        val selectedButton = state.selectedButton
+        val selectedRegion = selectedButton?.let { state.layout.regionOf(button = it) }
+        val selectedRegionButtons = selectedRegion?.let {
+            state.layout.buttonsFor(region = it)
+        }.orEmpty()
+        val selectedIndex = selectedButton?.let { selectedRegionButtons.indexOf(it) } ?: -1
+
+        val topScrollState = rememberScrollState()
+        val seekbarTopEndScrollState = rememberScrollState()
+        val bottomScrollState = rememberScrollState()
+        val removedScrollState = rememberScrollState()
+
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(state = rememberScrollState())
-                .tvListFocus(focusRequester = listFocusRequester)
-                .padding(paddingValues = innerPadding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(space = 12.dp),
+                .background(color = Color.Black)
+                .onGloballyPositioned { coordinator.rootCoordinates = it },
         ) {
-            SelectionHintCard(
-                selectedButton = selectedButton,
-                selectedRegion = selectedRegion,
-                canMoveLeft = selectedIndex > 0,
-                canMoveRight = selectedIndex in 0 until selectedRegionButtons.lastIndex,
-                onAction = onAction,
+            Image(
+                painter = painterResource(id = R.drawable.player_layout_preview_bg),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
 
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.extraLarge,
-                color = PreviewFrameColor,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = Color.White.copy(alpha = 0.14f),
-                ),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height = 104.dp)
+                    .align(alignment = Alignment.TopCenter)
+                    .background(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.58f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height = 180.dp)
+                    .align(alignment = Alignment.BottomCenter)
+                    .background(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.68f),
+                            ),
+                        ),
+                    ),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(
+                        insets = WindowInsets.displayCutout
+                            .union(insets = WindowInsets.systemBars)
+                            .only(sides = WindowInsetsSides.Horizontal),
+                    )
+                    .padding(
+                        horizontal = 16.dp,
+                        vertical = 12.dp,
+                    ),
             ) {
+                TopPlayerPreviewBar(
+                    buttons = state.layout.topButtons,
+                    selectedButton = selectedButton,
+                    useMaterialYouControls = state.useMaterialYouControls,
+                    scrollState = topScrollState,
+                    isHighlighted = dropPreview?.zone == LayoutDropZone.TOP,
+                    isDragging = activeButton != null,
+                    coordinator = coordinator,
+                    layout = state.layout,
+                    zoneSlopPx = zoneSlopPx,
+                    onAction = onAction,
+                )
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(all = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(space = 12.dp),
+                        .weight(weight = 1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    PreviewRegionSection(
-                        title = stringResource(id = R.string.player_layout_top_bar),
-                        region = PlayerLayoutRegion.TOP,
-                        buttons = state.layout.topButtons,
+                    EditorStatusOrSelectionBar(
                         selectedButton = selectedButton,
-                        canMoveSelectedHere =
-                            selectedButton != null && selectedRegion != PlayerLayoutRegion.TOP,
+                        selectedRegion = selectedRegion,
+                        canMoveLeft = selectedIndex > 0,
+                        canMoveRight = selectedIndex in 0 until selectedRegionButtons.lastIndex,
                         onAction = onAction,
-                        fixedChrome = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(space = 8.dp),
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_arrow_left),
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.55f),
-                                    modifier = Modifier.size(size = 18.dp),
-                                )
-                                Text(
-                                    text = stringResource(id = R.string.player_layout_sample_title),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White.copy(alpha = 0.55f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        },
                     )
 
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                    Spacer(modifier = Modifier.weight(weight = 1f))
 
-                    PreviewRegionSection(
-                        title = stringResource(id = R.string.player_layout_middle_controls),
-                        region = PlayerLayoutRegion.MIDDLE,
+                    MiddlePlayerPreviewBar(
                         buttons = state.layout.middleButtons,
                         selectedButton = selectedButton,
-                        canMoveSelectedHere =
-                            selectedButton != null && selectedRegion != PlayerLayoutRegion.MIDDLE,
-                        centerButtons = true,
+                        useMaterialYouControls = state.useMaterialYouControls,
+                        isHighlighted = dropPreview?.zone == LayoutDropZone.MIDDLE,
+                        isDragging = activeButton != null,
+                        coordinator = coordinator,
+                        layout = state.layout,
+                        zoneSlopPx = zoneSlopPx,
                         onAction = onAction,
                     )
 
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                    Spacer(modifier = Modifier.weight(weight = 1f))
 
-                    PreviewRegionSection(
-                        title = stringResource(id = R.string.player_layout_bottom_bar),
-                        region = PlayerLayoutRegion.BOTTOM,
-                        buttons = state.layout.bottomButtons,
-                        selectedButton = selectedButton,
-                        canMoveSelectedHere =
-                            selectedButton != null && selectedRegion != PlayerLayoutRegion.BOTTOM,
+                    RemovedButtonsOverlayTray(
+                        removedButtons = state.layout.removedButtons,
+                        addTargetRegion = state.addTargetRegion,
+                        canReset = !state.layout.isDefault,
+                        useMaterialYouControls = state.useMaterialYouControls,
+                        scrollState = removedScrollState,
+                        isDropHighlighted = dropPreview?.zone == LayoutDropZone.REMOVED,
+                        coordinator = coordinator,
+                        layout = state.layout,
+                        zoneSlopPx = zoneSlopPx,
                         onAction = onAction,
-                        fixedChrome = {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(space = 6.dp),
-                            ) {
-                                Text(
-                                    text = "00:42 / 03:15",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.65f),
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(height = 4.dp)
-                                        .clip(shape = CircleShape)
-                                        .background(color = Color.White.copy(alpha = 0.2f)),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(fraction = 0.35f)
-                                            .height(height = 4.dp)
-                                            .clip(shape = CircleShape)
-                                            .background(
-                                                color = MaterialTheme.colorScheme.primary,
-                                            ),
-                                    )
-                                }
-                            }
-                        },
                     )
                 }
-            }
 
-            ListSectionTitle(text = stringResource(id = R.string.player_layout_removed_buttons))
+                Spacer(modifier = Modifier.height(height = 6.dp))
 
-            val removedButtons = state.layout.removedButtons
-            if (removedButtons.isEmpty()) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.player_layout_all_buttons_placed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(all = 16.dp),
-                    )
-                }
-            } else {
-                AddTargetSelector(
-                    selectedTarget = state.addTargetRegion,
-                    onTargetSelected = {
-                        onAction(PlayerLayoutUiEvent.UpdateAddTargetRegion(region = it))
+                BottomPlayerPreviewBar(
+                    seekbarTopEndButtons = state.layout.seekbarTopEndButtons,
+                    buttons = state.layout.bottomButtons,
+                    selectedButton = selectedButton,
+                    useMaterialYouControls = state.useMaterialYouControls,
+                    controlsAlignment = when (state.controlButtonsPosition) {
+                        ControlButtonsPosition.LEFT -> Alignment.Start
+                        ControlButtonsPosition.RIGHT -> Alignment.End
                     },
+                    seekbarTopEndScrollState = seekbarTopEndScrollState,
+                    scrollState = bottomScrollState,
+                    isSeekbarTopEndHighlighted =
+                        dropPreview?.zone == LayoutDropZone.SEEKBAR_TOP_END,
+                    isHighlighted = dropPreview?.zone == LayoutDropZone.BOTTOM,
+                    isDragging = activeButton != null,
+                    coordinator = coordinator,
+                    layout = state.layout,
+                    zoneSlopPx = zoneSlopPx,
+                    onAction = onAction,
                 )
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(space = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(space = 8.dp),
-                ) {
-                    removedButtons.forEach { button ->
-                        RemovedPlayerButtonTile(
-                            button = button,
-                            onAdd = {
-                                onAction(PlayerLayoutUiEvent.AddButton(button = button))
-                            },
-                        )
-                    }
-                }
             }
 
-            Spacer(modifier = Modifier.height(height = 8.dp))
-        }
-    }
+            val currentDropPreview = dropPreview
+            if (activeButton != null &&
+                currentDropPreview != null &&
+                currentDropPreview.zone != LayoutDropZone.REMOVED
+            ) {
+                InsertionIndicatorOverlay(
+                    region = currentDropPreview.zone.toLayoutRegion(),
+                    insertIndex = currentDropPreview.insertIndex,
+                    activeButton = activeButton,
+                    layout = state.layout,
+                    coordinator = coordinator,
+                )
+            }
 
-    if (state.showResetDialog) {
-        NextDialog(
-            onDismissRequest = { onAction(PlayerLayoutUiEvent.DismissResetDialog) },
-            title = {
-                Text(
-                    text = stringResource(id = R.string.player_layout_reset_title),
-                    modifier = Modifier.fillMaxWidth(),
+            if (activeButton != null) {
+                DragGhostOverlay(
+                    button = activeButton,
+                    pointerProvider = { coordinator.pointerInRoot },
+                    useMaterialYouControls = state.useMaterialYouControls,
                 )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { onAction(PlayerLayoutUiEvent.ResetLayout) },
-                ) {
-                    Text(text = stringResource(id = R.string.reset))
-                }
-            },
-            dismissButton = {
-                CancelButton(
-                    onClick = { onAction(PlayerLayoutUiEvent.DismissResetDialog) },
-                )
-            },
-            content = {
-                Text(
-                    text = stringResource(id = R.string.player_layout_reset_message),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-        )
+            }
+        }
+
+        if (state.showResetDialog) {
+            NextDialog(
+                onDismissRequest = { onAction(PlayerLayoutUiEvent.DismissResetDialog) },
+                title = {
+                    Text(
+                        text = stringResource(id = R.string.player_layout_reset_title),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = { onAction(PlayerLayoutUiEvent.ResetLayout) },
+                    ) {
+                        Text(text = stringResource(id = R.string.reset))
+                    }
+                },
+                dismissButton = {
+                    CancelButton(
+                        onClick = { onAction(PlayerLayoutUiEvent.DismissResetDialog) },
+                    )
+                },
+                content = {
+                    Text(
+                        text = stringResource(id = R.string.player_layout_reset_message),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+            )
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SelectionHintCard(
+private fun TopPlayerPreviewBar(
+    buttons: List<PlayerControlButton>,
     selectedButton: PlayerControlButton?,
-    selectedRegion: PlayerLayoutRegion?,
-    canMoveLeft: Boolean,
-    canMoveRight: Boolean,
+    useMaterialYouControls: Boolean,
+    scrollState: ScrollState,
+    isHighlighted: Boolean,
+    isDragging: Boolean,
+    coordinator: DragCoordinator,
+    layout: PlayerControlLayout,
+    zoneSlopPx: Float,
     onAction: (PlayerLayoutUiEvent) -> Unit,
 ) {
-    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
-    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    val selectedLabel = selectedButton?.let { stringResource(id = it.labelRes) }
-    val containerColor = if (selectedButton != null) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = containerColor,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(all = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(space = 10.dp),
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val maxButtonsWidth = maxWidth * 0.62f
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(space = 12.dp),
         ) {
-            Text(
-                text = if (selectedLabel != null) {
-                    stringResource(
-                        id = R.string.player_layout_selected_hint,
-                        selectedLabel,
-                    )
-                } else {
-                    stringResource(id = R.string.player_layout_hint)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (selectedButton != null) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-
-            AnimatedVisibility(
-                visible = selectedButton != null,
-                enter = expandVertically(animationSpec = spatialSpec) +
-                    fadeIn(animationSpec = effectsSpec),
-                exit = shrinkVertically(animationSpec = spatialSpec) +
-                    fadeOut(animationSpec = effectsSpec),
+            Row(
+                modifier = Modifier.weight(weight = 1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(space = 12.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(space = 8.dp),
+                PreviewStaticCircleButton(
+                    useMaterialYouControls = useMaterialYouControls,
+                    contentDescription = stringResource(id = R.string.navigate_up),
+                    onClick = { onAction(PlayerLayoutUiEvent.NavigateUp) },
                 ) {
-                    FilledTonalIconButton(
-                        onClick = { onAction(PlayerLayoutUiEvent.MoveSelectedButton(offset = -1)) },
-                        enabled = canMoveLeft,
-                    ) {
-                        Icon(
-                            imageVector = NextIcons.ArrowBack,
-                            contentDescription = stringResource(
-                                id = R.string.player_layout_move_left,
-                            ),
-                        )
-                    }
-                    FilledTonalIconButton(
-                        onClick = { onAction(PlayerLayoutUiEvent.MoveSelectedButton(offset = 1)) },
-                        enabled = canMoveRight,
-                    ) {
-                        Icon(
-                            imageVector = NextIcons.ArrowForward,
-                            contentDescription = stringResource(
-                                id = R.string.player_layout_move_right,
-                            ),
-                        )
-                    }
-                    RegionMoveButtonGroup(
-                        selectedRegion = selectedRegion,
-                        onMoveToRegion = { region ->
-                            onAction(PlayerLayoutUiEvent.MoveSelectedToRegion(region = region))
-                        },
-                        modifier = Modifier.weight(weight = 1f),
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_arrow_left),
+                        contentDescription = null,
+                        modifier = Modifier.size(size = 22.dp),
                     )
                 }
-            }
-        }
-    }
-}
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun RegionMoveButtonGroup(
-    selectedRegion: PlayerLayoutRegion?,
-    onMoveToRegion: (PlayerLayoutRegion) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val regions = PlayerLayoutRegion.entries
-    ButtonGroup(
-        overflowIndicator = {},
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(
-            space = ButtonGroupDefaults.ConnectedSpaceBetween,
-        ),
-    ) {
-        regions.forEachIndexed { index, region ->
-            customItem(
-                buttonGroupContent = {
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val isSelected = selectedRegion == region
-                    ToggleButton(
-                        checked = isSelected,
-                        onCheckedChange = {
-                            if (!isSelected) {
-                                onMoveToRegion(region)
+                Text(
+                    text = stringResource(id = R.string.player_layout_sample_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .widthIn(max = maxButtonsWidth)
+                    .dropRegionHighlight(
+                        isDragging = isDragging,
+                        isHighlighted = isHighlighted,
+                    )
+                    .onGloballyPositioned { coords ->
+                        coordinator.regionCoordinates[PlayerLayoutRegion.TOP] = coords
+                    }
+                    .padding(
+                        horizontal = 4.dp,
+                        vertical = 2.dp,
+                    ),
+            ) {
+                if (buttons.isEmpty()) {
+                    EmptyDropZoneLabel(
+                        text = stringResource(id = R.string.player_layout_drop_here),
+                        onClick = {
+                            if (selectedButton != null) {
+                                onAction(
+                                    PlayerLayoutUiEvent.MoveSelectedToRegion(
+                                        region = PlayerLayoutRegion.TOP,
+                                    ),
+                                )
                             }
                         },
-                        modifier = Modifier
-                            .weight(weight = 1f)
-                            .animateWidth(interactionSource = interactionSource)
-                            .semantics { role = Role.RadioButton },
-                        shapes = when (index) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            regions.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        },
-                        colors = ToggleButtonDefaults.toggleButtonColors(),
-                        contentPadding = PaddingValues(
-                            horizontal = 6.dp,
-                            vertical = 6.dp,
-                        ),
-                        interactionSource = interactionSource,
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier.horizontalScroll(state = scrollState),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(space = 6.dp),
                     ) {
-                        Text(
-                            text = stringResource(id = region.shortLabelRes),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                menuContent = {},
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun AddTargetSelector(
-    selectedTarget: PlayerLayoutRegion?,
-    onTargetSelected: (PlayerLayoutRegion?) -> Unit,
-) {
-    val options: List<PlayerLayoutRegion?> = listOf(
-        null,
-        PlayerLayoutRegion.TOP,
-        PlayerLayoutRegion.MIDDLE,
-        PlayerLayoutRegion.BOTTOM,
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(space = 10.dp),
-    ) {
-        Text(
-            text = stringResource(id = R.string.player_layout_add_to),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        ButtonGroup(
-            overflowIndicator = {},
-            modifier = Modifier.weight(weight = 1f),
-            horizontalArrangement = Arrangement.spacedBy(
-                space = ButtonGroupDefaults.ConnectedSpaceBetween,
-            ),
-        ) {
-            options.forEachIndexed { index, region ->
-                customItem(
-                    buttonGroupContent = {
-                        val interactionSource = remember { MutableInteractionSource() }
-                        val isSelected = selectedTarget == region
-                        ToggleButton(
-                            checked = isSelected,
-                            onCheckedChange = { onTargetSelected(region) },
-                            modifier = Modifier
-                                .weight(weight = 1f)
-                                .animateWidth(interactionSource = interactionSource)
-                                .semantics { role = Role.RadioButton },
-                            shapes = when (index) {
-                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-
-                                options.lastIndex ->
-                                    ButtonGroupDefaults.connectedTrailingButtonShapes()
-
-                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                            },
-                            colors = ToggleButtonDefaults.toggleButtonColors(),
-                            contentPadding = PaddingValues(
-                                horizontal = 6.dp,
-                                vertical = 6.dp,
-                            ),
-                            interactionSource = interactionSource,
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    id = region?.shortLabelRes
-                                        ?: R.string.player_layout_add_target_auto,
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                        buttons.forEach { button ->
+                            EditableCirclePlayerButton(
+                                button = button,
+                                region = PlayerLayoutRegion.TOP,
+                                isSelected = selectedButton == button,
+                                useMaterialYouControls = useMaterialYouControls,
+                                isRowScrollable = scrollState.maxValue > 0,
+                                coordinator = coordinator,
+                                layout = layout,
+                                zoneSlopPx = zoneSlopPx,
+                                onAction = onAction,
                             )
                         }
-                    },
-                    menuContent = {},
-                )
+                    }
+                }
             }
         }
     }
@@ -557,109 +544,73 @@ private fun AddTargetSelector(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PreviewRegionSection(
-    title: String,
-    region: PlayerLayoutRegion,
+private fun MiddlePlayerPreviewBar(
     buttons: List<PlayerControlButton>,
     selectedButton: PlayerControlButton?,
-    canMoveSelectedHere: Boolean,
+    useMaterialYouControls: Boolean,
+    isHighlighted: Boolean,
+    isDragging: Boolean,
+    coordinator: DragCoordinator,
+    layout: PlayerControlLayout,
+    zoneSlopPx: Float,
     onAction: (PlayerLayoutUiEvent) -> Unit,
-    centerButtons: Boolean = false,
-    fixedChrome: (@Composable () -> Unit)? = null,
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(space = 8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.72f),
+    val spacing = when {
+        buttons.size <= 3 -> 28.dp
+        buttons.size <= 5 -> 16.dp
+        else -> 10.dp
+    }
+    Box(
+        modifier = Modifier
+            .dropRegionHighlight(
+                isDragging = isDragging,
+                isHighlighted = isHighlighted,
             )
-            if (canMoveSelectedHere) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.clickable {
-                        onAction(PlayerLayoutUiEvent.MoveSelectedToRegion(region = region))
-                    },
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.player_layout_move_here),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(
-                            horizontal = 10.dp,
-                            vertical = 4.dp,
-                        ),
-                    )
-                }
+            .onGloballyPositioned { coords ->
+                coordinator.regionCoordinates[PlayerLayoutRegion.MIDDLE] = coords
             }
-        }
-
-        if (fixedChrome != null) {
-            fixedChrome()
-        }
-
+            .padding(
+                horizontal = 12.dp,
+                vertical = 6.dp,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
         if (buttons.isEmpty()) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = canMoveSelectedHere) {
-                        onAction(PlayerLayoutUiEvent.MoveSelectedToRegion(region = region))
-                    },
-                shape = RoundedCornerShape(size = 12.dp),
-                color = Color.White.copy(alpha = 0.05f),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (canMoveSelectedHere) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        Color.White.copy(alpha = 0.16f)
-                    },
-                ),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.player_layout_empty_bar),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.5f),
-                    )
-                }
-            }
+            EmptyDropZoneLabel(
+                text = stringResource(id = R.string.player_layout_empty_bar),
+                onClick = {
+                    if (selectedButton != null) {
+                        onAction(
+                            PlayerLayoutUiEvent.MoveSelectedToRegion(
+                                region = PlayerLayoutRegion.MIDDLE,
+                            ),
+                        )
+                    }
+                },
+            )
         } else {
             FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = if (centerButtons) {
-                    Arrangement.spacedBy(
-                        space = 6.dp,
-                        alignment = Alignment.CenterHorizontally,
-                    )
-                } else {
-                    Arrangement.spacedBy(space = 6.dp)
-                },
-                verticalArrangement = Arrangement.spacedBy(space = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(
+                    space = spacing,
+                    alignment = Alignment.CenterHorizontally,
+                ),
+                verticalArrangement = Arrangement.spacedBy(
+                    space = 8.dp,
+                    alignment = Alignment.CenterVertically,
+                ),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 buttons.forEach { button ->
-                    EditablePlayerButtonTile(
+                    EditableCirclePlayerButton(
                         button = button,
+                        region = PlayerLayoutRegion.MIDDLE,
                         isSelected = selectedButton == button,
-                        onSelectOrSwap = {
-                            onAction(PlayerLayoutUiEvent.SelectOrSwapButton(button = button))
-                        },
-                        onRemove = {
-                            onAction(PlayerLayoutUiEvent.RemoveButton(button = button))
-                        },
+                        useMaterialYouControls = useMaterialYouControls,
+                        isRowScrollable = false,
+                        coordinator = coordinator,
+                        layout = layout,
+                        zoneSlopPx = zoneSlopPx,
+                        onAction = onAction,
                     )
                 }
             }
@@ -668,64 +619,640 @@ private fun PreviewRegionSection(
 }
 
 @Composable
-private fun EditablePlayerButtonTile(
+private fun BottomPlayerPreviewBar(
+    seekbarTopEndButtons: List<PlayerControlButton>,
+    buttons: List<PlayerControlButton>,
+    selectedButton: PlayerControlButton?,
+    useMaterialYouControls: Boolean,
+    controlsAlignment: Alignment.Horizontal,
+    seekbarTopEndScrollState: ScrollState,
+    scrollState: ScrollState,
+    isSeekbarTopEndHighlighted: Boolean,
+    isHighlighted: Boolean,
+    isDragging: Boolean,
+    coordinator: DragCoordinator,
+    layout: PlayerControlLayout,
+    zoneSlopPx: Float,
+    onAction: (PlayerLayoutUiEvent) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(space = 4.dp),
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val maxSeekbarTopEndWidth = maxWidth * 0.62f
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(space = 8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.weight(weight = 1f),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = PlayerPillScrim,
+                    ) {
+                        Text(
+                            text = "00:00 / 00:10",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            modifier = Modifier.padding(
+                                horizontal = 10.dp,
+                                vertical = 3.dp,
+                            ),
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = maxSeekbarTopEndWidth)
+                        .dropRegionHighlight(
+                            isDragging = isDragging,
+                            isHighlighted = isSeekbarTopEndHighlighted,
+                        )
+                        .onGloballyPositioned { coords ->
+                            coordinator.regionCoordinates[PlayerLayoutRegion.SEEKBAR_TOP_END] =
+                                coords
+                        }
+                        .padding(
+                            horizontal = 4.dp,
+                            vertical = 2.dp,
+                        ),
+                ) {
+                    if (seekbarTopEndButtons.isEmpty()) {
+                        EmptyDropZoneLabel(
+                            text = stringResource(id = R.string.player_layout_drop_here),
+                            onClick = {
+                                if (selectedButton != null) {
+                                    onAction(
+                                        PlayerLayoutUiEvent.MoveSelectedToRegion(
+                                            region = PlayerLayoutRegion.SEEKBAR_TOP_END,
+                                        ),
+                                    )
+                                }
+                            },
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.horizontalScroll(state = seekbarTopEndScrollState),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(space = 6.dp),
+                        ) {
+                            seekbarTopEndButtons.forEach { button ->
+                                EditableCirclePlayerButton(
+                                    button = button,
+                                    region = PlayerLayoutRegion.SEEKBAR_TOP_END,
+                                    isSelected = selectedButton == button,
+                                    useMaterialYouControls = useMaterialYouControls,
+                                    isRowScrollable = seekbarTopEndScrollState.maxValue > 0,
+                                    coordinator = coordinator,
+                                    layout = layout,
+                                    zoneSlopPx = zoneSlopPx,
+                                    onAction = onAction,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        PreviewSeekbarTrack(useMaterialYouControls = useMaterialYouControls)
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .dropRegionHighlight(
+                    isDragging = isDragging,
+                    isHighlighted = isHighlighted,
+                )
+                .onGloballyPositioned { coords ->
+                    coordinator.regionCoordinates[PlayerLayoutRegion.BOTTOM] = coords
+                }
+                .padding(
+                    horizontal = 4.dp,
+                    vertical = 2.dp,
+                ),
+            contentAlignment = if (controlsAlignment == Alignment.End) {
+                Alignment.CenterEnd
+            } else {
+                Alignment.CenterStart
+            },
+        ) {
+            if (buttons.isEmpty()) {
+                EmptyDropZoneLabel(
+                    text = stringResource(id = R.string.player_layout_drop_here),
+                    onClick = {
+                        if (selectedButton != null) {
+                            onAction(
+                                PlayerLayoutUiEvent.MoveSelectedToRegion(
+                                    region = PlayerLayoutRegion.BOTTOM,
+                                ),
+                            )
+                        }
+                    },
+                )
+            } else {
+                Row(
+                    modifier = Modifier.horizontalScroll(state = scrollState),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(space = 6.dp),
+                ) {
+                    buttons.forEach { button ->
+                        EditableCirclePlayerButton(
+                            button = button,
+                            region = PlayerLayoutRegion.BOTTOM,
+                            isSelected = selectedButton == button,
+                            useMaterialYouControls = useMaterialYouControls,
+                            isRowScrollable = scrollState.maxValue > 0,
+                            coordinator = coordinator,
+                            layout = layout,
+                            zoneSlopPx = zoneSlopPx,
+                            onAction = onAction,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorStatusOrSelectionBar(
+    selectedButton: PlayerControlButton?,
+    selectedRegion: PlayerLayoutRegion?,
+    canMoveLeft: Boolean,
+    canMoveRight: Boolean,
+    onAction: (PlayerLayoutUiEvent) -> Unit,
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (selectedButton != null) {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f)
+        } else {
+            PlayerPillScrim
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = Color.White.copy(alpha = 0.16f),
+        ),
+    ) {
+        if (selectedButton == null) {
+            Text(
+                text = stringResource(id = R.string.player_layout_fullscreen_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.88f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(
+                    horizontal = 12.dp,
+                    vertical = 6.dp,
+                ),
+            )
+        } else {
+            val selectedLabel = stringResource(id = selectedButton.labelRes)
+            Row(
+                modifier = Modifier
+                    .horizontalScroll(state = rememberScrollState())
+                    .padding(
+                        horizontal = 10.dp,
+                        vertical = 4.dp,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(space = 6.dp),
+            ) {
+                Text(
+                    text = selectedLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+
+                CompactBarActionChip(
+                    enabled = canMoveLeft,
+                    contentDescription = stringResource(id = R.string.player_layout_move_left),
+                    onClick = { onAction(PlayerLayoutUiEvent.MoveSelectedButton(offset = -1)) },
+                ) {
+                    Icon(
+                        imageVector = NextIcons.ArrowBack,
+                        contentDescription = null,
+                        modifier = Modifier.size(size = 16.dp),
+                    )
+                }
+
+                CompactBarActionChip(
+                    enabled = canMoveRight,
+                    contentDescription = stringResource(id = R.string.player_layout_move_right),
+                    onClick = { onAction(PlayerLayoutUiEvent.MoveSelectedButton(offset = 1)) },
+                ) {
+                    Icon(
+                        imageVector = NextIcons.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(size = 16.dp),
+                    )
+                }
+
+                PlayerLayoutRegion.entries.forEach { region ->
+                    val isCurrent = selectedRegion == region
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isCurrent) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+                        },
+                        modifier = Modifier.clickable(enabled = !isCurrent) {
+                            onAction(PlayerLayoutUiEvent.MoveSelectedToRegion(region = region))
+                        },
+                    ) {
+                        Text(
+                            text = stringResource(id = region.shortLabelRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isCurrent) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.padding(
+                                horizontal = 8.dp,
+                                vertical = 4.dp,
+                            ),
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.clickable {
+                        onAction(PlayerLayoutUiEvent.RemoveButton(button = selectedButton))
+                    },
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.player_layout_remove),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(
+                            horizontal = 8.dp,
+                            vertical = 4.dp,
+                        ),
+                    )
+                }
+
+                CompactBarActionChip(
+                    enabled = true,
+                    contentDescription = stringResource(id = R.string.done),
+                    onClick = { onAction(PlayerLayoutUiEvent.ClearSelection) },
+                ) {
+                    Icon(
+                        imageVector = NextIcons.Close,
+                        contentDescription = null,
+                        modifier = Modifier.size(size = 16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactBarActionChip(
+    enabled: Boolean,
+    contentDescription: String,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(size = 28.dp)
+            .clip(shape = CircleShape)
+            .background(
+                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(
+                    alpha = if (enabled) 0.9f else 0.35f,
+                ),
+            )
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(modifier = Modifier.alpha(alpha = if (enabled) 1f else 0.4f)) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun RemovedButtonsOverlayTray(
+    removedButtons: List<PlayerControlButton>,
+    addTargetRegion: PlayerLayoutRegion?,
+    canReset: Boolean,
+    useMaterialYouControls: Boolean,
+    scrollState: ScrollState,
+    isDropHighlighted: Boolean,
+    coordinator: DragCoordinator,
+    layout: PlayerControlLayout,
+    zoneSlopPx: Float,
+    onAction: (PlayerLayoutUiEvent) -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                coordinator.removedCoordinates = coords
+            },
+        shape = RoundedCornerShape(size = 20.dp),
+        color = if (isDropHighlighted) {
+            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+        } else {
+            RemovedTrayScrim
+        },
+        border = BorderStroke(
+            width = if (isDropHighlighted) 2.dp else 1.dp,
+            color = if (isDropHighlighted) {
+                MaterialTheme.colorScheme.error
+            } else {
+                Color.White.copy(alpha = 0.18f)
+            },
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = 10.dp,
+                    vertical = 6.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(space = 8.dp),
+        ) {
+            Text(
+                text = if (removedButtons.isEmpty()) {
+                    stringResource(id = R.string.player_layout_removed_buttons)
+                } else {
+                    stringResource(
+                        R.string.player_layout_removed_count,
+                        removedButtons.size,
+                    )
+                },
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isDropHighlighted) {
+                    MaterialTheme.colorScheme.onErrorContainer
+                } else {
+                    Color.White
+                },
+            )
+
+            AnimatedVisibility(
+                visible = removedButtons.isNotEmpty() && !isDropHighlighted,
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                val options: List<PlayerLayoutRegion?> = listOf(
+                    null,
+                    PlayerLayoutRegion.TOP,
+                    PlayerLayoutRegion.MIDDLE,
+                    PlayerLayoutRegion.SEEKBAR_TOP_END,
+                    PlayerLayoutRegion.BOTTOM,
+                )
+                val targetLabel = stringResource(
+                    id = addTargetRegion?.shortLabelRes
+                        ?: R.string.player_layout_add_target_auto,
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
+                    modifier = Modifier.clickable {
+                        val nextIndex = (options.indexOf(addTargetRegion) + 1) % options.size
+                        onAction(
+                            PlayerLayoutUiEvent.UpdateAddTargetRegion(
+                                region = options[nextIndex],
+                            ),
+                        )
+                    },
+                ) {
+                    val addToPrefix = stringResource(id = R.string.player_layout_add_to)
+                    Text(
+                        text = "$addToPrefix: $targetLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(
+                            horizontal = 8.dp,
+                            vertical = 4.dp,
+                        ),
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier.weight(weight = 1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                when {
+                    isDropHighlighted -> Text(
+                        text = stringResource(id = R.string.player_layout_drop_to_remove),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+
+                    removedButtons.isEmpty() -> Text(
+                        text = stringResource(id = R.string.player_layout_removed_empty),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+
+                    else -> Row(
+                        modifier = Modifier.horizontalScroll(state = scrollState),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(space = 6.dp),
+                    ) {
+                        removedButtons.forEach { button ->
+                            RemovedPlayerButtonChip(
+                                button = button,
+                                useMaterialYouControls = useMaterialYouControls,
+                                isRowScrollable = scrollState.maxValue > 0,
+                                coordinator = coordinator,
+                                layout = layout,
+                                zoneSlopPx = zoneSlopPx,
+                                onAdd = {
+                                    onAction(PlayerLayoutUiEvent.AddButton(button = button))
+                                },
+                                onAction = onAction,
+                            )
+                        }
+                    }
+                }
+            }
+
+            FilledTonalIconButton(
+                onClick = { onAction(PlayerLayoutUiEvent.ShowResetDialog) },
+                enabled = canReset,
+                modifier = Modifier.size(size = 34.dp),
+            ) {
+                Icon(
+                    imageVector = NextIcons.History,
+                    contentDescription = stringResource(id = R.string.reset),
+                    modifier = Modifier.size(size = 18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewStaticCircleButton(
+    useMaterialYouControls: Boolean,
+    contentDescription: String,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val containerColor = if (useMaterialYouControls) {
+        IconButtonDefaults.filledTonalIconButtonColors().containerColor
+    } else {
+        PlayerPillScrim
+    }
+    val contentColor = if (useMaterialYouControls) {
+        IconButtonDefaults.filledTonalIconButtonColors().contentColor
+    } else {
+        Color.White
+    }
+    Surface(
+        modifier = Modifier
+            .size(size = 40.dp)
+            .clip(shape = CircleShape)
+            .clickable(
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { this.contentDescription = contentDescription },
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+        border = if (useMaterialYouControls) {
+            null
+        } else {
+            BorderStroke(
+                width = 1.dp,
+                color = Color.White.copy(alpha = 0.22f),
+            )
+        },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun EditableCirclePlayerButton(
     button: PlayerControlButton,
+    region: PlayerLayoutRegion,
     isSelected: Boolean,
-    onSelectOrSwap: () -> Unit,
-    onRemove: () -> Unit,
+    useMaterialYouControls: Boolean,
+    isRowScrollable: Boolean,
+    coordinator: DragCoordinator,
+    layout: PlayerControlLayout,
+    zoneSlopPx: Float,
+    onAction: (PlayerLayoutUiEvent) -> Unit,
 ) {
     val label = stringResource(id = button.labelRes)
     val removeDescription = stringResource(
         id = R.string.player_layout_remove_button_cd,
         label,
     )
+    val circleSize = when {
+        region == PlayerLayoutRegion.MIDDLE && button == PlayerControlButton.PLAY_PAUSE -> 60.dp
+        region == PlayerLayoutRegion.MIDDLE -> 48.dp
+        else -> 40.dp
+    }
+    val iconSize = when {
+        region == PlayerLayoutRegion.MIDDLE && button == PlayerControlButton.PLAY_PAUSE -> 38.dp
+        region == PlayerLayoutRegion.MIDDLE -> 26.dp
+        else -> 20.dp
+    }
+    val tonalColors = IconButtonDefaults.filledTonalIconButtonColors()
+    val containerColor = when {
+        isSelected -> MaterialTheme.colorScheme.primaryContainer
+        useMaterialYouControls -> tonalColors.containerColor
+        else -> PlayerPillScrim
+    }
+    val contentColor = when {
+        isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+        useMaterialYouControls -> tonalColors.contentColor
+        else -> Color.White
+    }
+    val isDragged = coordinator.activeButton == button
+    var buttonCoords by remember { mutableStateOf<LayoutCoordinates?>(value = null) }
+
+    DisposableEffect(button) {
+        onDispose {
+            coordinator.placedButtonCoordinates.remove(button)
+        }
+    }
+
     Box(
-        modifier = Modifier.defaultMinSize(minWidth = 56.dp),
+        modifier = Modifier.alpha(alpha = if (isDragged) 0.25f else 1f),
     ) {
         Surface(
             modifier = Modifier
                 .padding(
-                    top = 6.dp,
-                    end = 6.dp,
+                    top = 5.dp,
+                    end = 5.dp,
                 )
-                .clip(shape = RoundedCornerShape(size = 14.dp))
+                .size(size = circleSize)
+                .onGloballyPositioned { coords ->
+                    buttonCoords = coords
+                    coordinator.placedButtonCoordinates[button] = coords
+                }
+                .clip(shape = CircleShape)
                 .clickable(
                     role = Role.Button,
-                    onClick = onSelectOrSwap,
-                ),
-            shape = RoundedCornerShape(size = 14.dp),
-            color = if (isSelected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-            } else {
-                PreviewButtonFill
+                    onClick = {
+                        onAction(PlayerLayoutUiEvent.SelectOrSwapButton(button = button))
+                    },
+                )
+                .playerButtonDragGesture(
+                    button = button,
+                    isRemovedSource = false,
+                    isRowScrollable = isRowScrollable,
+                    buttonCoords = buttonCoords,
+                    coordinator = coordinator,
+                    layout = layout,
+                    zoneSlopPx = zoneSlopPx,
+                    onAction = onAction,
+                )
+                .semantics { contentDescription = label },
+            shape = CircleShape,
+            color = containerColor,
+            contentColor = contentColor,
+            border = when {
+                isSelected -> BorderStroke(
+                    width = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+
+                useMaterialYouControls -> null
+
+                else -> BorderStroke(
+                    width = 1.dp,
+                    color = Color.White.copy(alpha = 0.22f),
+                )
             },
-            border = BorderStroke(
-                width = if (isSelected) 2.dp else 1.dp,
-                color = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    PreviewButtonBorder
-                },
-            ),
         ) {
-            Column(
-                modifier = Modifier.padding(
-                    horizontal = 10.dp,
-                    vertical = 8.dp,
-                ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(space = 4.dp),
-            ) {
+            Box(contentAlignment = Alignment.Center) {
                 PlayerButtonGlyph(
                     button = button,
-                    tint = Color.White,
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.88f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    tint = contentColor,
+                    iconSize = iconSize,
                 )
             }
         }
@@ -733,13 +1260,13 @@ private fun EditablePlayerButtonTile(
         Box(
             modifier = Modifier
                 .align(alignment = Alignment.TopEnd)
-                .zIndex(zIndex = 1f)
-                .size(size = 22.dp)
+                .zIndex(zIndex = 2f)
+                .size(size = 20.dp)
                 .clip(shape = CircleShape)
                 .background(color = MaterialTheme.colorScheme.error)
                 .clickable(
                     role = Role.Button,
-                    onClick = onRemove,
+                    onClick = { onAction(PlayerLayoutUiEvent.RemoveButton(button = button)) },
                 )
                 .semantics { contentDescription = removeDescription },
             contentAlignment = Alignment.Center,
@@ -748,26 +1275,55 @@ private fun EditablePlayerButtonTile(
                 imageVector = NextIcons.Remove,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onError,
-                modifier = Modifier.size(size = 14.dp),
+                modifier = Modifier.size(size = 13.dp),
             )
         }
     }
 }
 
 @Composable
-private fun RemovedPlayerButtonTile(button: PlayerControlButton, onAdd: () -> Unit) {
+private fun RemovedPlayerButtonChip(
+    button: PlayerControlButton,
+    useMaterialYouControls: Boolean,
+    isRowScrollable: Boolean,
+    coordinator: DragCoordinator,
+    layout: PlayerControlLayout,
+    zoneSlopPx: Float,
+    onAdd: () -> Unit,
+    onAction: (PlayerLayoutUiEvent) -> Unit,
+) {
     val label = stringResource(id = button.labelRes)
     val addDescription = stringResource(
         id = R.string.player_layout_add_button_cd,
         label,
     )
+    val isDragged = coordinator.activeButton == button
+    var chipCoords by remember { mutableStateOf<LayoutCoordinates?>(value = null) }
+    val tonalColors = IconButtonDefaults.filledTonalIconButtonColors()
+    val chipTint = if (useMaterialYouControls) {
+        tonalColors.contentColor
+    } else {
+        Color.White
+    }
+
     Box(
         modifier = Modifier
-            .defaultMinSize(minWidth = 56.dp)
-            .clip(shape = RoundedCornerShape(size = 14.dp))
+            .alpha(alpha = if (isDragged) 0.25f else 1f)
+            .onGloballyPositioned { chipCoords = it }
+            .clip(shape = CircleShape)
             .clickable(
                 role = Role.Button,
                 onClick = onAdd,
+            )
+            .playerButtonDragGesture(
+                button = button,
+                isRemovedSource = true,
+                isRowScrollable = isRowScrollable,
+                buttonCoords = chipCoords,
+                coordinator = coordinator,
+                layout = layout,
+                zoneSlopPx = zoneSlopPx,
+                onAction = onAction,
             )
             .semantics(mergeDescendants = true) {
                 contentDescription = addDescription
@@ -775,34 +1331,38 @@ private fun RemovedPlayerButtonTile(button: PlayerControlButton, onAdd: () -> Un
     ) {
         Surface(
             modifier = Modifier.padding(
-                top = 6.dp,
-                end = 6.dp,
+                top = 4.dp,
+                end = 4.dp,
             ),
-            shape = RoundedCornerShape(size = 14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            shape = CircleShape,
+            color = if (useMaterialYouControls) {
+                tonalColors.containerColor
+            } else {
+                Color.White.copy(alpha = 0.14f)
+            },
             border = BorderStroke(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
+                color = Color.White.copy(alpha = 0.22f),
             ),
         ) {
-            Column(
+            Row(
                 modifier = Modifier.padding(
                     horizontal = 10.dp,
-                    vertical = 8.dp,
+                    vertical = 6.dp,
                 ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(space = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(space = 6.dp),
             ) {
                 PlayerButtonGlyph(
                     button = button,
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = chipTint,
+                    iconSize = 16.dp,
                 )
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = Color.White,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -810,8 +1370,8 @@ private fun RemovedPlayerButtonTile(button: PlayerControlButton, onAdd: () -> Un
         Box(
             modifier = Modifier
                 .align(alignment = Alignment.TopEnd)
-                .zIndex(zIndex = 1f)
-                .size(size = 22.dp)
+                .zIndex(zIndex = 2f)
+                .size(size = 16.dp)
                 .clip(shape = CircleShape)
                 .background(color = MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center,
@@ -820,23 +1380,488 @@ private fun RemovedPlayerButtonTile(button: PlayerControlButton, onAdd: () -> Un
                 imageVector = NextIcons.Add,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(size = 14.dp),
+                modifier = Modifier.size(size = 11.dp),
             )
         }
     }
 }
 
 @Composable
-private fun PlayerButtonGlyph(button: PlayerControlButton, tint: Color) {
+private fun PreviewSeekbarTrack(useMaterialYouControls: Boolean) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    if (useMaterialYouControls) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(space = 4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(weight = 0.06f)
+                    .height(height = 8.dp)
+                    .clip(shape = CircleShape)
+                    .background(color = primaryColor),
+            )
+            Box(
+                modifier = Modifier
+                    .width(width = 4.dp)
+                    .height(height = 20.dp)
+                    .clip(shape = CircleShape)
+                    .background(color = primaryColor),
+            )
+            Box(
+                modifier = Modifier
+                    .weight(weight = 0.94f)
+                    .height(height = 8.dp)
+                    .clip(shape = CircleShape)
+                    .background(color = primaryColor.copy(alpha = 0.38f)),
+            )
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height = 16.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height = 4.dp)
+                    .clip(shape = CircleShape)
+                    .background(color = Color.White.copy(alpha = 0.45f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction = 0.06f)
+                        .height(height = 4.dp)
+                        .background(color = primaryColor),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .offset(x = 16.dp)
+                    .size(size = 12.dp)
+                    .clip(shape = CircleShape)
+                    .background(color = Color.White),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyDropZoneLabel(text: String, onClick: () -> Unit) {
+    Surface(
+        shape = CircleShape,
+        color = Color.White.copy(alpha = 0.1f),
+        border = BorderStroke(
+            width = 1.dp,
+            color = Color.White.copy(alpha = 0.24f),
+        ),
+        modifier = Modifier.clickable(onClick = onClick),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.8f),
+            modifier = Modifier.padding(
+                horizontal = 12.dp,
+                vertical = 8.dp,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun InsertionIndicatorOverlay(
+    region: PlayerLayoutRegion,
+    insertIndex: Int,
+    activeButton: PlayerControlButton,
+    layout: PlayerControlLayout,
+    coordinator: DragCoordinator,
+) {
+    val otherButtons = layout.buttonsFor(region = region).filter { it != activeButton }
+    val regionRect = coordinator.regionRect(region = region) ?: return
+    val density = LocalDensity.current
+    val gapOffset = with(density) { 4.dp.toPx() }
+    val barWidthPx = with(density) { 3.dp.toPx() }
+
+    val linePosition = when {
+        otherButtons.isEmpty() -> Offset(
+            x = regionRect.center.x,
+            y = regionRect.center.y,
+        ) to regionRect.height * 0.65f
+
+        insertIndex <= 0 -> {
+            val first = coordinator.buttonRect(button = otherButtons.first()) ?: return
+            Offset(
+                x = first.left - gapOffset,
+                y = first.center.y,
+            ) to first.height
+        }
+
+        insertIndex >= otherButtons.size -> {
+            val last = coordinator.buttonRect(button = otherButtons.last()) ?: return
+            Offset(
+                x = last.right + gapOffset,
+                y = last.center.y,
+            ) to last.height
+        }
+
+        else -> {
+            val prev = coordinator.buttonRect(button = otherButtons[insertIndex - 1]) ?: return
+            val next = coordinator.buttonRect(button = otherButtons[insertIndex]) ?: return
+            val sameRow = abs(prev.center.y - next.center.y) <= prev.height * 0.6f
+            if (sameRow) {
+                Offset(
+                    x = (prev.right + next.left) / 2f,
+                    y = (prev.center.y + next.center.y) / 2f,
+                ) to max(
+                    prev.height,
+                    next.height,
+                )
+            } else {
+                Offset(
+                    x = next.left - gapOffset,
+                    y = next.center.y,
+                ) to next.height
+            }
+        }
+    }
+
+    val center = linePosition.first
+    val barHeightPx = linePosition.second
+    val barHeightDp = with(density) { barHeightPx.toDp() }
+    Box(
+        modifier = Modifier
+            .zIndex(zIndex = 15f)
+            .offset {
+                IntOffset(
+                    x = (center.x - barWidthPx / 2f).roundToInt(),
+                    y = (center.y - barHeightPx / 2f).roundToInt(),
+                )
+            }
+            .width(width = 3.dp)
+            .height(height = barHeightDp)
+            .clip(shape = CircleShape)
+            .background(color = MaterialTheme.colorScheme.primary),
+    )
+}
+
+@Composable
+private fun DragGhostOverlay(
+    button: PlayerControlButton,
+    pointerProvider: () -> Offset,
+    useMaterialYouControls: Boolean,
+) {
+    val density = LocalDensity.current
+    val ghostSize = 48.dp
+    val halfSizePx = with(density) { (ghostSize / 2).toPx() }
+    val tonalColors = IconButtonDefaults.filledTonalIconButtonColors()
+    val containerColor = if (useMaterialYouControls) {
+        tonalColors.containerColor
+    } else {
+        MaterialTheme.colorScheme.primaryContainer
+    }
+    val contentColor = if (useMaterialYouControls) {
+        tonalColors.contentColor
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
+
+    Surface(
+        modifier = Modifier
+            .zIndex(zIndex = 20f)
+            .offset {
+                val pointerInRoot = pointerProvider()
+                IntOffset(
+                    x = (pointerInRoot.x - halfSizePx).roundToInt(),
+                    y = (pointerInRoot.y - halfSizePx).roundToInt(),
+                )
+            }
+            .graphicsLayer {
+                scaleX = 1.15f
+                scaleY = 1.15f
+            }
+            .size(size = ghostSize),
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+        shadowElevation = 8.dp,
+        border = BorderStroke(
+            width = 2.dp,
+            color = MaterialTheme.colorScheme.primary,
+        ),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            PlayerButtonGlyph(
+                button = button,
+                tint = contentColor,
+                iconSize = 24.dp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Modifier.dropRegionHighlight(isDragging: Boolean, isHighlighted: Boolean): Modifier {
+    val shape = RoundedCornerShape(size = 16.dp)
+    return when {
+        isHighlighted ->
+            this
+                .clip(shape = shape)
+                .background(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
+                .border(
+                    width = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = shape,
+                )
+
+        isDragging ->
+            this
+                .clip(shape = shape)
+                .border(
+                    width = 1.dp,
+                    color = Color.White.copy(alpha = 0.25f),
+                    shape = shape,
+                )
+
+        else -> this
+    }
+}
+
+@Composable
+private fun Modifier.playerButtonDragGesture(
+    button: PlayerControlButton,
+    isRemovedSource: Boolean,
+    isRowScrollable: Boolean,
+    buttonCoords: LayoutCoordinates?,
+    coordinator: DragCoordinator,
+    layout: PlayerControlLayout,
+    zoneSlopPx: Float,
+    onAction: (PlayerLayoutUiEvent) -> Unit,
+): Modifier {
+    val currentCoords by rememberUpdatedState(newValue = buttonCoords)
+    val currentIsScrollable by rememberUpdatedState(newValue = isRowScrollable)
+    val currentLayout by rememberUpdatedState(newValue = layout)
+    val currentAction by rememberUpdatedState(newValue = onAction)
+    val touchSlop = LocalViewConfiguration.current.touchSlop
+    val hapticFeedback = LocalHapticFeedback.current
+
+    return pointerInput(button) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            var dragStarted = false
+            var lastPosition = down.position
+            if (!currentIsScrollable) {
+                val dragEvent = awaitTouchSlopOrCancellation(down.id) { change, _ ->
+                    change.consume()
+                }
+                if (dragEvent != null) {
+                    dragStarted = true
+                    lastPosition = dragEvent.position
+                }
+            } else {
+                val startNanos = System.nanoTime()
+                while (true) {
+                    val elapsedMs = (System.nanoTime() - startNanos) / NANOS_PER_MILLI
+                    val remainingMs = (LONG_PRESS_DRAG_TIMEOUT_MS - elapsedMs).coerceAtLeast(
+                        minimumValue = 0L,
+                    )
+                    val event = withTimeoutOrNull(timeMillis = remainingMs) {
+                        awaitPointerEvent(pass = PointerEventPass.Main)
+                    }
+                    if (event == null) {
+                        if (currentEvent.changes.any { it.id == down.id && it.pressed }) {
+                            dragStarted = true
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                        break
+                    }
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed || change.isConsumed) break
+                    val delta = change.position - down.position
+                    if (abs(delta.y) > touchSlop && abs(delta.y) > abs(delta.x)) {
+                        change.consume()
+                        dragStarted = true
+                        lastPosition = change.position
+                        break
+                    }
+                    if (abs(delta.x) > touchSlop) {
+                        break
+                    }
+                }
+            }
+
+            if (dragStarted) {
+                val root = coordinator.rootCoordinates
+                val startCoords = currentCoords
+                val startRoot = if (root != null &&
+                    root.isAttached &&
+                    startCoords != null &&
+                    startCoords.isAttached
+                ) {
+                    root.localPositionOf(
+                        startCoords,
+                        lastPosition,
+                    )
+                } else {
+                    null
+                }
+                if (startRoot != null) {
+                    var holdingDrag = true
+                    try {
+                        coordinator.activeButton = button
+                        coordinator.activeFromRemoved = isRemovedSource
+                        coordinator.pointerInRoot = startRoot
+                        val finished = drag(down.id) { change ->
+                            change.consume()
+                            val activeRoot = coordinator.rootCoordinates
+                            val coords = currentCoords
+                            if (activeRoot != null &&
+                                activeRoot.isAttached &&
+                                coords != null &&
+                                coords.isAttached
+                            ) {
+                                coordinator.pointerInRoot = activeRoot.localPositionOf(
+                                    coords,
+                                    change.position,
+                                )
+                            }
+                        }
+                        if (finished) {
+                            val drop = resolveDropPreview(
+                                coordinator = coordinator,
+                                layout = currentLayout,
+                                zoneSlopPx = zoneSlopPx,
+                            )
+                            when (drop?.zone) {
+                                LayoutDropZone.REMOVED -> currentAction(
+                                    PlayerLayoutUiEvent.RemoveButton(button = button),
+                                )
+
+                                LayoutDropZone.TOP,
+                                LayoutDropZone.MIDDLE,
+                                LayoutDropZone.SEEKBAR_TOP_END,
+                                LayoutDropZone.BOTTOM,
+                                -> currentAction(
+                                    PlayerLayoutUiEvent.PlaceButtonAt(
+                                        button = button,
+                                        region = drop.zone.toLayoutRegion(),
+                                        index = drop.insertIndex,
+                                    ),
+                                )
+
+                                null -> Unit
+                            }
+                        }
+                    } finally {
+                        if (holdingDrag && coordinator.activeButton == button) {
+                            coordinator.activeButton = null
+                        }
+                        holdingDrag = false
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun resolveDropPreview(
+    coordinator: DragCoordinator,
+    layout: PlayerControlLayout,
+    zoneSlopPx: Float,
+): DropPreview? {
+    val point = coordinator.pointerInRoot
+    val removedRect = coordinator.removedRect()
+    if (!coordinator.activeFromRemoved &&
+        removedRect != null &&
+        removedRect.inflate(delta = zoneSlopPx * 0.6f).contains(offset = point)
+    ) {
+        return DropPreview(zone = LayoutDropZone.REMOVED)
+    }
+
+    val active = coordinator.activeButton ?: return null
+    val targetRegion = PlayerLayoutRegion.entries
+        .mapNotNull { region ->
+            val rect = coordinator.regionRect(region = region) ?: return@mapNotNull null
+            val distance = rect.distanceTo(point = point)
+            if (distance <= zoneSlopPx) region to distance else null
+        }
+        .minByOrNull { (_, distance) -> distance }
+        ?.first
+        ?: return null
+
+    val otherButtons = layout.buttonsFor(region = targetRegion).filter { it != active }
+    var insertIndex = 0
+    for (candidate in otherButtons) {
+        val rect = coordinator.buttonRect(button = candidate) ?: continue
+        val rowTolerance = (rect.height * 0.55f).coerceAtLeast(minimumValue = 1f)
+        val precedesPointer = when {
+            point.y > rect.center.y + rowTolerance -> true
+            point.y < rect.center.y - rowTolerance -> false
+            else -> point.x >= rect.center.x
+        }
+        if (precedesPointer) {
+            insertIndex++
+        }
+    }
+
+    return DropPreview(
+        zone = targetRegion.toDropZone(),
+        insertIndex = insertIndex,
+    )
+}
+
+private fun Rect.distanceTo(point: Offset): Float {
+    val dx = when {
+        point.x < left -> left - point.x
+        point.x > right -> point.x - right
+        else -> 0f
+    }
+    val dy = when {
+        point.y < top -> top - point.y
+        point.y > bottom -> point.y - bottom
+        else -> 0f
+    }
+    return hypot(
+        dx.toDouble(),
+        dy.toDouble(),
+    ).toFloat()
+}
+
+private fun PlayerLayoutRegion.toDropZone(): LayoutDropZone = when (this) {
+    PlayerLayoutRegion.TOP -> LayoutDropZone.TOP
+    PlayerLayoutRegion.MIDDLE -> LayoutDropZone.MIDDLE
+    PlayerLayoutRegion.SEEKBAR_TOP_END -> LayoutDropZone.SEEKBAR_TOP_END
+    PlayerLayoutRegion.BOTTOM -> LayoutDropZone.BOTTOM
+}
+
+private fun LayoutDropZone.toLayoutRegion(): PlayerLayoutRegion = when (this) {
+    LayoutDropZone.TOP -> PlayerLayoutRegion.TOP
+    LayoutDropZone.MIDDLE -> PlayerLayoutRegion.MIDDLE
+    LayoutDropZone.SEEKBAR_TOP_END -> PlayerLayoutRegion.SEEKBAR_TOP_END
+    LayoutDropZone.BOTTOM -> PlayerLayoutRegion.BOTTOM
+    LayoutDropZone.REMOVED -> error("REMOVED does not map to a PlayerLayoutRegion")
+}
+
+@Composable
+private fun PlayerButtonGlyph(
+    button: PlayerControlButton,
+    tint: Color,
+    iconSize: androidx.compose.ui.unit.Dp,
+) {
     when (button) {
         PlayerControlButton.DECODER -> Text(
             text = "HW",
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
             color = tint,
         )
 
         PlayerControlButton.PLAYBACK_SPEED -> Text(
-            text = "1x",
+            text = "1.0",
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
             color = tint,
         )
@@ -845,14 +1870,21 @@ private fun PlayerButtonGlyph(button: PlayerControlButton, tint: Color) {
             imageVector = NextIcons.VideoQuality,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(size = 20.dp),
+            modifier = Modifier.size(size = iconSize),
+        )
+
+        PlayerControlButton.INFO -> Icon(
+            imageVector = NextIcons.InfoOutline,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(size = iconSize),
         )
 
         else -> Icon(
             painter = painterResource(id = button.drawableRes),
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(size = 20.dp),
+            modifier = Modifier.size(size = iconSize),
         )
     }
 }
@@ -876,6 +1908,7 @@ private val PlayerControlButton.labelRes: Int
         PlayerControlButton.SHUFFLE -> R.string.player_layout_button_shuffle
         PlayerControlButton.PLAYBACK_SPEED -> R.string.player_layout_button_speed
         PlayerControlButton.ROTATE -> R.string.player_layout_button_rotate
+        PlayerControlButton.INFO -> R.string.player_layout_button_info
     }
 
 @get:DrawableRes
@@ -902,6 +1935,7 @@ private val PlayerLayoutRegion.shortLabelRes: Int
     get() = when (this) {
         PlayerLayoutRegion.TOP -> R.string.player_layout_region_top
         PlayerLayoutRegion.MIDDLE -> R.string.player_layout_region_middle
+        PlayerLayoutRegion.SEEKBAR_TOP_END -> R.string.player_layout_region_seekbar_top_end
         PlayerLayoutRegion.BOTTOM -> R.string.player_layout_region_bottom
     }
 
@@ -910,7 +1944,7 @@ private val PlayerLayoutRegion.shortLabelRes: Int
 private fun PlayerLayoutScreenPreview() {
     NextPlayerTheme {
         PlayerLayoutScreenContent(
-            state = PlayerLayoutUiState(),
+            state = PlayerLayoutUiState(useMaterialYouControls = true),
             onAction = {},
         )
     }

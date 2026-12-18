@@ -48,6 +48,7 @@ fun ControlsMiddleView(
     onPictureInPictureClick: () -> Unit = {},
     onPlayInBackgroundClick: () -> Unit = {},
     onPlaybackSpeedClick: () -> Unit = {},
+    onInfoClick: () -> Unit = {},
 ) {
     val visibleButtons = remember(
         buttons,
@@ -80,6 +81,7 @@ fun ControlsMiddleView(
         onPictureInPictureClick = onPictureInPictureClick,
         onPlayInBackgroundClick = onPlayInBackgroundClick,
         onPlaybackSpeedClick = onPlaybackSpeedClick,
+        onInfoClick = onInfoClick,
     )
     val horizontalSpacing = when {
         visibleButtons.size <= 3 -> 40.dp

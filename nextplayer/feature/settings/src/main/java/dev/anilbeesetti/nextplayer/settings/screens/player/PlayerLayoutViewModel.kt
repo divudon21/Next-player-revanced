@@ -3,6 +3,8 @@ package dev.anilbeesetti.nextplayer.settings.screens.player
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.viewModelScope
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
+import dev.anilbeesetti.nextplayer.core.model.AppThemeColor
+import dev.anilbeesetti.nextplayer.core.model.ControlButtonsPosition
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
 import dev.anilbeesetti.nextplayer.core.model.PlayerLayoutRegion
@@ -10,6 +12,7 @@ import dev.anilbeesetti.nextplayer.core.ui.base.MviViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.InjectedParam
@@ -23,18 +26,28 @@ class PlayerLayoutViewModel(
 
     data class Output(val navigateUp: () -> Unit)
 
+    private val initialPlayerPrefs = preferencesRepository.playerPreferences.value
+    private val initialAppPrefs = preferencesRepository.applicationPreferences.value
+
     private val stateInternal = MutableStateFlow(
         value = PlayerLayoutUiState(
-            layout = PlayerControlLayout.from(
-                preferences = preferencesRepository.playerPreferences.value,
-            ),
+            layout = PlayerControlLayout.from(preferences = initialPlayerPrefs),
+            useMaterialYouControls = initialPlayerPrefs.useMaterialYouControls,
+            controlButtonsPosition = initialPlayerPrefs.controlButtonsPosition,
+            appThemeColor = initialAppPrefs.appThemeColor,
+            useHighContrastDarkTheme = initialAppPrefs.useHighContrastDarkTheme,
         ),
     )
     override val state: StateFlow<PlayerLayoutUiState> = stateInternal.asStateFlow()
 
     init {
         viewModelScope.launch {
-            preferencesRepository.playerPreferences.collect { preferences ->
+            combine(
+                preferencesRepository.playerPreferences,
+                preferencesRepository.applicationPreferences,
+            ) { playerPrefs, appPrefs ->
+                playerPrefs to appPrefs
+            }.collect { (preferences, appPreferences) ->
                 val updatedLayout = PlayerControlLayout.from(preferences = preferences)
                 stateInternal.update { current ->
                     current.copy(
@@ -42,6 +55,10 @@ class PlayerLayoutViewModel(
                         selectedButton = current.selectedButton?.takeIf {
                             it in updatedLayout.allPlacedButtons
                         },
+                        useMaterialYouControls = preferences.useMaterialYouControls,
+                        controlButtonsPosition = preferences.controlButtonsPosition,
+                        appThemeColor = appPreferences.appThemeColor,
+                        useHighContrastDarkTheme = appPreferences.useHighContrastDarkTheme,
                     )
                 }
             }
@@ -74,6 +91,17 @@ class PlayerLayoutViewModel(
                     it.moveButtonToRegion(
                         button = selected,
                         targetRegion = action.region,
+                    )
+                }
+            }
+
+            is PlayerLayoutUiEvent.PlaceButtonAt -> {
+                stateInternal.update { it.copy(selectedButton = null) }
+                updateLayout {
+                    it.placeButtonAt(
+                        button = action.button,
+                        targetRegion = action.region,
+                        targetIndex = action.index,
                     )
                 }
             }
@@ -150,6 +178,7 @@ class PlayerLayoutViewModel(
                 prefs.copy(
                     topControlButtons = updated.topButtons,
                     middleControlButtons = updated.middleButtons,
+                    seekbarTopEndControlButtons = updated.seekbarTopEndButtons,
                     bottomControlButtons = updated.bottomButtons,
                 )
             }
@@ -163,6 +192,10 @@ data class PlayerLayoutUiState(
     val selectedButton: PlayerControlButton? = null,
     val addTargetRegion: PlayerLayoutRegion? = null,
     val showResetDialog: Boolean = false,
+    val useMaterialYouControls: Boolean = false,
+    val controlButtonsPosition: ControlButtonsPosition = ControlButtonsPosition.LEFT,
+    val appThemeColor: AppThemeColor = AppThemeColor.TEAL,
+    val useHighContrastDarkTheme: Boolean = false,
 )
 
 sealed interface PlayerLayoutUiEvent {
@@ -171,6 +204,11 @@ sealed interface PlayerLayoutUiEvent {
     data object ClearSelection : PlayerLayoutUiEvent
     data class MoveSelectedButton(val offset: Int) : PlayerLayoutUiEvent
     data class MoveSelectedToRegion(val region: PlayerLayoutRegion) : PlayerLayoutUiEvent
+    data class PlaceButtonAt(
+        val button: PlayerControlButton,
+        val region: PlayerLayoutRegion,
+        val index: Int,
+    ) : PlayerLayoutUiEvent
     data class RemoveButton(val button: PlayerControlButton) : PlayerLayoutUiEvent
     data class AddButton(val button: PlayerControlButton) : PlayerLayoutUiEvent
     data class UpdateAddTargetRegion(val region: PlayerLayoutRegion?) : PlayerLayoutUiEvent
