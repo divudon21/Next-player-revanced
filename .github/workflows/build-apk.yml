@@ -222,8 +222,7 @@ jobs:
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
 
           ### Changelog
-          - Added long-press reorder mode on the **Playlists** screen: long-pressing any playlist opens reorder mode with drag handles on all playlists (Local, M3U URL, and M3U File) so you can freely drag any playlist up or down and save via **Finish reordering** (`✓`) or **Back**.
-          - Persisted custom playlist order in Room (`MediaDatabase` v14 `MIGRATION_13_14` adding `playlist.position`), automatically appending newly created or imported playlists at the bottom and keeping the **Add to playlist** picker in sync.
+          - Adjusted the **DRM scheme** segmented selector (`Auto`, `Widevine`, `ClearKey`, `PlayReady`) under **Network → Headers & DRM** with slightly smaller, centered typography, balanced segment widths, and compact horizontal padding so every option fits cleanly on a single line without truncation.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then
