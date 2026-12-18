@@ -388,16 +388,14 @@ class PlaylistListScreenRobolectricTest {
             }
         }
 
-        val firstHandleCenter =
-            composeRule.onNodeWithContentDescription(label = "Reorder First")
-                .fetchSemanticsNode()
-                .boundsInRoot
-                .center
-        val thirdHandleCenter =
-            composeRule.onNodeWithContentDescription(label = "Reorder Third")
-                .fetchSemanticsNode()
-                .boundsInRoot
-                .center
+        val firstHandleCenter = composeRule.onNodeWithContentDescription(label = "Reorder First")
+            .fetchSemanticsNode()
+            .boundsInRoot
+            .center
+        val thirdHandleCenter = composeRule.onNodeWithContentDescription(label = "Reorder Third")
+            .fetchSemanticsNode()
+            .boundsInRoot
+            .center
         val touchSlopClearance = 32f
         val remainingDeltaY = (thirdHandleCenter.y - firstHandleCenter.y) + 48f
         val steps = 8
