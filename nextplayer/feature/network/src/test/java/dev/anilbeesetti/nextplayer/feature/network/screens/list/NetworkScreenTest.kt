@@ -188,26 +188,29 @@ class NetworkScreenTest {
         val playReadySegment =
             composeRule.onNode(matcher = isSelectable() and hasText(playReadyLabel))
 
-        assertSingleLineNoOverflow(
-            node = drmAuto,
-            expectedLabel = autoLabel,
-        )
-        assertSingleLineNoOverflow(
-            node = widevineSegment,
-            expectedLabel = widevineLabel,
-        )
-        assertSingleLineNoOverflow(
-            node = clearKeySegment,
-            expectedLabel = clearKeyLabel,
-        )
-        assertSingleLineNoOverflow(
-            node = playReadySegment,
-            expectedLabel = playReadyLabel,
+        val errors = listOf(
+            autoLabel to drmAuto,
+            widevineLabel to widevineSegment,
+            clearKeyLabel to clearKeySegment,
+            playReadyLabel to playReadySegment,
+        ).mapNotNull { (expectedLabel, node) ->
+            collectSingleLineOverflowError(
+                node = node,
+                expectedLabel = expectedLabel,
+            )
+        }
+        assertFalse(
+            errors.joinToString(separator = "\n"),
+            errors.isNotEmpty(),
         )
     }
 
-    private fun assertSingleLineNoOverflow(node: SemanticsNodeInteraction, expectedLabel: String) {
+    private fun collectSingleLineOverflowError(
+        node: SemanticsNodeInteraction,
+        expectedLabel: String,
+    ): String? {
         node.assertIsDisplayed()
+        val nodeSize = node.fetchSemanticsNode().size
         val results = mutableListOf<TextLayoutResult>()
         node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
         val layout = results.single()
@@ -219,9 +222,14 @@ class NetworkScreenTest {
             1,
             layout.lineCount,
         )
-        assertFalse(
-            "Expected $expectedLabel not to overflow horizontally",
-            layout.hasVisualOverflow,
-        )
+        return if (layout.hasVisualOverflow) {
+            "$expectedLabel overflowed: nodeSize=$nodeSize, layoutSize=${layout.size}, " +
+                "mp=${layout.multiParagraph.width}x${layout.multiParagraph.height}, " +
+                "didOverflowW=${layout.didOverflowWidth}, didOverflowH=${layout.didOverflowHeight}, " +
+                "didExceedMaxLines=${layout.multiParagraph.didExceedMaxLines}, " +
+                "constraints=${layout.layoutInput.constraints}"
+        } else {
+            null
+        }
     }
 }
