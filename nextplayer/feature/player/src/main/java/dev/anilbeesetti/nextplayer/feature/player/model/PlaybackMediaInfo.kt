@@ -9,6 +9,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import dev.anilbeesetti.nextplayer.core.common.Utils
 import dev.anilbeesetti.nextplayer.core.model.MediaInfo
 import dev.anilbeesetti.nextplayer.feature.player.extensions.externalAudioIndex
@@ -86,14 +87,14 @@ object PlaybackMediaInfoBuilder {
                 .firstOrNull { group.isTrackSelected(it) }
                 ?.let { group.getTrackFormat(it) }
                 ?: group.getTrackFormat(0)
-        } ?: player?.videoFormat
+        } ?: (player as? ExoPlayer)?.videoFormat
 
         val audioGroups = player?.currentTracks?.groups
             ?.filter { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }
             .orEmpty()
         val liveAudioFormat = audioGroups.firstOrNull { it.isSelected }
             ?.mediaTrackGroup?.getFormat(0)
-            ?: player?.audioFormat
+            ?: (player as? ExoPlayer)?.audioFormat
 
         val textGroups = player?.currentTracks?.groups
             ?.filter { it.type == C.TRACK_TYPE_TEXT && it.isSupported }
