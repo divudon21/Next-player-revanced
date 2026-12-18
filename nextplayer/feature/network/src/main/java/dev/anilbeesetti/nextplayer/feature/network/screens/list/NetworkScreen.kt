@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,6 +35,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.surfaceColorAtElevation
@@ -51,12 +53,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.anilbeesetti.nextplayer.core.model.ClearKeyParser
@@ -525,39 +532,90 @@ private fun <T> StreamFormatSelector(
     onSelected: (T) -> Unit,
 ) {
     val compactSegments = options.size > 3
-    SingleChoiceSegmentedButtonRow(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    val colors = SegmentedButtonDefaults.colors(
+        activeContentColor = MaterialTheme.colorScheme.primary,
+        activeBorderColor = MaterialTheme.colorScheme.primary,
+    )
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
         options.forEachIndexed { index, (optionValue, label) ->
+            val isSelected = selected == optionValue
             val shape = SegmentedButtonDefaults.itemShape(
                 index = index,
                 count = options.size,
             )
-            SegmentedButton(
-                selected = selected == optionValue,
-                onClick = { onSelected(optionValue) },
-                shape = shape,
-                colors = SegmentedButtonDefaults.colors(
-                    activeContentColor = MaterialTheme.colorScheme.primary,
-                    activeBorderColor = MaterialTheme.colorScheme.primary,
-                ),
-                icon = {
-                    if (!compactSegments) {
-                        SegmentedButtonDefaults.Icon(active = selected == optionValue)
-                    }
-                },
-                modifier = Modifier.tvFocusRing(shape = shape),
-            ) {
-                Text(
-                    text = label,
-                    style = if (compactSegments) {
-                        MaterialTheme.typography.labelMedium
+            if (compactSegments) {
+                val segmentWeight = label.length.coerceAtLeast(minimumValue = 6).toFloat()
+                Surface(
+                    selected = isSelected,
+                    onClick = { onSelected(optionValue) },
+                    shape = shape,
+                    color = if (isSelected) {
+                        colors.activeContainerColor
                     } else {
-                        LocalTextStyle.current
+                        colors.inactiveContainerColor
                     },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                    contentColor = if (isSelected) {
+                        colors.activeContentColor
+                    } else {
+                        colors.inactiveContentColor
+                    },
+                    border = SegmentedButtonDefaults.borderStroke(
+                        color = if (isSelected) {
+                            colors.activeBorderColor
+                        } else {
+                            colors.inactiveBorderColor
+                        },
+                    ),
+                    modifier = Modifier
+                        .weight(weight = segmentWeight)
+                        .zIndex(zIndex = if (isSelected) 1f else 0f)
+                        .defaultMinSize(minHeight = 40.dp)
+                        .tvFocusRing(shape = shape)
+                        .semantics { role = Role.RadioButton },
+                ) {
+                    Box(
+                        modifier = Modifier.padding(
+                            horizontal = 4.dp,
+                            vertical = 6.dp,
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 11.5.sp,
+                                lineHeight = 14.sp,
+                                letterSpacing = 0.sp,
+                                fontWeight = if (isSelected) {
+                                    FontWeight.SemiBold
+                                } else {
+                                    FontWeight.Medium
+                                },
+                            ),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            } else {
+                SegmentedButton(
+                    selected = isSelected,
+                    onClick = { onSelected(optionValue) },
+                    shape = shape,
+                    colors = colors,
+                    icon = { SegmentedButtonDefaults.Icon(active = isSelected) },
+                    modifier = Modifier.tvFocusRing(shape = shape),
+                ) {
+                    Text(
+                        text = label,
+                        style = LocalTextStyle.current,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

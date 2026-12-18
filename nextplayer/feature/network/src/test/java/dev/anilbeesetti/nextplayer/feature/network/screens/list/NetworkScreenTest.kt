@@ -2,6 +2,11 @@ package dev.anilbeesetti.nextplayer.feature.network.screens.list
 
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -12,13 +17,18 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import dev.anilbeesetti.nextplayer.core.model.StreamDrmScheme
 import dev.anilbeesetti.nextplayer.core.model.StreamManifestType
 import dev.anilbeesetti.nextplayer.core.model.StreamUriParser
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -147,5 +157,97 @@ class NetworkScreenTest {
             StreamDrmScheme.PLAYREADY,
             parsed.drmScheme,
         )
+    }
+
+    @Test
+    fun drmSchemeSegmentsFitWithoutTruncationOnCompactPhoneWidth() {
+        composeRule.setContent {
+            NextPlayerTheme {
+                Box(modifier = Modifier.requiredWidth(340.dp)) {
+                    NetworkScreenContent(
+                        state = NetworkUiState(isLoading = false),
+                        onAction = {},
+                    )
+                }
+            }
+        }
+
+        val headersAndDrm = composeRule.activity.getString(R.string.stream_options)
+        val autoLabel = composeRule.activity.getString(R.string.stream_format_auto)
+        val widevineLabel = composeRule.activity.getString(R.string.stream_drm_widevine)
+        val clearKeyLabel = composeRule.activity.getString(R.string.stream_drm_clearkey)
+        val playReadyLabel = composeRule.activity.getString(R.string.stream_drm_playready)
+
+        composeRule.onNodeWithText(text = headersAndDrm).performClick()
+        composeRule.waitForIdle()
+
+        val drmAuto = composeRule.onAllNodes(matcher = isSelectable() and hasText(autoLabel))[1]
+        val widevineSegment =
+            composeRule.onNode(matcher = isSelectable() and hasText(widevineLabel))
+        val clearKeySegment =
+            composeRule.onNode(matcher = isSelectable() and hasText(clearKeyLabel))
+        val playReadySegment =
+            composeRule.onNode(matcher = isSelectable() and hasText(playReadyLabel))
+
+        val errors = listOf(
+            autoLabel to drmAuto,
+            widevineLabel to widevineSegment,
+            clearKeyLabel to clearKeySegment,
+            playReadyLabel to playReadySegment,
+        ).mapNotNull { (expectedLabel, node) ->
+            collectSingleLineOverflowError(
+                node = node,
+                expectedLabel = expectedLabel,
+            )
+        }
+        assertFalse(
+            errors.joinToString(separator = "\n"),
+            errors.isNotEmpty(),
+        )
+
+        val autoBounds = drmAuto.fetchSemanticsNode().boundsInRoot
+        val widevineBounds = widevineSegment.fetchSemanticsNode().boundsInRoot
+        val clearKeyBounds = clearKeySegment.fetchSemanticsNode().boundsInRoot
+        val playReadyBounds = playReadySegment.fetchSemanticsNode().boundsInRoot
+
+        assertEquals(
+            autoBounds.height,
+            playReadyBounds.height,
+            0.5f,
+        )
+        assertTrue(widevineBounds.width > autoBounds.width)
+        assertTrue(clearKeyBounds.width > autoBounds.width)
+        assertTrue(playReadyBounds.width > widevineBounds.width)
+        assertTrue(widevineBounds.left >= autoBounds.left)
+        assertTrue(clearKeyBounds.left >= widevineBounds.left)
+        assertTrue(playReadyBounds.left >= clearKeyBounds.left)
+    }
+
+    private fun collectSingleLineOverflowError(
+        node: SemanticsNodeInteraction,
+        expectedLabel: String,
+    ): String? {
+        node.assertIsDisplayed()
+        val nodeSize = node.fetchSemanticsNode().size
+        val results = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        val layout = results.single()
+        assertEquals(
+            expectedLabel,
+            layout.layoutInput.text.text,
+        )
+        assertEquals(
+            1,
+            layout.lineCount,
+        )
+        return if (layout.hasVisualOverflow) {
+            "$expectedLabel overflowed: nodeSize=$nodeSize, layoutSize=${layout.size}, " +
+                "mp=${layout.multiParagraph.width}x${layout.multiParagraph.height}, " +
+                "overflowW=${layout.didOverflowWidth}, overflowH=${layout.didOverflowHeight}, " +
+                "exceedMaxLines=${layout.multiParagraph.didExceedMaxLines}, " +
+                "constraints=${layout.layoutInput.constraints}"
+        } else {
+            null
+        }
     }
 }
