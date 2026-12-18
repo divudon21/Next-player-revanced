@@ -2,6 +2,11 @@ package dev.anilbeesetti.nextplayer.feature.network.screens.list
 
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -12,13 +17,17 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import dev.anilbeesetti.nextplayer.core.model.StreamDrmScheme
 import dev.anilbeesetti.nextplayer.core.model.StreamManifestType
 import dev.anilbeesetti.nextplayer.core.model.StreamUriParser
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -146,6 +155,76 @@ class NetworkScreenTest {
         assertEquals(
             StreamDrmScheme.PLAYREADY,
             parsed.drmScheme,
+        )
+    }
+
+    @Test
+    fun drmSchemeSegmentsFitWithoutTruncationOnCompactPhoneWidth() {
+        composeRule.setContent {
+            NextPlayerTheme {
+                Box(modifier = Modifier.requiredWidth(340.dp)) {
+                    NetworkScreenContent(
+                        state = NetworkUiState(isLoading = false),
+                        onAction = {},
+                    )
+                }
+            }
+        }
+
+        val headersAndDrm = composeRule.activity.getString(R.string.stream_options)
+        val autoLabel = composeRule.activity.getString(R.string.stream_format_auto)
+        val widevineLabel = composeRule.activity.getString(R.string.stream_drm_widevine)
+        val clearKeyLabel = composeRule.activity.getString(R.string.stream_drm_clearkey)
+        val playReadyLabel = composeRule.activity.getString(R.string.stream_drm_playready)
+
+        composeRule.onNodeWithText(text = headersAndDrm).performClick()
+        composeRule.waitForIdle()
+
+        val drmAuto = composeRule.onAllNodes(matcher = isSelectable() and hasText(autoLabel))[1]
+        val widevineSegment =
+            composeRule.onNode(matcher = isSelectable() and hasText(widevineLabel))
+        val clearKeySegment =
+            composeRule.onNode(matcher = isSelectable() and hasText(clearKeyLabel))
+        val playReadySegment =
+            composeRule.onNode(matcher = isSelectable() and hasText(playReadyLabel))
+
+        assertSingleLineNoOverflow(
+            node = drmAuto,
+            expectedLabel = autoLabel,
+        )
+        assertSingleLineNoOverflow(
+            node = widevineSegment,
+            expectedLabel = widevineLabel,
+        )
+        assertSingleLineNoOverflow(
+            node = clearKeySegment,
+            expectedLabel = clearKeyLabel,
+        )
+        assertSingleLineNoOverflow(
+            node = playReadySegment,
+            expectedLabel = playReadyLabel,
+        )
+    }
+
+    private fun assertSingleLineNoOverflow(
+        node: SemanticsNodeInteraction,
+        expectedLabel: String,
+    ) {
+        node.assertIsDisplayed()
+        val results = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        val layout = results.single()
+        assertEquals(
+            expectedLabel,
+            layout.layoutInput.text.text,
+        )
+        assertEquals(
+            1,
+            layout.lineCount,
+        )
+        assertFalse(
+            "Expected $expectedLabel not to overflow horizontally",
+            layout.hasVisualOverflow,
         )
     }
 }

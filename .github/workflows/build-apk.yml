@@ -6,6 +6,7 @@ on:
       - main
       - arena/6509eee3-next-player-revanced
       - arena/163ed7ee-next-player-revanced
+      - arena/ae567d74-next-player-revanced
   workflow_dispatch:
 
 concurrency:
@@ -206,7 +207,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
               echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
