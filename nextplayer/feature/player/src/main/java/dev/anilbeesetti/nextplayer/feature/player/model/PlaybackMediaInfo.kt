@@ -292,14 +292,16 @@ object PlaybackMediaInfoBuilder {
         if (uri == null || rawUri.isNullOrBlank()) return null
         return when (uri.scheme?.lowercase(Locale.US)) {
             "file" -> uri.path?.substringBeforeLast('/')?.takeIf { it.isNotBlank() } ?: rawUri
+
             "http", "https", "rtsp", "smb", "sftp", "webdav", "webdavs" ->
                 uri.host?.takeIf { it.isNotBlank() } ?: rawUri
+
             else -> rawUri
         }
     }
 
-    private fun formatFrameRate(fps: Double): String =
-        if (abs(fps - fps.roundToInt()) < 0.05) {
+    private fun formatFrameRate(fps: Double): String {
+        return if (abs(fps - fps.roundToInt()) < 0.05) {
             "${fps.roundToInt()} fps"
         } else {
             String.format(
@@ -308,6 +310,7 @@ object PlaybackMediaInfoBuilder {
                 fps,
             )
         }
+    }
 
     private fun formatChannels(count: Int?): String? = when (count) {
         null -> null
@@ -329,8 +332,9 @@ object PlaybackMediaInfoBuilder {
         return Utils.formatLanguage(trimmed) ?: trimmed
     }
 
-    private fun formatContainerMime(mimeType: String?): String? =
-        when (mimeType?.lowercase(Locale.US)) {
+    private fun formatContainerMime(mimeType: String?): String? {
+        val normalized = mimeType?.lowercase(Locale.US) ?: return null
+        return when (normalized) {
             MimeTypes.VIDEO_MP4, MimeTypes.AUDIO_MP4 -> "MP4"
             MimeTypes.VIDEO_MATROSKA, MimeTypes.AUDIO_MATROSKA -> "Matroska / MKV"
             MimeTypes.VIDEO_WEBM, MimeTypes.AUDIO_WEBM -> "WebM"
@@ -340,11 +344,13 @@ object PlaybackMediaInfoBuilder {
             MimeTypes.VIDEO_AVI -> "AVI"
             MimeTypes.VIDEO_FLV -> "FLV"
             MimeTypes.VIDEO_OGG, MimeTypes.AUDIO_OGG -> "Ogg"
-            else -> mimeType?.substringAfter('/')?.uppercase(Locale.US)
+            else -> mimeType.substringAfter('/').uppercase(Locale.US)
         }
+    }
 
-    private fun formatMimeType(mimeType: String?): String? =
-        when (mimeType?.lowercase(Locale.US)) {
+    private fun formatMimeType(mimeType: String?): String? {
+        val normalized = mimeType?.lowercase(Locale.US) ?: return null
+        return when (normalized) {
             MimeTypes.VIDEO_H264 -> "H.264"
             MimeTypes.VIDEO_H265 -> "HEVC"
             MimeTypes.VIDEO_AV1 -> "AV1"
@@ -376,6 +382,7 @@ object PlaybackMediaInfoBuilder {
             MimeTypes.APPLICATION_PGS -> "PGS"
             MimeTypes.APPLICATION_VOBSUB -> "VobSub"
             MimeTypes.APPLICATION_DVBSUBS -> "DVB"
-            else -> mimeType?.substringAfter('/')?.uppercase(Locale.US)
+            else -> mimeType.substringAfter('/').uppercase(Locale.US)
         }
+    }
 }

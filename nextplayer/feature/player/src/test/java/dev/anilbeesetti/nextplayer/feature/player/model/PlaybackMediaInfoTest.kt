@@ -152,7 +152,7 @@ class PlaybackMediaInfoTest {
     }
 
     @Test
-    fun `build falls back cleanly to player formats for network streams without MediaStore entry`() {
+    fun `build falls back to player formats when MediaInfo is null`() {
         val player = TestTrackPlayer(mediaUri = "https://cdn.example.com/stream/movie.mp4")
         try {
             val result = PlaybackMediaInfoBuilder.build(
@@ -199,9 +199,8 @@ class PlaybackMediaInfoTest {
         }
     }
 
-    private class TestTrackPlayer(
-        mediaUri: String = "content://media/42",
-    ) : SimpleBasePlayer(Looper.getMainLooper()) {
+    private class TestTrackPlayer(mediaUri: String = "content://media/42") :
+        SimpleBasePlayer(Looper.getMainLooper()) {
         private val tracks = Tracks(
             listOf(
                 Tracks.Group(

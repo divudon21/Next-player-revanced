@@ -186,8 +186,7 @@ private class DragCoordinator {
     fun regionRect(region: PlayerLayoutRegion): Rect? =
         regionCoordinates[region]?.rectInRoot(root = rootCoordinates)
 
-    fun removedRect(): Rect? =
-        removedCoordinates?.rectInRoot(root = rootCoordinates)
+    fun removedRect(): Rect? = removedCoordinates?.rectInRoot(root = rootCoordinates)
 
     fun buttonRect(button: PlayerControlButton): Rect? =
         placedButtonCoordinates[button]?.rectInRoot(root = rootCoordinates)
