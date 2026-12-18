@@ -300,16 +300,14 @@ object PlaybackMediaInfoBuilder {
         }
     }
 
-    private fun formatFrameRate(fps: Double): String {
-        return if (abs(fps - fps.roundToInt()) < 0.05) {
-            "${fps.roundToInt()} fps"
-        } else {
-            String.format(
-                Locale.US,
-                "%.2f fps",
-                fps,
-            )
-        }
+    private fun formatFrameRate(fps: Double): String = if (abs(fps - fps.roundToInt()) < 0.05) {
+        "${fps.roundToInt()} fps"
+    } else {
+        String.format(
+            Locale.US,
+            "%.2f fps",
+            fps,
+        )
     }
 
     private fun formatChannels(count: Int?): String? = when (count) {
