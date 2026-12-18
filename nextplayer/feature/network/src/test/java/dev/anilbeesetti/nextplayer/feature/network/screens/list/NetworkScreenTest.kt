@@ -28,6 +28,7 @@ import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -203,6 +204,23 @@ class NetworkScreenTest {
             errors.joinToString(separator = "\n"),
             errors.isNotEmpty(),
         )
+
+        val autoBounds = drmAuto.fetchSemanticsNode().boundsInRoot
+        val widevineBounds = widevineSegment.fetchSemanticsNode().boundsInRoot
+        val clearKeyBounds = clearKeySegment.fetchSemanticsNode().boundsInRoot
+        val playReadyBounds = playReadySegment.fetchSemanticsNode().boundsInRoot
+
+        assertEquals(
+            autoBounds.height,
+            playReadyBounds.height,
+            0.5f,
+        )
+        assertTrue(widevineBounds.width > autoBounds.width)
+        assertTrue(clearKeyBounds.width > autoBounds.width)
+        assertTrue(playReadyBounds.width > widevineBounds.width)
+        assertTrue(widevineBounds.left >= autoBounds.left)
+        assertTrue(clearKeyBounds.left >= widevineBounds.left)
+        assertTrue(playReadyBounds.left >= clearKeyBounds.left)
     }
 
     private fun collectSingleLineOverflowError(

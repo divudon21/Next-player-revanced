@@ -582,6 +582,7 @@ private fun <T> StreamFormatSelector(
                     ) {
                         Text(
                             text = label,
+                            modifier = Modifier.fillMaxWidth(),
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontSize = 11.5.sp,
                                 lineHeight = 14.sp,
