@@ -168,7 +168,7 @@ jobs:
           cat /tmp/test.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            grep -E " > .* FAILED$|Exception|AssertionError|Caused by:|^e: |Execution failed for task|^\* What went wrong:|^    > " /tmp/test.log | head -n 25 | while IFS= read -r line; do
+            grep -E -A 6 " > .* FAILED$|^\* What went wrong:" /tmp/test.log | tail -n 80 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
