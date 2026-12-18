@@ -225,8 +225,8 @@ class NetworkScreenTest {
         return if (layout.hasVisualOverflow) {
             "$expectedLabel overflowed: nodeSize=$nodeSize, layoutSize=${layout.size}, " +
                 "mp=${layout.multiParagraph.width}x${layout.multiParagraph.height}, " +
-                "didOverflowW=${layout.didOverflowWidth}, didOverflowH=${layout.didOverflowHeight}, " +
-                "didExceedMaxLines=${layout.multiParagraph.didExceedMaxLines}, " +
+                "overflowW=${layout.didOverflowWidth}, overflowH=${layout.didOverflowHeight}, " +
+                "exceedMaxLines=${layout.multiParagraph.didExceedMaxLines}, " +
                 "constraints=${layout.layoutInput.constraints}"
         } else {
             null
