@@ -2,6 +2,9 @@ package dev.anilbeesetti.nextplayer.feature.playlist.screens.list
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -25,11 +28,12 @@ import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelBottomBarVisi
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalTopLevelFabSetter
 import dev.anilbeesetti.nextplayer.core.ui.components.TopLevelFabKey
 import dev.anilbeesetti.nextplayer.core.ui.components.TopLevelFabState
-import dev.anilbeesetti.nextplayer.core.ui.designsystem.NextIcons
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -257,10 +261,10 @@ class PlaylistListScreenRobolectricTest {
 
         composeRule.onNodeWithText(text = "Solo").performTouchInput { longClick() }
 
-        assertEquals(
-            emptyList<PlaylistUiAction>(),
-            actions,
-        )
+        assertFalse(actions.contains(PlaylistUiAction.EnterReorderMode))
+        composeRule.onAllNodesWithContentDescription(
+            label = "Reorder Solo",
+        ).assertCountEquals(0)
     }
 
     @Test
@@ -291,10 +295,8 @@ class PlaylistListScreenRobolectricTest {
             ),
         )
         val actions = mutableListOf<PlaylistUiAction>()
-        var fabState: TopLevelFabState? = TopLevelFabState(
-            icon = NextIcons.Add,
-            onClick = {},
-        )
+        var isReordering by mutableStateOf(value = false)
+        var fabState: TopLevelFabState? = null
         var bottomBarVisible = true
 
         composeRule.setContent {
@@ -310,9 +312,16 @@ class PlaylistListScreenRobolectricTest {
                     PlaylistListScreenContent(
                         state = PlaylistListUiState(
                             playlistsDataState = DataState.Success(value = playlists),
-                            isReordering = true,
+                            isReordering = isReordering,
                         ),
-                        onAction = actions::add,
+                        onAction = { action ->
+                            actions.add(element = action)
+                            when (action) {
+                                PlaylistUiAction.EnterReorderMode -> isReordering = true
+                                PlaylistUiAction.ExitReorderMode -> isReordering = false
+                                else -> Unit
+                            }
+                        },
                     )
                 }
             }
@@ -322,6 +331,13 @@ class PlaylistListScreenRobolectricTest {
         val finishDesc = composeRule.activity.getString(R.string.finish_reordering)
         val settingsDesc = composeRule.activity.getString(R.string.settings)
         val actionsDesc = composeRule.activity.getString(R.string.playlist_actions)
+
+        composeRule.runOnIdle {
+            assertNotNull(fabState)
+            assertTrue(bottomBarVisible)
+        }
+
+        composeRule.onNodeWithText(text = "Sports").performTouchInput { longClick() }
 
         composeRule.onNodeWithText(text = reorderTitle).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(label = finishDesc).assertIsDisplayed()
@@ -336,6 +352,7 @@ class PlaylistListScreenRobolectricTest {
             assertFalse(bottomBarVisible)
         }
 
+        actions.clear()
         composeRule.onNodeWithText(text = "Movies").performClick()
         assertEquals(
             emptyList<PlaylistUiAction>(),
@@ -347,6 +364,10 @@ class PlaylistListScreenRobolectricTest {
             listOf(element = PlaylistUiAction.ExitReorderMode),
             actions,
         )
+        composeRule.runOnIdle {
+            assertNotNull(fabState)
+            assertTrue(bottomBarVisible)
+        }
     }
 
     @Test
