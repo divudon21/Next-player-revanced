@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - arena/6509eee3-next-player-revanced
+      - arena/163ed7ee-next-player-revanced
   workflow_dispatch:
 
 concurrency:
@@ -168,7 +169,7 @@ jobs:
           cat /tmp/test.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            grep -E -A 6 " > .* FAILED$|^\* What went wrong:" /tmp/test.log | tail -n 80 | while IFS= read -r line; do
+            grep -E -A 6 " > .* FAILED$|^e: |^\* What went wrong:" /tmp/test.log | tail -n 80 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
@@ -205,7 +206,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
               echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
@@ -220,10 +221,8 @@ jobs:
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
 
           ### Changelog
-          - Added **Back-buffer** setting in **Settings -> Player** (`0–300 s`, default `30 s`) with an inline reset-to-default action, backup serialization/validation, and **PlayerService** `DefaultLoadControl` integration.
-          - Redesigned **Settings -> Player -> Player layout** as an immersive fullscreen landscape player-style editor over the preview frame, with drag-and-drop reordering/moving/removal, tap-to-select/swap editing, an inline Removed tray + reset control, and an editable **Seekbar** (`above seekbar end`) region defaulting to **Playback speed** (`1.0`) and **Rotate** on wide layouts while folding cleanly on compact screens.
-          - Added the **Info** player control button (placed in the bottom bar by default) and an in-player **Media info** panel displaying File metadata, Video stream details (codec, dynamic range HDR/SDR, resolution, frame rate, bitrate, active decoder), Audio tracks, and Subtitle tracks.
-          - Fixed the **Select decoders** header badge layout so dynamic range (`SDR`/`HDR`), codec (`H.264`), and bitrate (`2.5 Mbps`) badges stay on one horizontal row beside **Select decoders** without wrapping.
+          - Added long-press reorder mode on the **Playlists** screen: long-pressing any playlist opens reorder mode with drag handles on all playlists (Local, M3U URL, and M3U File) so you can freely drag any playlist up or down and save via **Finish reordering** (`✓`) or **Back**.
+          - Persisted custom playlist order in Room (`MediaDatabase` v14 `MIGRATION_13_14` adding `playlist.position`), automatically appending newly created or imported playlists at the bottom and keeping the **Add to playlist** picker in sync.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then

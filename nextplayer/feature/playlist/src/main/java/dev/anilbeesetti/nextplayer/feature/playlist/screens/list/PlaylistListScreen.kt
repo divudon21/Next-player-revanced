@@ -1,6 +1,7 @@
 package dev.anilbeesetti.nextplayer.feature.playlist.screens.list
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,6 +25,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -32,23 +35,30 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.anilbeesetti.nextplayer.core.common.extensions.isTelevision
 import dev.anilbeesetti.nextplayer.core.model.PlaylistSummary
 import dev.anilbeesetti.nextplayer.core.model.PlaylistType
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.base.DataState
+import dev.anilbeesetti.nextplayer.core.ui.components.BindTopLevelBottomBarVisible
 import dev.anilbeesetti.nextplayer.core.ui.components.BindTopLevelFab
 import dev.anilbeesetti.nextplayer.core.ui.components.LocalNavigationBottomPadding
 import dev.anilbeesetti.nextplayer.core.ui.components.NextDialog
@@ -60,6 +70,8 @@ import dev.anilbeesetti.nextplayer.core.ui.components.tvFocusRing
 import dev.anilbeesetti.nextplayer.core.ui.components.tvListFocus
 import dev.anilbeesetti.nextplayer.core.ui.designsystem.NextIcons
 import dev.anilbeesetti.nextplayer.core.ui.extensions.copy
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Composable
 fun PlaylistListScreen(
@@ -83,32 +95,71 @@ internal fun PlaylistListScreenContent(
     onAction: (PlaylistUiAction) -> Unit = {},
     onAddToHomeScreen: ((PlaylistSummary) -> Unit)? = null,
 ) {
+    val isTv = LocalContext.current.isTelevision
+    val playlistList = (state.playlistsDataState as? DataState.Success)?.value.orEmpty()
+    val canReorder = !isTv && playlistList.size > 1
+    val isReordering = state.isReordering && canReorder
+
     val openM3UFileLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let { onAction(PlaylistUiAction.CreateM3UFile(uri = it)) }
         }
-    BindTopLevelFab(
-        key = TopLevelFabKey.PLAYLISTS,
-        icon = NextIcons.Add,
-        onClick = { onAction(PlaylistUiAction.ShowCreationChooser) },
-    )
+
+    LaunchedEffect(
+        key1 = isTv,
+        state.isReordering,
+    ) {
+        if (isTv && state.isReordering) {
+            onAction(PlaylistUiAction.ExitReorderMode)
+        }
+    }
+    BackHandler(enabled = isReordering) {
+        onAction(PlaylistUiAction.ExitReorderMode)
+    }
+
+    BindTopLevelBottomBarVisible(visible = !isReordering)
+    if (!isReordering) {
+        BindTopLevelFab(
+            key = TopLevelFabKey.PLAYLISTS,
+            icon = NextIcons.Add,
+            onClick = { onAction(PlaylistUiAction.ShowCreationChooser) },
+        )
+    }
 
     val navigationBottomPadding = LocalNavigationBottomPadding.current
 
     Scaffold(
         topBar = {
             NextTopAppBar(
-                title = stringResource(R.string.playlists),
+                title = stringResource(
+                    id = if (isReordering) {
+                        R.string.reorder_playlists
+                    } else {
+                        R.string.playlists
+                    },
+                ),
                 fontWeight = FontWeight.Bold,
                 actions = {
-                    IconButton(
-                        onClick = { onAction(PlaylistUiAction.OnSettingsClick) },
-                        modifier = Modifier.tvFocusRing(),
-                    ) {
-                        Icon(
-                            imageVector = NextIcons.Settings,
-                            contentDescription = stringResource(R.string.settings),
-                        )
+                    if (isReordering) {
+                        IconButton(
+                            onClick = { onAction(PlaylistUiAction.ExitReorderMode) },
+                            modifier = Modifier.tvFocusRing(),
+                        ) {
+                            Icon(
+                                imageVector = NextIcons.Check,
+                                contentDescription = stringResource(R.string.finish_reordering),
+                            )
+                        }
+                    } else {
+                        IconButton(
+                            onClick = { onAction(PlaylistUiAction.OnSettingsClick) },
+                            modifier = Modifier.tvFocusRing(),
+                        ) {
+                            Icon(
+                                imageVector = NextIcons.Settings,
+                                contentDescription = stringResource(R.string.settings),
+                            )
+                        }
                     }
                 },
             )
@@ -137,53 +188,18 @@ internal fun PlaylistListScreenContent(
                 }
 
                 is DataState.Success -> {
-                    val playlistList = state.playlistsDataState.value
-
                     if (playlistList.isEmpty()) {
                         PlaylistListEmptyState(Modifier.fillMaxSize())
                     } else {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .tvListFocus(),
-                            contentPadding = PaddingValues(8.dp).copy(
-                                bottom =
-                                    scaffoldPadding.calculateBottomPadding() +
-                                        navigationBottomPadding + 96.dp,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            itemsIndexed(
-                                items = state.playlistsDataState.value,
-                                key = { _, playlist -> playlist.id },
-                            ) { index, playlist ->
-                                PlaylistRow(
-                                    playlist = playlist,
-                                    isFirstItem = index == 0,
-                                    isLastItem = index == state.playlistsDataState.value.lastIndex,
-                                    onClick = {
-                                        onAction(
-                                            PlaylistUiAction.OnPlaylistClick(playlist = playlist),
-                                        )
-                                    },
-                                    onRename = {
-                                        onAction(
-                                            PlaylistUiAction.ShowRenameDialogFor(
-                                                playlist = playlist,
-                                            ),
-                                        )
-                                    },
-                                    onDelete = {
-                                        onAction(
-                                            PlaylistUiAction.ShowDeleteDialogFor(
-                                                playlist = playlist,
-                                            ),
-                                        )
-                                    },
-                                    onAddToHomeScreen = onAddToHomeScreen?.let { { it(playlist) } },
-                                )
-                            }
-                        }
+                        PlaylistListContent(
+                            playlistList = playlistList,
+                            canReorder = canReorder,
+                            isReordering = isReordering,
+                            bottomPadding = scaffoldPadding.calculateBottomPadding() +
+                                if (isReordering) 16.dp else navigationBottomPadding + 96.dp,
+                            onAction = onAction,
+                            onAddToHomeScreen = onAddToHomeScreen,
+                        )
                     }
                 }
             }
@@ -599,6 +615,150 @@ private fun PlaylistNameDialog(
     )
 }
 
+@Composable
+private fun PlaylistListContent(
+    playlistList: List<PlaylistSummary>,
+    canReorder: Boolean,
+    isReordering: Boolean,
+    bottomPadding: Dp,
+    onAction: (PlaylistUiAction) -> Unit,
+    onAddToHomeScreen: ((PlaylistSummary) -> Unit)?,
+) {
+    var displayedPlaylists by remember { mutableStateOf(value = playlistList) }
+    var isDragging by remember { mutableStateOf(value = false) }
+    val latestPlaylists by rememberUpdatedState(newValue = playlistList)
+    val listState = rememberLazyListState()
+    val hapticFeedback = LocalHapticFeedback.current
+
+    LaunchedEffect(
+        playlistList,
+        isReordering,
+    ) {
+        if (!isDragging) displayedPlaylists = playlistList
+    }
+
+    val reorderState = rememberReorderableLazyListState(lazyListState = listState) { from, to ->
+        displayedPlaylists = displayedPlaylists.toMutableList().apply {
+            add(
+                to.index,
+                element = removeAt(from.index),
+            )
+        }
+        hapticFeedback.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .tvListFocus(),
+        state = listState,
+        contentPadding = PaddingValues(8.dp).copy(bottom = bottomPadding),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        itemsIndexed(
+            items = displayedPlaylists,
+            key = { _, playlist -> playlist.id },
+        ) { index, playlist ->
+            val isFirstItem = index == 0
+            val isLastItem = index == displayedPlaylists.lastIndex
+
+            if (isReordering) {
+                ReorderableItem(
+                    state = reorderState,
+                    key = playlist.id,
+                ) { isItemDragging ->
+                    PlaylistRow(
+                        playlist = playlist,
+                        isFirstItem = isFirstItem,
+                        isLastItem = isLastItem,
+                        isReordering = true,
+                        isDragging = isItemDragging,
+                        onClick = {},
+                        onLongClick = null,
+                        onRename = {},
+                        onDelete = {},
+                        onAddToHomeScreen = null,
+                        dragHandle = {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .draggableHandle(
+                                        onDragStarted = {
+                                            isDragging = true
+                                            hapticFeedback.performHapticFeedback(
+                                                HapticFeedbackType.GestureThresholdActivate,
+                                            )
+                                        },
+                                        onDragStopped = {
+                                            isDragging = false
+                                            val reorderedIds = displayedPlaylists.map { it.id }
+                                            if (reorderedIds != latestPlaylists.map { it.id }) {
+                                                onAction(
+                                                    PlaylistUiAction.ReplaceOrder(
+                                                        orderedPlaylistIds = reorderedIds,
+                                                    ),
+                                                )
+                                            }
+                                            hapticFeedback.performHapticFeedback(
+                                                HapticFeedbackType.GestureEnd,
+                                            )
+                                        },
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = NextIcons.DragHandle,
+                                    contentDescription = stringResource(
+                                        R.string.drag_to_reorder_playlist,
+                                        playlist.name,
+                                    ),
+                                    tint = if (isItemDragging) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
+            } else {
+                PlaylistRow(
+                    playlist = playlist,
+                    isFirstItem = isFirstItem,
+                    isLastItem = isLastItem,
+                    isReordering = false,
+                    isDragging = false,
+                    onClick = {
+                        onAction(
+                            PlaylistUiAction.OnPlaylistClick(playlist = playlist),
+                        )
+                    },
+                    onLongClick = if (canReorder) {
+                        {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onAction(PlaylistUiAction.EnterReorderMode)
+                        }
+                    } else {
+                        null
+                    },
+                    onRename = {
+                        onAction(
+                            PlaylistUiAction.ShowRenameDialogFor(playlist = playlist),
+                        )
+                    },
+                    onDelete = {
+                        onAction(
+                            PlaylistUiAction.ShowDeleteDialogFor(playlist = playlist),
+                        )
+                    },
+                    onAddToHomeScreen = onAddToHomeScreen?.let { { it(playlist) } },
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlaylistRow(
@@ -609,6 +769,11 @@ private fun PlaylistRow(
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onAddToHomeScreen: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    isReordering: Boolean = false,
+    isDragging: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    dragHandle: (@Composable () -> Unit)? = null,
 ) {
     var menuExpanded by rememberSaveable { mutableStateOf(value = false) }
     val videoCount = pluralStringResource(
@@ -617,10 +782,20 @@ private fun PlaylistRow(
         playlist.itemCount,
     )
 
+    LaunchedEffect(isReordering) {
+        if (isReordering) menuExpanded = false
+    }
+
     NextSegmentedListItem(
+        modifier = modifier,
+        selected = isDragging,
         isFirstItem = isFirstItem,
         isLastItem = isLastItem,
         onClick = onClick,
+        onLongClick = onLongClick,
+        colors = ListItemDefaults.segmentedColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+        ),
         contentPadding = PaddingValues(12.dp),
         leadingContent = {
             Icon(
@@ -645,61 +820,67 @@ private fun PlaylistRow(
             )
         },
         trailingContent = {
-            Box {
-                IconButton(
-                    onClick = { menuExpanded = true },
-                    modifier = Modifier.tvFocusRing(),
-                ) {
-                    Icon(
-                        imageVector = NextIcons.MoreVert,
-                        contentDescription = stringResource(R.string.playlist_actions),
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    onAddToHomeScreen?.let { addShortcut ->
+            if (isReordering) {
+                dragHandle?.invoke()
+            } else {
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.tvFocusRing(),
+                    ) {
+                        Icon(
+                            imageVector = NextIcons.MoreVert,
+                            contentDescription = stringResource(R.string.playlist_actions),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        onAddToHomeScreen?.let { addShortcut ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(text = stringResource(R.string.add_to_home_screen))
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        NextIcons.Home,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    addShortcut()
+                                },
+                            )
+                        }
                         DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.add_to_home_screen)) },
+                            text = { Text(text = stringResource(R.string.rename_playlist)) },
                             leadingIcon = {
                                 Icon(
-                                    NextIcons.Home,
+                                    NextIcons.Edit,
                                     contentDescription = null,
                                 )
                             },
                             onClick = {
                                 menuExpanded = false
-                                addShortcut()
+                                onRename()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(R.string.delete)) },
+                            leadingIcon = {
+                                Icon(
+                                    NextIcons.Delete,
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
                             },
                         )
                     }
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.rename_playlist)) },
-                        leadingIcon = {
-                            Icon(
-                                NextIcons.Edit,
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onRename()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.delete)) },
-                        leadingIcon = {
-                            Icon(
-                                NextIcons.Delete,
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onDelete()
-                        },
-                    )
                 }
             }
         },

@@ -13,6 +13,11 @@ data class PlaylistEntity(
     val name: String,
     val type: String = "LOCAL",
     val source: String? = null,
+    @ColumnInfo(
+        name = "position",
+        defaultValue = "0",
+    )
+    val position: Int = 0,
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis(),
     @ColumnInfo(name = "last_refreshed_at")

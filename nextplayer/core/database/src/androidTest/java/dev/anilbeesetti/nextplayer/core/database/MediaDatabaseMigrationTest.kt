@@ -241,6 +241,76 @@ class MediaDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migrate13To14_addsPlaylistPositionInExistingOrder() {
+        helper.createDatabase(
+            name = "playlist-position-migration",
+            version = 13,
+        ).apply {
+            execSQL(
+                """
+                INSERT INTO playlist (id, name, type, created_at)
+                VALUES (10, 'Second created', 'LOCAL', 200)
+                """.trimIndent(),
+            )
+            execSQL(
+                """
+                INSERT INTO playlist (id, name, type, created_at)
+                VALUES (5, 'First created', 'M3U_URL', 100)
+                """.trimIndent(),
+            )
+            execSQL(
+                """
+                INSERT INTO playlist (id, name, type, created_at)
+                VALUES (12, 'Tie break created', 'LOCAL', 200)
+                """.trimIndent(),
+            )
+            close()
+        }
+        helper.runMigrationsAndValidate(
+            name = "playlist-position-migration",
+            version = 14,
+            validateDroppedTables = true,
+            MediaDatabase.MIGRATION_13_14,
+        ).use { db ->
+            db.query(
+                query = "SELECT id, name, position FROM playlist ORDER BY position",
+            ).use { cursor ->
+                assertEquals(
+                    3,
+                    cursor.count,
+                )
+                check(cursor.moveToFirst())
+                assertEquals(
+                    5L,
+                    cursor.getLong(0),
+                )
+                assertEquals(
+                    0,
+                    cursor.getInt(2),
+                )
+                check(cursor.moveToNext())
+                assertEquals(
+                    10L,
+                    cursor.getLong(0),
+                )
+                assertEquals(
+                    1,
+                    cursor.getInt(2),
+                )
+                check(cursor.moveToNext())
+                assertEquals(
+                    12L,
+                    cursor.getLong(0),
+                )
+                assertEquals(
+                    2,
+                    cursor.getInt(2),
+                )
+            }
+        }
+    }
+
     private companion object {
         const val TEST_DB = "migration-test"
     }

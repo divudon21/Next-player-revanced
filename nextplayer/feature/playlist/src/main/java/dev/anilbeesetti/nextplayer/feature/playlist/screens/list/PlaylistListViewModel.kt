@@ -39,6 +39,7 @@ class PlaylistListViewModel(
     data class Output(val openPlaylist: (Long) -> Unit, val openSettings: () -> Unit)
 
     private var linkedCreationJob: Job? = null
+    private var reorderJob: Job? = null
 
     private val stateInternal = MutableStateFlow(value = PlaylistListUiState())
     override val state: StateFlow<PlaylistListUiState> = stateInternal.asStateFlow()
@@ -46,8 +47,11 @@ class PlaylistListViewModel(
     init {
         viewModelScope.launch {
             playlistRepository.observePlaylists().collect { playlists ->
-                stateInternal.update {
-                    it.copy(playlistsDataState = DataState.Success(value = playlists))
+                stateInternal.update { currentState ->
+                    currentState.copy(
+                        playlistsDataState = DataState.Success(value = playlists),
+                        isReordering = currentState.isReordering && playlists.size > 1,
+                    )
                 }
             }
         }
@@ -61,7 +65,21 @@ class PlaylistListViewModel(
 
             is PlaylistUiAction.OnSettingsClick -> output.openSettings()
 
-            is PlaylistUiAction.OnPlaylistClick -> output.openPlaylist(action.playlist.id)
+            is PlaylistUiAction.OnPlaylistClick -> {
+                if (!state.value.isReordering) {
+                    output.openPlaylist(action.playlist.id)
+                }
+            }
+
+            is PlaylistUiAction.EnterReorderMode -> enterReorderMode()
+
+            is PlaylistUiAction.ExitReorderMode -> stateInternal.update {
+                it.copy(isReordering = false)
+            }
+
+            is PlaylistUiAction.ReplaceOrder -> replaceOrder(
+                orderedPlaylistIds = action.orderedPlaylistIds,
+            )
 
             is PlaylistUiAction.ShowCreationChooser -> showCreationDialog(
                 PlaylistCreationDialog.CHOOSER,
@@ -128,6 +146,37 @@ class PlaylistListViewModel(
             )
 
             is PlaylistUiAction.Delete -> delete(action.playlistId)
+        }
+    }
+
+    private fun enterReorderMode() {
+        val playlistsCount =
+            (state.value.playlistsDataState as? DataState.Success)?.value?.size ?: 0
+        if (playlistsCount > 1) {
+            stateInternal.update {
+                it.copy(
+                    isReordering = true,
+                    creationDialog = PlaylistCreationDialog.NONE,
+                    showRenameDialogFor = null,
+                    showDeleteDialogFor = null,
+                )
+            }
+        }
+    }
+
+    private fun replaceOrder(orderedPlaylistIds: List<Long>) {
+        val previousJob = reorderJob
+        reorderJob = viewModelScope.launch {
+            previousJob?.join()
+            try {
+                playlistRepository.replacePlaylistsOrder(
+                    orderedPlaylistIds = orderedPlaylistIds,
+                )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Throwable) {
+                showToast(R.string.playlist_update_failed)
+            }
         }
     }
 
@@ -376,6 +425,7 @@ data class PlaylistListUiState(
     val creationDialog: PlaylistCreationDialog = PlaylistCreationDialog.NONE,
     val showRenameDialogFor: PlaylistSummary? = null,
     val showDeleteDialogFor: PlaylistSummary? = null,
+    val isReordering: Boolean = false,
 )
 
 sealed interface PlaylistUiAction {
@@ -384,6 +434,9 @@ sealed interface PlaylistUiAction {
 
     data object OnSettingsClick : PlaylistUiAction
     data class OnPlaylistClick(val playlist: PlaylistSummary) : PlaylistUiAction
+    data object EnterReorderMode : PlaylistUiAction
+    data object ExitReorderMode : PlaylistUiAction
+    data class ReplaceOrder(val orderedPlaylistIds: List<Long>) : PlaylistUiAction
     data object ShowCreationChooser : PlaylistUiAction
     data object ChooseLocalPlaylist : PlaylistUiAction
     data object ChooseM3UUrl : PlaylistUiAction

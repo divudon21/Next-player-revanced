@@ -320,6 +320,144 @@ class PlaylistListViewModelTest {
         }
     }
 
+    @Test
+    fun enterReorderModeRequiresMultiplePlaylistsAndBlocksOpen() = runTest(context = dispatcher) {
+        val openedIds = mutableListOf<Long>()
+        val first = PlaylistSummary(
+            id = 1,
+            name = "First",
+            type = PlaylistType.LOCAL,
+            itemCount = 2,
+            lastRefreshedAt = null,
+        )
+        val second = PlaylistSummary(
+            id = 2,
+            name = "Second",
+            type = PlaylistType.M3U_URL,
+            itemCount = 3,
+            lastRefreshedAt = 100L,
+            source = "https://example.com/list.m3u",
+        )
+        repository.playlists.value = listOf(element = first)
+        val viewModel = viewModel(openedIds = openedIds)
+        runCurrent()
+
+        viewModel.onAction(PlaylistUiAction.EnterReorderMode)
+        assertTrue(!viewModel.state.value.isReordering)
+
+        repository.playlists.value = listOf(
+            first,
+            second,
+        )
+        runCurrent()
+
+        viewModel.onAction(PlaylistUiAction.ShowCreationChooser)
+        viewModel.onAction(PlaylistUiAction.EnterReorderMode)
+        assertTrue(viewModel.state.value.isReordering)
+        assertEquals(
+            PlaylistCreationDialog.NONE,
+            viewModel.state.value.creationDialog,
+        )
+
+        viewModel.onAction(PlaylistUiAction.OnPlaylistClick(playlist = first))
+        assertTrue(openedIds.isEmpty())
+
+        repository.playlists.value = listOf(element = first)
+        runCurrent()
+        assertTrue(!viewModel.state.value.isReordering)
+    }
+
+    @Test
+    fun replaceOrderPersistsOrderAndExitLeavesReorderMode() = runTest(context = dispatcher) {
+        val first = PlaylistSummary(
+            id = 1,
+            name = "First",
+            type = PlaylistType.LOCAL,
+            itemCount = 0,
+            lastRefreshedAt = null,
+        )
+        val second = PlaylistSummary(
+            id = 2,
+            name = "Second",
+            type = PlaylistType.M3U_FILE,
+            itemCount = 1,
+            lastRefreshedAt = 100L,
+        )
+        repository.playlists.value = listOf(
+            first,
+            second,
+        )
+        val viewModel = viewModel(openedIds = mutableListOf())
+        runCurrent()
+
+        viewModel.onAction(PlaylistUiAction.EnterReorderMode)
+        assertTrue(viewModel.state.value.isReordering)
+
+        viewModel.onAction(
+            PlaylistUiAction.ReplaceOrder(
+                orderedPlaylistIds = listOf(
+                    2L,
+                    1L,
+                ),
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                listOf(
+                    2L,
+                    1L,
+                ),
+            ),
+            repository.replacePlaylistsOrderCalls,
+        )
+        assertTrue(systemService.toasts.isEmpty())
+
+        viewModel.onAction(PlaylistUiAction.ExitReorderMode)
+        assertTrue(!viewModel.state.value.isReordering)
+    }
+
+    @Test
+    fun failedReplaceOrderShowsToastAndKeepsReorderModeActive() = runTest(context = dispatcher) {
+        repository.replacePlaylistsOrderFailure = IllegalStateException("Write error")
+        repository.playlists.value = listOf(
+            PlaylistSummary(
+                id = 1,
+                name = "First",
+                type = PlaylistType.LOCAL,
+                itemCount = 0,
+                lastRefreshedAt = null,
+            ),
+            PlaylistSummary(
+                id = 2,
+                name = "Second",
+                type = PlaylistType.LOCAL,
+                itemCount = 0,
+                lastRefreshedAt = null,
+            ),
+        )
+        val viewModel = viewModel(openedIds = mutableListOf())
+        runCurrent()
+
+        viewModel.onAction(PlaylistUiAction.EnterReorderMode)
+        viewModel.onAction(
+            PlaylistUiAction.ReplaceOrder(
+                orderedPlaylistIds = listOf(
+                    2L,
+                    1L,
+                ),
+            ),
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.isReordering)
+        assertEquals(
+            1,
+            systemService.toasts.size,
+        )
+    }
+
     private fun viewModel(openedIds: MutableList<Long>) = PlaylistListViewModel(
         playlistRepository = repository,
         m3uParser = M3UParser(

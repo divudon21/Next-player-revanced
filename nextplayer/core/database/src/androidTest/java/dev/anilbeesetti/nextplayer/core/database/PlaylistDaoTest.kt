@@ -433,4 +433,56 @@ class PlaylistDaoTest {
             playlist?.items?.single { it.uri == "https://example.com/kept" }?.lastPlayedAt,
         )
     }
+
+    @Test
+    fun replacePlaylistsOrderPersistsCustomOrderAndAppendsNewPlaylistsAtBottom() = runTest {
+        val firstId = dao.createPlaylist(
+            name = "First",
+            uris = emptyList(),
+        )
+        val secondId = dao.createM3UPlaylist(
+            playlist = PlaylistEntity(
+                name = "Second M3U",
+                type = "M3U_URL",
+                source = "https://example.com/list.m3u",
+            ),
+            items = emptyList(),
+        )
+        val thirdId = dao.createPlaylist(
+            name = "Third",
+            uris = emptyList(),
+        )
+
+        dao.replacePlaylistsOrder(
+            orderedPlaylistIds = listOf(
+                thirdId,
+                firstId,
+                secondId,
+            ),
+        )
+
+        assertEquals(
+            listOf(
+                thirdId,
+                firstId,
+                secondId,
+            ),
+            dao.observeSummaries().first().map { it.id },
+        )
+
+        val fourthId = dao.createPlaylist(
+            name = "Fourth",
+            uris = emptyList(),
+        )
+
+        assertEquals(
+            listOf(
+                thirdId,
+                firstId,
+                secondId,
+                fourthId,
+            ),
+            dao.observeSummaries().first().map { it.id },
+        )
+    }
 }
