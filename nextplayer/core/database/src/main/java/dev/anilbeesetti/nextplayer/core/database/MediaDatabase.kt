@@ -22,7 +22,7 @@ import dev.anilbeesetti.nextplayer.core.database.entities.PlaylistItemEntity
         PlaylistEntity::class,
         PlaylistItemEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = true,
 )
 abstract class MediaDatabase : RoomDatabase() {
@@ -418,6 +418,36 @@ abstract class MediaDatabase : RoomDatabase() {
                 db.execSQL(
                     sql = "CREATE UNIQUE INDEX `index_media_state_uri` ON `media_state` (`uri`)",
                 )
+            }
+        }
+
+        val MIGRATION_13_14 = object : Migration(
+            13,
+            14,
+        ) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    sql = "ALTER TABLE `playlist` " +
+                        "ADD COLUMN `position` INTEGER NOT NULL DEFAULT 0",
+                )
+                val orderedIds = buildList {
+                    db.query(
+                        query = "SELECT `id` FROM `playlist` ORDER BY `created_at`, `id`",
+                    ).use { cursor ->
+                        while (cursor.moveToNext()) {
+                            add(element = cursor.getLong(0))
+                        }
+                    }
+                }
+                orderedIds.forEachIndexed { index, id ->
+                    db.execSQL(
+                        sql = "UPDATE `playlist` SET `position` = ? WHERE `id` = ?",
+                        bindArgs = arrayOf(
+                            index,
+                            id,
+                        ),
+                    )
+                }
             }
         }
     }

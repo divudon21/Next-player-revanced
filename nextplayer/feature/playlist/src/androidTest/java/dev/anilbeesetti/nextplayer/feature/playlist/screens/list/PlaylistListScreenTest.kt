@@ -6,12 +6,15 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import dev.anilbeesetti.nextplayer.core.common.extensions.isTelevision
@@ -225,6 +228,90 @@ class PlaylistListScreenTest {
         }
 
         composeRule.onNodeWithText(text = "No playlists yet").assertIsDisplayed()
+    }
+
+    @Test
+    fun longPressEntersReorderModeOnTouchAndShowsAllHandles() {
+        if (ApplicationProvider.getApplicationContext<Context>().isTelevision) return
+        val first = playlistSummary()
+        val second = PlaylistSummary(
+            id = 8,
+            name = "Series",
+            type = PlaylistType.M3U_URL,
+            itemCount = 4,
+            lastRefreshedAt = 1_000L,
+            source = "https://example.com/series.m3u",
+        )
+        val actions = mutableListOf<PlaylistUiAction>()
+
+        composeRule.setContent {
+            NextPlayerTheme {
+                PlaylistListScreenContent(
+                    state = PlaylistListUiState(
+                        playlistsDataState = DataState.Success(
+                            value = listOf(
+                                first,
+                                second,
+                            ),
+                        ),
+                    ),
+                    onAction = actions::add,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(text = "Movies").performTouchInput { longClick() }
+
+        assertEquals(
+            listOf(element = PlaylistUiAction.EnterReorderMode),
+            actions,
+        )
+    }
+
+    @Test
+    fun reorderModeShowsHandlesAndFinishAction() {
+        if (ApplicationProvider.getApplicationContext<Context>().isTelevision) return
+        val first = playlistSummary()
+        val second = PlaylistSummary(
+            id = 8,
+            name = "Series",
+            type = PlaylistType.M3U_URL,
+            itemCount = 4,
+            lastRefreshedAt = 1_000L,
+            source = "https://example.com/series.m3u",
+        )
+        val actions = mutableListOf<PlaylistUiAction>()
+
+        composeRule.setContent {
+            NextPlayerTheme {
+                PlaylistListScreenContent(
+                    state = PlaylistListUiState(
+                        playlistsDataState = DataState.Success(
+                            value = listOf(
+                                first,
+                                second,
+                            ),
+                        ),
+                        isReordering = true,
+                    ),
+                    onAction = actions::add,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(text = "Reorder playlists").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(label = "Reorder Movies").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(label = "Reorder Series").assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription(
+            label = "Playlist actions",
+        ).assertCountEquals(expectedSize = 0)
+
+        composeRule.onNodeWithContentDescription(label = "Finish reordering").performClick()
+
+        assertEquals(
+            listOf(element = PlaylistUiAction.ExitReorderMode),
+            actions,
+        )
     }
 }
 

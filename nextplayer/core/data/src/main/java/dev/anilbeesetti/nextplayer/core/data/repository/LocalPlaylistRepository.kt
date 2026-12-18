@@ -105,6 +105,10 @@ class LocalPlaylistRepository(private val playlistDao: PlaylistDao) : PlaylistRe
         )
     }
 
+    override suspend fun replacePlaylistsOrder(orderedPlaylistIds: List<Long>) {
+        playlistDao.replacePlaylistsOrder(orderedPlaylistIds = orderedPlaylistIds)
+    }
+
     override suspend fun replaceOrder(playlistId: Long, orderedUris: List<String>) {
         playlistDao.requireLocalPlaylist(playlistId = playlistId)
         playlistDao.replaceOrder(

@@ -32,9 +32,11 @@ internal class FakePlaylistRepository : PlaylistRepository {
     val replacementCalls = mutableListOf<Pair<Long, List<M3UPlaylistItem>>>()
     val updateM3UUrlCalls = mutableListOf<UpdateM3UUrlCall>()
     val renameCalls = mutableListOf<Pair<Long, String>>()
+    val replacePlaylistsOrderCalls = mutableListOf<List<Long>>()
     var createM3UFailure: Throwable? = null
     var replaceFailure: Throwable? = null
     var updateM3UUrlFailure: Throwable? = null
+    var replacePlaylistsOrderFailure: Throwable? = null
     var createdId: Long = 42
 
     override fun observePlaylists(): Flow<List<PlaylistSummary>> = playlists
@@ -88,6 +90,11 @@ internal class FakePlaylistRepository : PlaylistRepository {
     override suspend fun addVideos(playlistId: Long, videoUris: List<String>): Int = 0
 
     override suspend fun removeVideo(playlistId: Long, videoUri: String) = Unit
+
+    override suspend fun replacePlaylistsOrder(orderedPlaylistIds: List<Long>) {
+        replacePlaylistsOrderCalls += orderedPlaylistIds
+        replacePlaylistsOrderFailure?.let { throw it }
+    }
 
     override suspend fun replaceOrder(playlistId: Long, orderedUris: List<String>) = Unit
 

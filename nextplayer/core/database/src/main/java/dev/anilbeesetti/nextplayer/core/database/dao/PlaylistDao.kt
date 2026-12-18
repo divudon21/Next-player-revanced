@@ -23,10 +23,19 @@ interface PlaylistDao {
         FROM playlist
         LEFT JOIN playlist_item ON playlist.id = playlist_item.playlist_id
         GROUP BY playlist.id
-        ORDER BY playlist.created_at, playlist.id
+        ORDER BY playlist.position, playlist.created_at, playlist.id
         """,
     )
     fun observeSummaries(): Flow<List<PlaylistSummaryEntity>>
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM playlist")
+    suspend fun nextPlaylistPosition(): Int
+
+    @Query("SELECT id FROM playlist ORDER BY position, created_at, id")
+    suspend fun getOrderedPlaylistIds(): List<Long>
+
+    @Query("UPDATE playlist SET position = :position WHERE id = :playlistId")
+    suspend fun updatePlaylistPosition(playlistId: Long, position: Int)
 
     @Transaction
     @Query("SELECT * FROM playlist WHERE id = :playlistId")
@@ -109,7 +118,12 @@ interface PlaylistDao {
 
     @Transaction
     suspend fun createPlaylist(name: String, uris: List<String>): Long {
-        val playlistId = insertPlaylist(playlist = PlaylistEntity(name = name))
+        val playlistId = insertPlaylist(
+            playlist = PlaylistEntity(
+                name = name,
+                position = nextPlaylistPosition(),
+            ),
+        )
         addItems(
             playlistId = playlistId,
             uris = uris,
@@ -122,7 +136,9 @@ interface PlaylistDao {
         playlist: PlaylistEntity,
         items: List<PlaylistItemEntity>,
     ): Long {
-        val playlistId = insertPlaylist(playlist = playlist)
+        val playlistId = insertPlaylist(
+            playlist = playlist.copy(position = nextPlaylistPosition()),
+        )
         insertItems(items.map { it.copy(playlistId = playlistId) })
         return playlistId
     }
@@ -230,6 +246,27 @@ interface PlaylistDao {
                     playedAt = playedAt,
                 ) == 1,
         ) { "Last played URI must belong to the playlist" }
+    }
+
+    @Transaction
+    suspend fun replacePlaylistsOrder(orderedPlaylistIds: List<Long>) {
+        if (orderedPlaylistIds.isEmpty()) return
+        require(value = orderedPlaylistIds.size == orderedPlaylistIds.distinct().size) {
+            "Playlist order must not contain duplicate IDs"
+        }
+        val currentIds = getOrderedPlaylistIds()
+        val currentIdSet = currentIds.toSet()
+        val validOrderedIds = orderedPlaylistIds.filter { it in currentIdSet }
+        val validOrderedIdSet = validOrderedIds.toSet()
+        val finalOrder = validOrderedIds + currentIds.filterNot { it in validOrderedIdSet }
+        if (finalOrder == currentIds) return
+
+        finalOrder.forEachIndexed { position, playlistId ->
+            updatePlaylistPosition(
+                playlistId = playlistId,
+                position = position,
+            )
+        }
     }
 
     @Transaction
