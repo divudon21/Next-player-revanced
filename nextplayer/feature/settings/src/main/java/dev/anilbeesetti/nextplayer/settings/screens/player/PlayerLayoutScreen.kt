@@ -181,10 +181,7 @@ private class DragCoordinator {
     var pointerInRoot by mutableStateOf(value = Offset.Zero)
 }
 
-private data class DropPreview(
-    val zone: LayoutDropZone,
-    val insertIndex: Int = 0,
-)
+private data class DropPreview(val zone: LayoutDropZone, val insertIndex: Int = 0)
 
 @OptIn(
     ExperimentalLayoutApi::class,
@@ -1531,22 +1528,24 @@ private fun DragGhostOverlay(
 private fun Modifier.dropRegionHighlight(isDragging: Boolean, isHighlighted: Boolean): Modifier {
     val shape = RoundedCornerShape(size = 16.dp)
     return when {
-        isHighlighted -> this
-            .clip(shape = shape)
-            .background(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
-            .border(
-                width = 2.dp,
-                color = MaterialTheme.colorScheme.primary,
-                shape = shape,
-            )
+        isHighlighted ->
+            this
+                .clip(shape = shape)
+                .background(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
+                .border(
+                    width = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = shape,
+                )
 
-        isDragging -> this
-            .clip(shape = shape)
-            .border(
-                width = 1.dp,
-                color = Color.White.copy(alpha = 0.25f),
-                shape = shape,
-            )
+        isDragging ->
+            this
+                .clip(shape = shape)
+                .border(
+                    width = 1.dp,
+                    color = Color.White.copy(alpha = 0.25f),
+                    shape = shape,
+                )
 
         else -> this
     }
