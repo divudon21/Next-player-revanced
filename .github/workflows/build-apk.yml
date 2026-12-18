@@ -216,8 +216,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -f "$RELEASE_TAG" "$GITHUB_SHA"
           git push -f origin "refs/tags/$RELEASE_TAG"
-          NOTES=$(cat <<EOF
-          ## NextPlayer ${VERSION_NAME} (build ${VERSION_CODE})
+          NOTES=$(cat <<'EOF' | sed "s/__VERSION_NAME__/${VERSION_NAME}/g; s/__VERSION_CODE__/${VERSION_CODE}/g"
+          ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
 
           ### Changelog
           - Added **Back-buffer** setting in **Settings -> Player** (`0–300 s`, default `30 s`) with an inline reset-to-default action, backup serialization/validation, and **PlayerService** `DefaultLoadControl` integration.
