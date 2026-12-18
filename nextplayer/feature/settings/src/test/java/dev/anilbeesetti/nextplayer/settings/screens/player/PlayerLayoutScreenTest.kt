@@ -1,12 +1,14 @@
 package dev.anilbeesetti.nextplayer.settings.screens.player
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakePreferencesRepository
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
@@ -24,7 +26,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(
     sdk = [36],
-    qualifiers = "w400dp-h900dp-port",
+    qualifiers = "w800dp-h400dp-land",
 )
 class PlayerLayoutScreenTest {
 
@@ -32,11 +34,12 @@ class PlayerLayoutScreenTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun tapButtonsToSwapAndRemoveWithTopRightBadgeThenAddBackAndReset() {
+    fun fullscreenEditorSwapsRemovesShowsInOverlayTrayRestoresAndResets() {
+        var navigatedUp = false
         val repository = FakePreferencesRepository()
         val viewModel = PlayerLayoutViewModel(
             preferencesRepository = repository,
-            output = PlayerLayoutViewModel.Output(navigateUp = {}),
+            output = PlayerLayoutViewModel.Output(navigateUp = { navigatedUp = true }),
         )
 
         composeRule.setContent {
@@ -45,6 +48,7 @@ class PlayerLayoutScreenTest {
             }
         }
 
+        val sampleTitle = composeRule.activity.getString(R.string.player_layout_sample_title)
         val audioLabel = composeRule.activity.getString(R.string.player_layout_button_audio)
         val lockLabel = composeRule.activity.getString(R.string.player_layout_button_lock)
         val removeAudioCd = composeRule.activity.getString(
@@ -56,22 +60,25 @@ class PlayerLayoutScreenTest {
             audioLabel,
         )
         val resetLabel = composeRule.activity.getString(R.string.reset)
+        val navigateUpCd = composeRule.activity.getString(R.string.navigate_up)
 
-        composeRule.onNodeWithText(audioLabel).performScrollTo().performClick()
-        composeRule.onNodeWithText(lockLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(sampleTitle).assertIsDisplayed()
+        composeRule.onNodeWithText("00:00 / 00:10").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription(audioLabel).performClick()
+        composeRule.onNodeWithContentDescription(lockLabel).performClick()
         composeRule.waitForIdle()
 
         val prefsAfterSwap = repository.playerPreferences.value
         assertTrue(PlayerControlButton.LOCK in prefsAfterSwap.topControlButtons)
         assertTrue(PlayerControlButton.AUDIO in prefsAfterSwap.bottomControlButtons)
 
-        composeRule.onNodeWithContentDescription(removeAudioCd).performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription(removeAudioCd).performClick()
         composeRule.waitForIdle()
 
         val prefsAfterRemove = repository.playerPreferences.value
         assertFalse(PlayerControlButton.AUDIO in prefsAfterRemove.bottomControlButtons)
         composeRule.onNodeWithContentDescription(addAudioCd)
-            .performScrollTo()
             .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()
@@ -92,6 +99,52 @@ class PlayerLayoutScreenTest {
         assertEquals(
             PlayerControlLayout.DEFAULT_BOTTOM_BUTTONS,
             repository.playerPreferences.value.bottomControlButtons,
+        )
+
+        composeRule.onNodeWithContentDescription(navigateUpCd).performClick()
+        composeRule.waitForIdle()
+        assertTrue(navigatedUp)
+    }
+
+    @Test
+    fun draggingButtonToAnotherRegionMovesItDirectly() {
+        val repository = FakePreferencesRepository()
+        val viewModel = PlayerLayoutViewModel(
+            preferencesRepository = repository,
+            output = PlayerLayoutViewModel.Output(navigateUp = {}),
+        )
+
+        composeRule.setContent {
+            NextPlayerTheme {
+                PlayerLayoutScreen(viewModel = viewModel)
+            }
+        }
+
+        val lockLabel = composeRule.activity.getString(R.string.player_layout_button_lock)
+        val decoderLabel = composeRule.activity.getString(R.string.player_layout_button_decoder)
+
+        val lockBounds = composeRule.onNodeWithContentDescription(lockLabel)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val decoderBounds = composeRule.onNodeWithContentDescription(decoderLabel)
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+        composeRule.onNodeWithContentDescription(lockLabel).performTouchInput {
+            swipe(
+                start = center,
+                end = Offset(
+                    x = center.x + (decoderBounds.center.x - lockBounds.center.x),
+                    y = center.y + (decoderBounds.center.y - lockBounds.center.y),
+                ),
+                durationMillis = 300L,
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(PlayerControlButton.LOCK in repository.playerPreferences.value.topControlButtons)
+        assertFalse(
+            PlayerControlButton.LOCK in repository.playerPreferences.value.bottomControlButtons,
         )
     }
 }

@@ -93,6 +93,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.ResetTv
@@ -181,6 +182,7 @@ object NextIcons {
     val PlaylistOutline = Icons.AutoMirrored.Outlined.PlaylistPlay
     val PlaylistAdd = Icons.AutoMirrored.Rounded.PlaylistAdd
     val Priority = Icons.Rounded.PriorityHigh
+    val Refresh = Icons.Rounded.Refresh
     val RefreshRate = Icons.Rounded.DisplaySettings
     val Remove = Icons.Rounded.Remove
     val Replay = Icons.Rounded.Replay10

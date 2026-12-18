@@ -141,4 +141,30 @@ class PlayerLayoutViewModelTest {
             repository.playerPreferences.value.topControlButtons,
         )
     }
+
+    @Test
+    fun placeButtonAtInsertsButtonAtExactRegionAndIndex() = runTest(context = dispatcher) {
+        val viewModel = PlayerLayoutViewModel(
+            preferencesRepository = repository,
+            output = PlayerLayoutViewModel.Output(navigateUp = {}),
+        )
+
+        viewModel.onAction(
+            PlayerLayoutUiEvent.PlaceButtonAt(
+                button = PlayerControlButton.LOCK,
+                region = PlayerLayoutRegion.TOP,
+                index = 0,
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals(
+            PlayerControlButton.LOCK,
+            viewModel.state.value.layout.topButtons.first(),
+        )
+        assertEquals(
+            PlayerLayoutRegion.TOP,
+            viewModel.state.value.layout.regionOf(PlayerControlButton.LOCK),
+        )
+    }
 }

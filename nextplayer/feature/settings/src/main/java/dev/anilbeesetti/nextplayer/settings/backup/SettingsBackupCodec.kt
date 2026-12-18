@@ -257,6 +257,12 @@ internal class SettingsBackupCodec(private val subtitleEncodings: Set<String>) {
 
             "controllerAutoHideTimeout" -> number != null && number in 0.0..600.0
 
+            "backBufferDuration" -> {
+                val minSeconds = PlayerPreferences.MIN_BACK_BUFFER_DURATION.toDouble()
+                val maxSeconds = PlayerPreferences.MAX_BACK_BUFFER_DURATION.toDouble()
+                number != null && number in minSeconds..maxSeconds
+            }
+
             "subtitleTextSize" -> number != null && number in 10.0..60.0
 
             "newVideoThresholdDays" -> number != null && number in 0.0..30.0

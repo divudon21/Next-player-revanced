@@ -168,4 +168,48 @@ class PlayerControlLayoutTest {
             corrupted.bottomButtons,
         )
     }
+
+    @Test
+    fun placeButtonAtInsertsAtClampedIndexWithinAndAcrossRegions() {
+        val reordered = PlayerControlLayout.DEFAULT.placeButtonAt(
+            button = PlayerControlButton.SUBTITLE,
+            targetRegion = PlayerLayoutRegion.TOP,
+            targetIndex = 1,
+        )
+
+        assertEquals(
+            listOf(
+                PlayerControlButton.DECODER,
+                PlayerControlButton.SUBTITLE,
+                PlayerControlButton.VIDEO_QUALITY,
+                PlayerControlButton.PLAYLIST,
+                PlayerControlButton.AUDIO,
+            ),
+            reordered.topButtons,
+        )
+
+        val movedToMiddleStart = reordered.placeButtonAt(
+            button = PlayerControlButton.LOCK,
+            targetRegion = PlayerLayoutRegion.MIDDLE,
+            targetIndex = 0,
+        )
+        assertFalse(PlayerControlButton.LOCK in movedToMiddleStart.bottomButtons)
+        assertEquals(
+            PlayerControlButton.LOCK,
+            movedToMiddleStart.middleButtons.first(),
+        )
+
+        val removedAndRestoredEnd = movedToMiddleStart
+            .removeButton(button = PlayerControlButton.PIP)
+            .placeButtonAt(
+                button = PlayerControlButton.PIP,
+                targetRegion = PlayerLayoutRegion.TOP,
+                targetIndex = 999,
+            )
+        assertEquals(
+            PlayerControlButton.PIP,
+            removedAndRestoredEnd.topButtons.last(),
+        )
+        assertTrue(removedAndRestoredEnd.removedButtons.isEmpty())
+    }
 }

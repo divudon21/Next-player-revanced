@@ -12,6 +12,7 @@ data class PlayerPreferences(
     val playerScreenOrientation: ScreenOrientation = ScreenOrientation.VIDEO_ORIENTATION,
     val playerVideoZoom: VideoContentScale = VideoContentScale.BEST_FIT,
     val defaultPlaybackSpeed: Float = 1.0f,
+    val backBufferDuration: Int = DEFAULT_BACK_BUFFER_DURATION,
     val autoplay: Boolean = true,
     val enableTunneledPlayback: Boolean = false,
     val autoPip: Boolean = true,
@@ -70,6 +71,9 @@ data class PlayerPreferences(
 ) {
 
     companion object {
+        const val DEFAULT_BACK_BUFFER_DURATION = 30
+        const val MIN_BACK_BUFFER_DURATION = 0
+        const val MAX_BACK_BUFFER_DURATION = 300
         const val DEFAULT_SEEK_INCREMENT = 10
         const val DEFAULT_SEEK_SENSITIVITY = 0.50f
         const val DEFAULT_VOLUME_GESTURE_SENSITIVITY = 0.50f

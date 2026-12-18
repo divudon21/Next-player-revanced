@@ -697,5 +697,19 @@
     <string name="player_layout_button_shuffle">Shuffle</string>
     <string name="player_layout_button_speed">Speed</string>
     <string name="player_layout_button_rotate">Rotate</string>
-    <string name="player_layout_sample_title">Sample video.mp4</string>
+    <string name="player_layout_sample_title">Big_Buck_Bunny_1080_10s_30MB.mp4</string>
+    <string name="player_layout_fullscreen_hint">Drag buttons to move or drop in Removed • Tap to select</string>
+    <string name="player_layout_drop_here">Drop here</string>
+    <string name="player_layout_drop_to_remove">Drop here to remove</string>
+    <string name="player_layout_removed_count">Removed (%1$d)</string>
+    <string name="player_layout_removed_empty">No removed buttons — tap - or drag here</string>
+    <string name="player_layout_remove">Remove</string>
+
+    <!-- Back-buffer -->
+    <string name="back_buffer">Back-buffer</string>
+    <string name="back_buffer_description">Keep played video in memory for instant backward seeks (%1$d–%2$d seconds). Applies to new playback sessions.</string>
+    <string name="back_buffer_input_label">Duration (seconds)</string>
+    <string name="back_buffer_range_hint">Range: %1$d–%2$d seconds (0 = off, default: %3$d)</string>
+    <string name="back_buffer_range_error">Enter a value between %1$d and %2$d seconds</string>
+    <string name="reset_back_buffer">Reset back-buffer to default</string>
 </resources>

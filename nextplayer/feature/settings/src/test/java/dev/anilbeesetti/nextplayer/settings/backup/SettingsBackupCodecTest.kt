@@ -378,6 +378,40 @@ class SettingsBackupCodecTest {
         )
     }
 
+    @Test
+    fun backBufferDurationRoundTripsAndRejectsOutOfRangeValues() {
+        val modified = player.copy(backBufferDuration = 180)
+        val restored = decode(
+            content = codec.encode(
+                applicationPreferences = application,
+                playerPreferences = modified,
+            ),
+        ).playerPreferences
+
+        assertEquals(
+            180,
+            restored.backBufferDuration,
+        )
+
+        val disabled = decode(content = """{"playerPreferences":{"backBufferDuration":0}}""")
+        assertEquals(
+            0,
+            disabled.playerPreferences.backBufferDuration,
+        )
+
+        val tooHigh = decode(content = """{"playerPreferences":{"backBufferDuration":301}}""")
+        assertEquals(
+            player.backBufferDuration,
+            tooHigh.playerPreferences.backBufferDuration,
+        )
+
+        val negative = decode(content = """{"playerPreferences":{"backBufferDuration":-5}}""")
+        assertEquals(
+            player.backBufferDuration,
+            negative.playerPreferences.backBufferDuration,
+        )
+    }
+
     private fun decode(content: String) = codec.decode(
         codec.parse(content),
         application,

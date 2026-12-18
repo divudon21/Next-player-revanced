@@ -34,4 +34,29 @@ class PlayerPreferencesTest {
             restored,
         )
     }
+
+    @Test
+    fun `missing back buffer preference defaults to 30 seconds`() {
+        val preferences = Json.decodeFromString<PlayerPreferences>(
+            string = """{"autoplay":true}""",
+        )
+
+        assertEquals(
+            PlayerPreferences.DEFAULT_BACK_BUFFER_DURATION,
+            preferences.backBufferDuration,
+        )
+    }
+
+    @Test
+    fun `custom back buffer survives serialization`() {
+        val preferences = PlayerPreferences(backBufferDuration = 120)
+        val restored = Json.decodeFromString<PlayerPreferences>(
+            Json.encodeToString(value = preferences),
+        )
+
+        assertEquals(
+            120,
+            restored.backBufferDuration,
+        )
+    }
 }

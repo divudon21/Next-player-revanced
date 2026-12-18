@@ -1079,12 +1079,9 @@ class PlayerService : MediaSessionService() {
             .setRenderersFactory(renderersFactory)
             .setTrackSelector(trackSelector)
             .setLoadControl(
-                DefaultLoadControl.Builder()
-                    .setBackBuffer(
-                        BACK_BUFFER_DURATION_MS,
-                        true,
-                    )
-                    .build(),
+                createPlayerLoadControl(
+                    backBufferDurationSeconds = playerPreferences.backBufferDuration,
+                ),
             )
             .setMediaSourceFactory(
                 ExternalAudioMediaSourceFactory(
@@ -1709,7 +1706,22 @@ private val DecoderTrackType.mediaTrackType: Int
         DecoderTrackType.AUDIO -> C.TRACK_TYPE_AUDIO
     }
 
-private const val BACK_BUFFER_DURATION_MS = 30_000
+@UnstableApi
+internal fun createPlayerLoadControl(backBufferDurationSeconds: Int): DefaultLoadControl {
+    val clampedSeconds = backBufferDurationSeconds.coerceIn(
+        PlayerPreferences.MIN_BACK_BUFFER_DURATION,
+        PlayerPreferences.MAX_BACK_BUFFER_DURATION,
+    )
+    val backBufferDurationMs = clampedSeconds * MILLIS_PER_SECOND
+    return DefaultLoadControl.Builder()
+        .setBackBuffer(
+            backBufferDurationMs,
+            backBufferDurationMs > 0,
+        )
+        .build()
+}
+
+private const val MILLIS_PER_SECOND = 1_000
 private const val DECODER_RESTART_WINDOW_MS = 5_000L
 private const val DECODER_LOG_TAG = "Decoder"
 private const val MAX_SESSION_ARTWORK_SIZE = 500

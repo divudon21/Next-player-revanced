@@ -48,6 +48,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     // Compose
+    implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)

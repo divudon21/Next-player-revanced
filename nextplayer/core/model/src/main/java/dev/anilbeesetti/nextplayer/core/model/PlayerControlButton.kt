@@ -165,6 +165,27 @@ data class PlayerControlLayout(
         )
     }
 
+    fun placeButtonAt(
+        button: PlayerControlButton,
+        targetRegion: PlayerLayoutRegion,
+        targetIndex: Int,
+    ): PlayerControlLayout {
+        val clean = removeButton(button = button)
+        val destination = clean.buttonsFor(region = targetRegion).toMutableList()
+        val clampedIndex = targetIndex.coerceIn(
+            minimumValue = 0,
+            maximumValue = destination.size,
+        )
+        destination.add(
+            index = clampedIndex,
+            element = button,
+        )
+        return clean.withRegionButtons(
+            region = targetRegion,
+            buttons = destination,
+        )
+    }
+
     private fun withRegionButtons(
         region: PlayerLayoutRegion,
         buttons: List<PlayerControlButton>,
