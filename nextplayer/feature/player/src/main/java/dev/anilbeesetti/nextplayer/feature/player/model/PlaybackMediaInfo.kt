@@ -301,7 +301,7 @@ object PlaybackMediaInfoBuilder {
         }
     }
 
-    private fun formatFrameRate(fps: Double): String = if (abs(fps - fps.roundToInt()) < 0.05) {
+    private fun formatFrameRate(fps: Double): String = if (abs(fps - fps.roundToInt()) < 0.005) {
         "${fps.roundToInt()} fps"
     } else {
         String.format(
