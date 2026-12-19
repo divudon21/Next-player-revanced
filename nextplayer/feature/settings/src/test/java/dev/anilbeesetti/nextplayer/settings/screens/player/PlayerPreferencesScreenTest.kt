@@ -356,4 +356,88 @@ class PlayerPreferencesScreenTest {
         )
         composeRule.onNodeWithText(defaultSecondsText).performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun materialYouAndExpressiveSwitchesRenderIntactAndToggleMutuallyExclusively() {
+        var state by mutableStateOf(PlayerPreferencesUiState())
+        val dispatchedEvents = mutableListOf<PlayerPreferencesUiEvent>()
+
+        composeRule.setContent {
+            NextPlayerTheme {
+                PlayerPreferencesScreenContent(
+                    state = state,
+                    isShizukuInstalled = false,
+                    onAction = { event ->
+                        dispatchedEvents += event
+                        when (event) {
+                            PlayerPreferencesUiEvent.ToggleUseMaterialYouControls -> {
+                                val next = !state.preferences.useMaterialYouControls
+                                state = state.copy(
+                                    preferences = state.preferences.copy(
+                                        useMaterialYouControls = next,
+                                        useMaterial3ExpressiveControls = if (next) {
+                                            false
+                                        } else {
+                                            state.preferences.useMaterial3ExpressiveControls
+                                        },
+                                    ),
+                                )
+                            }
+
+                            PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls -> {
+                                val next = !state.preferences.useMaterial3ExpressiveControls
+                                state = state.copy(
+                                    preferences = state.preferences.copy(
+                                        useMaterial3ExpressiveControls = next,
+                                        useMaterialYouControls = if (next) {
+                                            false
+                                        } else {
+                                            state.preferences.useMaterialYouControls
+                                        },
+                                    ),
+                                )
+                            }
+
+                            else -> Unit
+                        }
+                    },
+                )
+            }
+        }
+
+        val materialYouTitle = composeRule.activity.getString(R.string.material_you_controls)
+        val expressiveTitle = composeRule.activity.getString(
+            R.string.material_3_expressive_controls,
+        )
+
+        val materialYouNode = composeRule.onNodeWithText(materialYouTitle).performScrollTo()
+        val expressiveNode = composeRule.onNodeWithText(expressiveTitle).performScrollTo()
+
+        materialYouNode.assertIsDisplayed().assertIsOff()
+        expressiveNode.assertIsDisplayed().assertIsOff()
+
+        expressiveNode.performClick()
+        composeRule.waitForIdle()
+        materialYouNode.assertIsOff()
+        expressiveNode.assertIsOn()
+
+        materialYouNode.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        materialYouNode.assertIsOn()
+        expressiveNode.assertIsOff()
+
+        materialYouNode.performClick()
+        composeRule.waitForIdle()
+        materialYouNode.assertIsOff()
+        expressiveNode.assertIsOff()
+
+        assertEquals(
+            listOf(
+                PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls,
+                PlayerPreferencesUiEvent.ToggleUseMaterialYouControls,
+                PlayerPreferencesUiEvent.ToggleUseMaterialYouControls,
+            ),
+            dispatchedEvents,
+        )
+    }
 }

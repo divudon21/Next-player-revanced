@@ -85,6 +85,7 @@ import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuRequestOutcome
 import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuStatus
 import dev.anilbeesetti.nextplayer.core.model.ControlButtonsPosition
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import dev.anilbeesetti.nextplayer.core.model.Resume
 import dev.anilbeesetti.nextplayer.core.model.ScreenOrientation
@@ -211,6 +212,19 @@ internal fun PlayerPreferencesScreenContent(
                     isChecked = state.preferences.useMaterialYouControls,
                     onClick = { onAction(PlayerPreferencesUiEvent.ToggleUseMaterialYouControls) },
                     isFirstItem = true,
+                )
+                val isExpressive =
+                    state.preferences.controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+                PreferenceSwitch(
+                    title = stringResource(id = R.string.material_3_expressive_controls),
+                    description = stringResource(
+                        id = R.string.material_3_expressive_controls_description,
+                    ),
+                    icon = NextIcons.Style,
+                    isChecked = isExpressive,
+                    onClick = {
+                        onAction(PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls)
+                    },
                 )
                 val controlLayout = remember(
                     state.preferences.topControlButtons,

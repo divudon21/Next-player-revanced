@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -69,6 +70,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -98,6 +104,7 @@ import dev.anilbeesetti.nextplayer.core.common.extensions.isTelevision
 import dev.anilbeesetti.nextplayer.core.model.ControlButtonsPosition
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.model.PlayerLayoutRegion
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.components.CancelButton
@@ -105,10 +112,12 @@ import dev.anilbeesetti.nextplayer.core.ui.components.NextDialog
 import dev.anilbeesetti.nextplayer.core.ui.designsystem.NextIcons
 import dev.anilbeesetti.nextplayer.core.ui.preview.DayNightPreview
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private val PlayerPillScrim = Color.Black.copy(alpha = 0.42f)
 private val RemovedTrayScrim = Color.Black.copy(alpha = 0.58f)
@@ -309,7 +318,7 @@ internal fun PlayerLayoutScreenContent(
                 TopPlayerPreviewBar(
                     buttons = state.layout.topButtons,
                     selectedButton = selectedButton,
-                    useMaterialYouControls = state.useMaterialYouControls,
+                    controlsStyle = state.controlsStyle,
                     scrollState = topScrollState,
                     isHighlighted = dropPreview?.zone == LayoutDropZone.TOP,
                     isDragging = activeButton != null,
@@ -338,7 +347,7 @@ internal fun PlayerLayoutScreenContent(
                     MiddlePlayerPreviewBar(
                         buttons = state.layout.middleButtons,
                         selectedButton = selectedButton,
-                        useMaterialYouControls = state.useMaterialYouControls,
+                        controlsStyle = state.controlsStyle,
                         isHighlighted = dropPreview?.zone == LayoutDropZone.MIDDLE,
                         isDragging = activeButton != null,
                         coordinator = coordinator,
@@ -353,7 +362,7 @@ internal fun PlayerLayoutScreenContent(
                         removedButtons = state.layout.removedButtons,
                         addTargetRegion = state.addTargetRegion,
                         canReset = !state.layout.isDefault,
-                        useMaterialYouControls = state.useMaterialYouControls,
+                        controlsStyle = state.controlsStyle,
                         scrollState = removedScrollState,
                         isDropHighlighted = dropPreview?.zone == LayoutDropZone.REMOVED,
                         coordinator = coordinator,
@@ -369,7 +378,7 @@ internal fun PlayerLayoutScreenContent(
                     seekbarTopEndButtons = state.layout.seekbarTopEndButtons,
                     buttons = state.layout.bottomButtons,
                     selectedButton = selectedButton,
-                    useMaterialYouControls = state.useMaterialYouControls,
+                    controlsStyle = state.controlsStyle,
                     controlsAlignment = when (state.controlButtonsPosition) {
                         ControlButtonsPosition.LEFT -> Alignment.Start
                         ControlButtonsPosition.RIGHT -> Alignment.End
@@ -405,7 +414,7 @@ internal fun PlayerLayoutScreenContent(
                 DragGhostOverlay(
                     button = activeButton,
                     pointerProvider = { coordinator.pointerInRoot },
-                    useMaterialYouControls = state.useMaterialYouControls,
+                    controlsStyle = state.controlsStyle,
                 )
             }
         }
@@ -446,7 +455,7 @@ internal fun PlayerLayoutScreenContent(
 private fun TopPlayerPreviewBar(
     buttons: List<PlayerControlButton>,
     selectedButton: PlayerControlButton?,
-    useMaterialYouControls: Boolean,
+    controlsStyle: PlayerControlsStyle,
     scrollState: ScrollState,
     isHighlighted: Boolean,
     isDragging: Boolean,
@@ -455,6 +464,7 @@ private fun TopPlayerPreviewBar(
     zoneSlopPx: Float,
     onAction: (PlayerLayoutUiEvent) -> Unit,
 ) {
+    val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val maxButtonsWidth = maxWidth * 0.62f
         Row(
@@ -468,7 +478,7 @@ private fun TopPlayerPreviewBar(
                 horizontalArrangement = Arrangement.spacedBy(space = 12.dp),
             ) {
                 PreviewStaticCircleButton(
-                    useMaterialYouControls = useMaterialYouControls,
+                    controlsStyle = controlsStyle,
                     contentDescription = stringResource(id = R.string.navigate_up),
                     onClick = { onAction(PlayerLayoutUiEvent.NavigateUp) },
                 ) {
@@ -520,14 +530,23 @@ private fun TopPlayerPreviewBar(
                     Row(
                         modifier = Modifier.horizontalScroll(state = scrollState),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(space = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            space = if (isExpressive) 2.dp else 6.dp,
+                        ),
                     ) {
-                        buttons.forEach { button ->
+                        buttons.forEachIndexed { index, button ->
                             EditableCirclePlayerButton(
                                 button = button,
                                 region = PlayerLayoutRegion.TOP,
                                 isSelected = selectedButton == button,
-                                useMaterialYouControls = useMaterialYouControls,
+                                controlsStyle = controlsStyle,
+                                previewShape = previewExpressiveShape(
+                                    controlsStyle = controlsStyle,
+                                    index = index,
+                                    count = buttons.size,
+                                    button = button,
+                                    region = PlayerLayoutRegion.TOP,
+                                ),
                                 isRowScrollable = scrollState.maxValue > 0,
                                 coordinator = coordinator,
                                 layout = layout,
@@ -547,7 +566,7 @@ private fun TopPlayerPreviewBar(
 private fun MiddlePlayerPreviewBar(
     buttons: List<PlayerControlButton>,
     selectedButton: PlayerControlButton?,
-    useMaterialYouControls: Boolean,
+    controlsStyle: PlayerControlsStyle,
     isHighlighted: Boolean,
     isDragging: Boolean,
     coordinator: DragCoordinator,
@@ -555,7 +574,9 @@ private fun MiddlePlayerPreviewBar(
     zoneSlopPx: Float,
     onAction: (PlayerLayoutUiEvent) -> Unit,
 ) {
+    val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
     val spacing = when {
+        isExpressive -> 3.dp
         buttons.size <= 3 -> 28.dp
         buttons.size <= 5 -> 16.dp
         else -> 10.dp
@@ -600,12 +621,19 @@ private fun MiddlePlayerPreviewBar(
                 ),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                buttons.forEach { button ->
+                buttons.forEachIndexed { index, button ->
                     EditableCirclePlayerButton(
                         button = button,
                         region = PlayerLayoutRegion.MIDDLE,
                         isSelected = selectedButton == button,
-                        useMaterialYouControls = useMaterialYouControls,
+                        controlsStyle = controlsStyle,
+                        previewShape = previewExpressiveShape(
+                            controlsStyle = controlsStyle,
+                            index = index,
+                            count = buttons.size,
+                            button = button,
+                            region = PlayerLayoutRegion.MIDDLE,
+                        ),
                         isRowScrollable = false,
                         coordinator = coordinator,
                         layout = layout,
@@ -623,7 +651,7 @@ private fun BottomPlayerPreviewBar(
     seekbarTopEndButtons: List<PlayerControlButton>,
     buttons: List<PlayerControlButton>,
     selectedButton: PlayerControlButton?,
-    useMaterialYouControls: Boolean,
+    controlsStyle: PlayerControlsStyle,
     controlsAlignment: Alignment.Horizontal,
     seekbarTopEndScrollState: ScrollState,
     scrollState: ScrollState,
@@ -635,6 +663,8 @@ private fun BottomPlayerPreviewBar(
     zoneSlopPx: Float,
     onAction: (PlayerLayoutUiEvent) -> Unit,
 ) {
+    val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val rowSpacing = if (isExpressive) 2.dp else 6.dp
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(space = 4.dp),
@@ -652,12 +682,20 @@ private fun BottomPlayerPreviewBar(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = PlayerPillScrim,
+                        color = if (isExpressive) {
+                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
+                        } else {
+                            PlayerPillScrim
+                        },
                     ) {
                         Text(
                             text = "00:00 / 00:10",
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
+                            color = if (isExpressive) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                Color.White
+                            },
                             modifier = Modifier.padding(
                                 horizontal = 10.dp,
                                 vertical = 3.dp,
@@ -699,14 +737,21 @@ private fun BottomPlayerPreviewBar(
                         Row(
                             modifier = Modifier.horizontalScroll(state = seekbarTopEndScrollState),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(space = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(space = rowSpacing),
                         ) {
-                            seekbarTopEndButtons.forEach { button ->
+                            seekbarTopEndButtons.forEachIndexed { index, button ->
                                 EditableCirclePlayerButton(
                                     button = button,
                                     region = PlayerLayoutRegion.SEEKBAR_TOP_END,
                                     isSelected = selectedButton == button,
-                                    useMaterialYouControls = useMaterialYouControls,
+                                    controlsStyle = controlsStyle,
+                                    previewShape = previewExpressiveShape(
+                                        controlsStyle = controlsStyle,
+                                        index = index,
+                                        count = seekbarTopEndButtons.size,
+                                        button = button,
+                                        region = PlayerLayoutRegion.SEEKBAR_TOP_END,
+                                    ),
                                     isRowScrollable = seekbarTopEndScrollState.maxValue > 0,
                                     coordinator = coordinator,
                                     layout = layout,
@@ -720,7 +765,7 @@ private fun BottomPlayerPreviewBar(
             }
         }
 
-        PreviewSeekbarTrack(useMaterialYouControls = useMaterialYouControls)
+        PreviewSeekbarTrack(controlsStyle = controlsStyle)
 
         Box(
             modifier = Modifier
@@ -759,14 +804,21 @@ private fun BottomPlayerPreviewBar(
                 Row(
                     modifier = Modifier.horizontalScroll(state = scrollState),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(space = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(space = rowSpacing),
                 ) {
-                    buttons.forEach { button ->
+                    buttons.forEachIndexed { index, button ->
                         EditableCirclePlayerButton(
                             button = button,
                             region = PlayerLayoutRegion.BOTTOM,
                             isSelected = selectedButton == button,
-                            useMaterialYouControls = useMaterialYouControls,
+                            controlsStyle = controlsStyle,
+                            previewShape = previewExpressiveShape(
+                                controlsStyle = controlsStyle,
+                                index = index,
+                                count = buttons.size,
+                                button = button,
+                                region = PlayerLayoutRegion.BOTTOM,
+                            ),
                             isRowScrollable = scrollState.maxValue > 0,
                             coordinator = coordinator,
                             layout = layout,
@@ -953,7 +1005,7 @@ private fun RemovedButtonsOverlayTray(
     removedButtons: List<PlayerControlButton>,
     addTargetRegion: PlayerLayoutRegion?,
     canReset: Boolean,
-    useMaterialYouControls: Boolean,
+    controlsStyle: PlayerControlsStyle,
     scrollState: ScrollState,
     isDropHighlighted: Boolean,
     coordinator: DragCoordinator,
@@ -1078,7 +1130,7 @@ private fun RemovedButtonsOverlayTray(
                         removedButtons.forEach { button ->
                             RemovedPlayerButtonChip(
                                 button = button,
-                                useMaterialYouControls = useMaterialYouControls,
+                                controlsStyle = controlsStyle,
                                 isRowScrollable = scrollState.maxValue > 0,
                                 coordinator = coordinator,
                                 layout = layout,
@@ -1108,22 +1160,67 @@ private fun RemovedButtonsOverlayTray(
     }
 }
 
+private fun previewExpressiveShape(
+    controlsStyle: PlayerControlsStyle,
+    index: Int,
+    count: Int,
+    button: PlayerControlButton,
+    region: PlayerLayoutRegion,
+): Shape {
+    if (controlsStyle != PlayerControlsStyle.MATERIAL_3_EXPRESSIVE) {
+        return CircleShape
+    }
+    if (region == PlayerLayoutRegion.MIDDLE && button == PlayerControlButton.PLAY_PAUSE) {
+        return RoundedCornerShape(size = 16.dp)
+    }
+    if (count <= 1) {
+        return CircleShape
+    }
+    val outer = 50.dp
+    val inner = 8.dp
+    return when (index) {
+        0 -> RoundedCornerShape(
+            topStart = outer,
+            bottomStart = outer,
+            topEnd = inner,
+            bottomEnd = inner,
+        )
+
+        count - 1 -> RoundedCornerShape(
+            topStart = inner,
+            bottomStart = inner,
+            topEnd = outer,
+            bottomEnd = outer,
+        )
+
+        else -> RoundedCornerShape(size = inner)
+    }
+}
+
 @Composable
 private fun PreviewStaticCircleButton(
-    useMaterialYouControls: Boolean,
+    controlsStyle: PlayerControlsStyle,
     contentDescription: String,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val containerColor = if (useMaterialYouControls) {
-        IconButtonDefaults.filledTonalIconButtonColors().containerColor
-    } else {
-        PlayerPillScrim
+    val isTonalStyle = controlsStyle != PlayerControlsStyle.NORMAL
+    val containerColor = when (controlsStyle) {
+        PlayerControlsStyle.NORMAL -> PlayerPillScrim
+
+        PlayerControlsStyle.MATERIAL_YOU ->
+            IconButtonDefaults.filledTonalIconButtonColors().containerColor
+
+        PlayerControlsStyle.MATERIAL_3_EXPRESSIVE ->
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
     }
-    val contentColor = if (useMaterialYouControls) {
-        IconButtonDefaults.filledTonalIconButtonColors().contentColor
-    } else {
-        Color.White
+    val contentColor = when (controlsStyle) {
+        PlayerControlsStyle.NORMAL -> Color.White
+
+        PlayerControlsStyle.MATERIAL_YOU ->
+            IconButtonDefaults.filledTonalIconButtonColors().contentColor
+
+        PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> MaterialTheme.colorScheme.onSecondaryContainer
     }
     Surface(
         modifier = Modifier
@@ -1137,7 +1234,7 @@ private fun PreviewStaticCircleButton(
         shape = CircleShape,
         color = containerColor,
         contentColor = contentColor,
-        border = if (useMaterialYouControls) {
+        border = if (isTonalStyle) {
             null
         } else {
             BorderStroke(
@@ -1157,7 +1254,8 @@ private fun EditableCirclePlayerButton(
     button: PlayerControlButton,
     region: PlayerLayoutRegion,
     isSelected: Boolean,
-    useMaterialYouControls: Boolean,
+    controlsStyle: PlayerControlsStyle,
+    previewShape: Shape,
     isRowScrollable: Boolean,
     coordinator: DragCoordinator,
     layout: PlayerControlLayout,
@@ -1169,11 +1267,17 @@ private fun EditableCirclePlayerButton(
         id = R.string.player_layout_remove_button_cd,
         label,
     )
-    val circleSize = when {
+    val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val isHeroPlayPause =
+        isExpressive &&
+            region == PlayerLayoutRegion.MIDDLE &&
+            button == PlayerControlButton.PLAY_PAUSE
+    val buttonHeight = when {
         region == PlayerLayoutRegion.MIDDLE && button == PlayerControlButton.PLAY_PAUSE -> 60.dp
         region == PlayerLayoutRegion.MIDDLE -> 48.dp
         else -> 40.dp
     }
+    val buttonWidth = if (isHeroPlayPause) 70.dp else buttonHeight
     val iconSize = when {
         region == PlayerLayoutRegion.MIDDLE && button == PlayerControlButton.PLAY_PAUSE -> 38.dp
         region == PlayerLayoutRegion.MIDDLE -> 26.dp
@@ -1182,12 +1286,16 @@ private fun EditableCirclePlayerButton(
     val tonalColors = IconButtonDefaults.filledTonalIconButtonColors()
     val containerColor = when {
         isSelected -> MaterialTheme.colorScheme.primaryContainer
-        useMaterialYouControls -> tonalColors.containerColor
+        isHeroPlayPause -> MaterialTheme.colorScheme.primaryContainer
+        isExpressive -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
+        controlsStyle == PlayerControlsStyle.MATERIAL_YOU -> tonalColors.containerColor
         else -> PlayerPillScrim
     }
     val contentColor = when {
         isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
-        useMaterialYouControls -> tonalColors.contentColor
+        isHeroPlayPause -> MaterialTheme.colorScheme.onPrimaryContainer
+        isExpressive -> MaterialTheme.colorScheme.onSecondaryContainer
+        controlsStyle == PlayerControlsStyle.MATERIAL_YOU -> tonalColors.contentColor
         else -> Color.White
     }
     val isDragged = coordinator.activeButton == button
@@ -1208,12 +1316,15 @@ private fun EditableCirclePlayerButton(
                     top = 5.dp,
                     end = 5.dp,
                 )
-                .size(size = circleSize)
+                .size(
+                    width = buttonWidth,
+                    height = buttonHeight,
+                )
                 .onGloballyPositioned { coords ->
                     buttonCoords = coords
                     coordinator.placedButtonCoordinates[button] = coords
                 }
-                .clip(shape = CircleShape)
+                .clip(shape = previewShape)
                 .clickable(
                     role = Role.Button,
                     onClick = {
@@ -1231,7 +1342,7 @@ private fun EditableCirclePlayerButton(
                     onAction = onAction,
                 )
                 .semantics { contentDescription = label },
-            shape = CircleShape,
+            shape = previewShape,
             color = containerColor,
             contentColor = contentColor,
             border = when {
@@ -1240,7 +1351,7 @@ private fun EditableCirclePlayerButton(
                     color = MaterialTheme.colorScheme.primary,
                 )
 
-                useMaterialYouControls -> null
+                controlsStyle != PlayerControlsStyle.NORMAL -> null
 
                 else -> BorderStroke(
                     width = 1.dp,
@@ -1284,7 +1395,7 @@ private fun EditableCirclePlayerButton(
 @Composable
 private fun RemovedPlayerButtonChip(
     button: PlayerControlButton,
-    useMaterialYouControls: Boolean,
+    controlsStyle: PlayerControlsStyle,
     isRowScrollable: Boolean,
     coordinator: DragCoordinator,
     layout: PlayerControlLayout,
@@ -1300,10 +1411,18 @@ private fun RemovedPlayerButtonChip(
     val isDragged = coordinator.activeButton == button
     var chipCoords by remember { mutableStateOf<LayoutCoordinates?>(value = null) }
     val tonalColors = IconButtonDefaults.filledTonalIconButtonColors()
-    val chipTint = if (useMaterialYouControls) {
-        tonalColors.contentColor
-    } else {
-        Color.White
+    val chipTint = when (controlsStyle) {
+        PlayerControlsStyle.NORMAL -> Color.White
+        PlayerControlsStyle.MATERIAL_YOU -> tonalColors.contentColor
+        PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> MaterialTheme.colorScheme.onSecondaryContainer
+    }
+    val chipContainer = when (controlsStyle) {
+        PlayerControlsStyle.NORMAL -> Color.White.copy(alpha = 0.14f)
+
+        PlayerControlsStyle.MATERIAL_YOU -> tonalColors.containerColor
+
+        PlayerControlsStyle.MATERIAL_3_EXPRESSIVE ->
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
     }
 
     Box(
@@ -1335,11 +1454,7 @@ private fun RemovedPlayerButtonChip(
                 end = 4.dp,
             ),
             shape = CircleShape,
-            color = if (useMaterialYouControls) {
-                tonalColors.containerColor
-            } else {
-                Color.White.copy(alpha = 0.14f)
-            },
+            color = chipContainer,
             border = BorderStroke(
                 width = 1.dp,
                 color = Color.White.copy(alpha = 0.22f),
@@ -1361,7 +1476,11 @@ private fun RemovedPlayerButtonChip(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
+                    color = if (controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        Color.White
+                    },
                     maxLines = 1,
                 )
             }
@@ -1387,66 +1506,130 @@ private fun RemovedPlayerButtonChip(
 }
 
 @Composable
-private fun PreviewSeekbarTrack(useMaterialYouControls: Boolean) {
+private fun PreviewSeekbarTrack(controlsStyle: PlayerControlsStyle) {
     val primaryColor = MaterialTheme.colorScheme.primary
-    if (useMaterialYouControls) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(height = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(space = 4.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(weight = 0.06f)
-                    .height(height = 8.dp)
-                    .clip(shape = CircleShape)
-                    .background(color = primaryColor),
-            )
-            Box(
-                modifier = Modifier
-                    .width(width = 4.dp)
-                    .height(height = 20.dp)
-                    .clip(shape = CircleShape)
-                    .background(color = primaryColor),
-            )
-            Box(
-                modifier = Modifier
-                    .weight(weight = 0.94f)
-                    .height(height = 8.dp)
-                    .clip(shape = CircleShape)
-                    .background(color = primaryColor.copy(alpha = 0.38f)),
-            )
-        }
-    } else {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(height = 16.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Box(
+    when (controlsStyle) {
+        PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(height = 4.dp)
-                    .clip(shape = CircleShape)
-                    .background(color = Color.White.copy(alpha = 0.45f)),
+                    .height(height = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(space = 4.dp),
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .weight(weight = 0.25f)
+                        .height(height = 16.dp),
+                ) {
+                    val centerY = size.height / 2f
+                    val wavelength = 24.dp.toPx()
+                    val amplitude = 3.dp.toPx()
+                    val path = Path()
+                    var x = 0f
+                    while (x <= size.width) {
+                        val y = centerY + sin((x / wavelength) * (2.0 * PI)).toFloat() * amplitude
+                        if (x == 0f) {
+                            path.moveTo(
+                                x,
+                                y,
+                            )
+                        } else {
+                            path.lineTo(
+                                x,
+                                y,
+                            )
+                        }
+                        x += 2.dp.toPx()
+                    }
+                    drawPath(
+                        path = path,
+                        color = primaryColor,
+                        style = Stroke(
+                            width = 4.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                        ),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(width = 5.dp)
+                        .height(height = 24.dp)
+                        .clip(shape = CircleShape)
+                        .background(color = primaryColor),
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(weight = 0.75f)
+                        .height(height = 6.dp)
+                        .clip(shape = CircleShape)
+                        .background(color = primaryColor.copy(alpha = 0.34f)),
+                )
+            }
+        }
+
+        PlayerControlsStyle.MATERIAL_YOU -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(space = 4.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(fraction = 0.06f)
-                        .height(height = 4.dp)
+                        .weight(weight = 0.06f)
+                        .height(height = 8.dp)
+                        .clip(shape = CircleShape)
                         .background(color = primaryColor),
                 )
+                Box(
+                    modifier = Modifier
+                        .width(width = 4.dp)
+                        .height(height = 20.dp)
+                        .clip(shape = CircleShape)
+                        .background(color = primaryColor),
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(weight = 0.94f)
+                        .height(height = 8.dp)
+                        .clip(shape = CircleShape)
+                        .background(color = primaryColor.copy(alpha = 0.38f)),
+                )
             }
+        }
+
+        PlayerControlsStyle.NORMAL -> {
             Box(
                 modifier = Modifier
-                    .offset(x = 16.dp)
-                    .size(size = 12.dp)
-                    .clip(shape = CircleShape)
-                    .background(color = Color.White),
-            )
+                    .fillMaxWidth()
+                    .height(height = 16.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(height = 4.dp)
+                        .clip(shape = CircleShape)
+                        .background(color = Color.White.copy(alpha = 0.45f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction = 0.06f)
+                            .height(height = 4.dp)
+                            .background(color = primaryColor),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .offset(x = 16.dp)
+                        .size(size = 12.dp)
+                        .clip(shape = CircleShape)
+                        .background(color = Color.White),
+                )
+            }
         }
     }
 }
@@ -1554,21 +1737,26 @@ private fun InsertionIndicatorOverlay(
 private fun DragGhostOverlay(
     button: PlayerControlButton,
     pointerProvider: () -> Offset,
-    useMaterialYouControls: Boolean,
+    controlsStyle: PlayerControlsStyle,
 ) {
     val density = LocalDensity.current
     val ghostSize = 48.dp
     val halfSizePx = with(density) { (ghostSize / 2).toPx() }
     val tonalColors = IconButtonDefaults.filledTonalIconButtonColors()
-    val containerColor = if (useMaterialYouControls) {
-        tonalColors.containerColor
-    } else {
-        MaterialTheme.colorScheme.primaryContainer
+    val containerColor = when (controlsStyle) {
+        PlayerControlsStyle.MATERIAL_YOU -> tonalColors.containerColor
+        PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> MaterialTheme.colorScheme.secondaryContainer
+        PlayerControlsStyle.NORMAL -> MaterialTheme.colorScheme.primaryContainer
     }
-    val contentColor = if (useMaterialYouControls) {
-        tonalColors.contentColor
+    val contentColor = when (controlsStyle) {
+        PlayerControlsStyle.MATERIAL_YOU -> tonalColors.contentColor
+        PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> MaterialTheme.colorScheme.onSecondaryContainer
+        PlayerControlsStyle.NORMAL -> MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    val shape = if (controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE) {
+        RoundedCornerShape(size = 16.dp)
     } else {
-        MaterialTheme.colorScheme.onPrimaryContainer
+        CircleShape
     }
 
     Surface(
@@ -1586,7 +1774,7 @@ private fun DragGhostOverlay(
                 scaleY = 1.15f
             }
             .size(size = ghostSize),
-        shape = CircleShape,
+        shape = shape,
         color = containerColor,
         contentColor = contentColor,
         shadowElevation = 8.dp,

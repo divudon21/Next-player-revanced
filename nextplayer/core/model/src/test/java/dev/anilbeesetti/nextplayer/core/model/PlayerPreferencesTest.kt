@@ -72,4 +72,63 @@ class PlayerPreferencesTest {
         )
         assertTrue(PlayerControlButton.INFO in preferences.bottomControlButtons)
     }
+
+    @Test
+    fun `missing controls style flags default to normal`() {
+        val preferences = Json.decodeFromString<PlayerPreferences>(
+            string = """{"autoplay":true}""",
+        )
+
+        assertFalse(preferences.useMaterialYouControls)
+        assertFalse(preferences.useMaterial3ExpressiveControls)
+        assertEquals(
+            PlayerControlsStyle.NORMAL,
+            preferences.controlsStyle,
+        )
+    }
+
+    @Test
+    fun `controlsStyle prioritizes material you over expressive and falls back to normal`() {
+        assertEquals(
+            PlayerControlsStyle.NORMAL,
+            PlayerPreferences(
+                useMaterialYouControls = false,
+                useMaterial3ExpressiveControls = false,
+            ).controlsStyle,
+        )
+        assertEquals(
+            PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
+            PlayerPreferences(
+                useMaterialYouControls = false,
+                useMaterial3ExpressiveControls = true,
+            ).controlsStyle,
+        )
+        assertEquals(
+            PlayerControlsStyle.MATERIAL_YOU,
+            PlayerPreferences(
+                useMaterialYouControls = true,
+                useMaterial3ExpressiveControls = true,
+            ).controlsStyle,
+        )
+    }
+
+    @Test
+    fun `material 3 expressive preference survives serialization`() {
+        val preferences = PlayerPreferences(
+            useMaterialYouControls = false,
+            useMaterial3ExpressiveControls = true,
+        )
+        val restored = Json.decodeFromString<PlayerPreferences>(
+            Json.encodeToString(value = preferences),
+        )
+
+        assertEquals(
+            preferences,
+            restored,
+        )
+        assertEquals(
+            PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
+            restored.controlsStyle,
+        )
+    }
 }

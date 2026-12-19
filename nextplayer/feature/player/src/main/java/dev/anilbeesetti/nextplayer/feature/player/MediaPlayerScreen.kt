@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import dev.anilbeesetti.nextplayer.feature.player.state.ControlsVisibilityState
@@ -49,6 +50,7 @@ import kotlin.time.Duration.Companion.seconds
 
 val LocalControlsVisibilityState = compositionLocalOf<ControlsVisibilityState?> { null }
 val LocalUseMaterialYouControls = compositionLocalOf { false }
+val LocalPlayerControlsStyle = compositionLocalOf { PlayerControlsStyle.NORMAL }
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -196,6 +198,7 @@ internal fun MediaPlayerContent(
                     textBold = playerPreferences.subtitleTextBold,
                     applyEmbeddedStyles = playerPreferences.applyEmbeddedStyles,
                     useMaterialYouControls = playerPreferences.useMaterialYouControls,
+                    controlsStyle = playerPreferences.controlsStyle,
                     controlsVisible = controlsVisibilityState.controlsVisible &&
                         !controlsVisibilityState.controlsLocked,
                 ),
@@ -248,6 +251,7 @@ internal fun MediaPlayerContent(
                 maxVolumePercentage = volumeState.maxVolumePercentage,
                 brightnessPercentage = brightnessState.brightnessPercentage,
                 useMaterialYouControls = playerPreferences.useMaterialYouControls,
+                controlsStyle = playerPreferences.controlsStyle,
             )
         }
     }

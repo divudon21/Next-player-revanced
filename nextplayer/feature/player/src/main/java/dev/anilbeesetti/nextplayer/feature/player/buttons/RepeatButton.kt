@@ -26,6 +26,7 @@ fun LoopButton(modifier: Modifier = Modifier, player: Player?) {
             state.onClick()
             controlsVisibilityState?.showControls()
         },
+        isActive = state.repeatModeState != Player.REPEAT_MODE_OFF,
     ) {
         Icon(
             painter = repeatModeIconPainter(state.repeatModeState),

@@ -1,7 +1,9 @@
 package dev.anilbeesetti.nextplayer.feature.player.ui
 
 import androidx.annotation.IntRange
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,11 +13,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,7 +30,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.ui.R
+import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 
 private const val NORMAL_MAX_PERCENTAGE = 100
@@ -38,10 +45,16 @@ private const val NORMAL_MAX_PERCENTAGE = 100
  * @param icon Icon to display at the bottom
  * @param boostColor Optional color for the boost portion (above 100%)
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun VerticalProgressView(
-    useMaterialYouControls: Boolean,
+    useMaterialYouControls: Boolean = false,
     modifier: Modifier = Modifier,
+    controlsStyle: PlayerControlsStyle = if (useMaterialYouControls) {
+        PlayerControlsStyle.MATERIAL_YOU
+    } else {
+        PlayerControlsStyle.NORMAL
+    },
     width: Dp = 32.dp,
     icon: Painter,
     @IntRange(
@@ -55,27 +68,53 @@ internal fun VerticalProgressView(
         minimumValue = 0,
         maximumValue = maxValue,
     )
-    val fillFraction = normalizedValue.toFloat() / maxValue.toFloat()
+    val rawFillFraction = normalizedValue.toFloat() / maxValue.toFloat()
+    val animatedFillFraction by animateFloatAsState(
+        targetValue = rawFillFraction,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "verticalProgressFill",
+    )
+    val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val fillFraction = if (isExpressive) animatedFillFraction else rawFillFraction
     val isBoostActive = maxValue > NORMAL_MAX_PERCENTAGE && value > NORMAL_MAX_PERCENTAGE
 
     val colors = MaterialTheme.colorScheme
-    val backgroundColor = if (useMaterialYouControls) {
-        colors.background
-    } else {
-        Color.Black.copy(alpha = 0.5f)
+    val backgroundColor = when (controlsStyle) {
+        PlayerControlsStyle.NORMAL -> Color.Black.copy(alpha = 0.5f)
+        PlayerControlsStyle.MATERIAL_YOU -> colors.background
+        PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> colors.surfaceContainerHigh.copy(alpha = 0.94f)
     }
-    val contentColor = if (useMaterialYouControls) colors.onBackground else Color.White
-    val trackColor = if (useMaterialYouControls) {
-        colors.surfaceVariant
-    } else {
-        Color.White.copy(alpha = 0.5f)
+    val contentColor = when (controlsStyle) {
+        PlayerControlsStyle.NORMAL -> Color.White
+        PlayerControlsStyle.MATERIAL_YOU -> colors.onBackground
+        PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> colors.onSurface
     }
-    val trackWidth = if (useMaterialYouControls) width else 4.dp
-    val trackShape = if (useMaterialYouControls) MaterialTheme.shapes.medium else CircleShape
+    val trackColor = when (controlsStyle) {
+        PlayerControlsStyle.NORMAL -> Color.White.copy(alpha = 0.5f)
+        PlayerControlsStyle.MATERIAL_YOU -> colors.surfaceVariant
+        PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> colors.secondaryContainer
+    }
+    val trackWidth = when (controlsStyle) {
+        PlayerControlsStyle.NORMAL -> 4.dp
+
+        PlayerControlsStyle.MATERIAL_YOU,
+        PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
+        -> width
+    }
+    val trackShape = when (controlsStyle) {
+        PlayerControlsStyle.NORMAL -> CircleShape
+        PlayerControlsStyle.MATERIAL_YOU -> MaterialTheme.shapes.medium
+        PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> MaterialTheme.shapes.large
+    }
     val fillColor = when {
         isBoostActive -> boostColor
-        useMaterialYouControls -> colors.primary
+        controlsStyle != PlayerControlsStyle.NORMAL -> colors.primary
         else -> Color.White
+    }
+    val iconTint = when {
+        isExpressive && isBoostActive -> boostColor
+        isExpressive && normalizedValue > 0 -> colors.primary
+        else -> contentColor
     }
 
     Column(
@@ -83,6 +122,13 @@ internal fun VerticalProgressView(
             .heightIn(max = 220.dp)
             .clip(shape = CircleShape)
             .background(backgroundColor)
+            .thenIf(condition = isExpressive) {
+                border(
+                    width = 1.dp,
+                    color = colors.outlineVariant.copy(alpha = 0.5f),
+                    shape = CircleShape,
+                )
+            }
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -113,6 +159,14 @@ internal fun VerticalProgressView(
                 modifier = Modifier
                     .width(trackWidth)
                     .fillMaxHeight(fraction = fillFraction)
+                    .thenIf(condition = isExpressive) {
+                        clip(
+                            shape = RoundedCornerShape(
+                                topStart = 8.dp,
+                                topEnd = 8.dp,
+                            ),
+                        )
+                    }
                     .background(fillColor),
             )
         }
@@ -123,7 +177,7 @@ internal fun VerticalProgressView(
             Icon(
                 painter = icon,
                 contentDescription = null,
-                tint = contentColor,
+                tint = iconTint,
             )
         }
     }
@@ -149,6 +203,18 @@ private fun VerticalProgressBoostPreview() {
             useMaterialYouControls = true,
             value = 150,
             maxValue = 200,
+            icon = painterResource(R.drawable.ic_volume),
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun ExpressiveVerticalProgressPreview() {
+    NextPlayerTheme {
+        VerticalProgressView(
+            controlsStyle = PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
+            value = 75,
             icon = painterResource(R.drawable.ic_volume),
         )
     }

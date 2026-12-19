@@ -23,7 +23,9 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
+import dev.anilbeesetti.nextplayer.feature.player.LocalPlayerControlsStyle
 import dev.anilbeesetti.nextplayer.feature.player.LocalUseMaterialYouControls
 import dev.anilbeesetti.nextplayer.feature.player.extensions.setIsScrubbingModeEnabled
 import org.junit.Assert.assertEquals
@@ -42,16 +44,13 @@ class PlayerSeekbarScrubbingTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun losingFocusBeforeSeekKeyUpResumesPlaybackForBothStyles() {
-        withSeekbar { player, sliderFocus, otherFocus, setMaterial, _ ->
+    fun losingFocusBeforeSeekKeyUpResumesPlaybackForAllStyles() {
+        withSeekbar { player, sliderFocus, otherFocus, setStyle, _ ->
             val slider = composeRule.onNode(
                 SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
             )
-            for (material in listOf(
-                false,
-                true,
-            )) {
-                composeRule.runOnIdle { setMaterial(material) }
+            for (style in PlayerControlsStyle.entries) {
+                composeRule.runOnIdle { setStyle(style) }
                 composeRule.runOnIdle { sliderFocus.requestFocus() }
                 slider.performKeyInput { keyDown(Key.DirectionRight) }
                 composeRule.runOnIdle {
@@ -79,18 +78,15 @@ class PlayerSeekbarScrubbingTest {
     }
 
     @Test
-    fun normalKeyReleasePreservesPausedPlaybackForBothStyles() {
-        withSeekbar { player, sliderFocus, _, setMaterial, _ ->
+    fun normalKeyReleasePreservesPausedPlaybackForAllStyles() {
+        withSeekbar { player, sliderFocus, _, setStyle, _ ->
             val slider = composeRule.onNode(
                 SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
             )
-            for (material in listOf(
-                false,
-                true,
-            )) {
+            for (style in PlayerControlsStyle.entries) {
                 composeRule.runOnIdle {
                     player.pause()
-                    setMaterial(material)
+                    setStyle(style)
                 }
                 composeRule.runOnIdle { sliderFocus.requestFocus() }
                 slider.performKeyInput { keyDown(Key.DirectionRight) }
@@ -105,17 +101,14 @@ class PlayerSeekbarScrubbingTest {
     }
 
     @Test
-    fun removingSeekbarDuringTouchScrubResumesPlaybackForBothStyles() {
-        withSeekbar { player, _, _, setMaterial, setVisible ->
+    fun removingSeekbarDuringTouchScrubResumesPlaybackForAllStyles() {
+        withSeekbar { player, _, _, setStyle, setVisible ->
             val slider = composeRule.onNode(
                 SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
             )
-            for (material in listOf(
-                false,
-                true,
-            )) {
+            for (style in PlayerControlsStyle.entries) {
                 composeRule.runOnIdle {
-                    setMaterial(material)
+                    setStyle(style)
                     setVisible(true)
                 }
                 slider.performTouchInput {
@@ -154,7 +147,7 @@ class PlayerSeekbarScrubbingTest {
             ExoPlayer,
             FocusRequester,
             FocusRequester,
-            (Boolean) -> Unit,
+            (PlayerControlsStyle) -> Unit,
             (Boolean) -> Unit,
         ) -> Unit,
     ) {
@@ -164,13 +157,15 @@ class PlayerSeekbarScrubbingTest {
         val sliderFocus = FocusRequester()
         val otherFocus = FocusRequester()
         var position by mutableFloatStateOf(value = 100f)
-        var material by mutableStateOf(value = false)
+        var style by mutableStateOf(value = PlayerControlsStyle.NORMAL)
         var visible by mutableStateOf(value = true)
         try {
             composeRule.setContent {
                 NextPlayerTheme {
                     CompositionLocalProvider(
-                        value = LocalUseMaterialYouControls provides material,
+                        LocalUseMaterialYouControls provides
+                            (style == PlayerControlsStyle.MATERIAL_YOU),
+                        LocalPlayerControlsStyle provides style,
                     ) {
                         Column {
                             if (visible) {
@@ -204,7 +199,7 @@ class PlayerSeekbarScrubbingTest {
                 player,
                 sliderFocus,
                 otherFocus,
-                { material = it },
+                { style = it },
                 { visible = it },
             )
         } finally {

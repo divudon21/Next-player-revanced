@@ -11,6 +11,7 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +36,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
 import dev.anilbeesetti.nextplayer.core.model.Font
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
+import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import dev.anilbeesetti.nextplayer.feature.player.buttons.PlayerButtonBlackAlpha
 import dev.anilbeesetti.nextplayer.feature.player.extensions.toTypeface
 import dev.anilbeesetti.nextplayer.feature.player.state.CuesState
@@ -67,10 +70,13 @@ fun SubtitleView(
         onDispose { positionState.textBounds = null }
     }
 
-    val buttonBackground = if (configuration.useMaterialYouControls) {
-        IconButtonDefaults.filledTonalIconButtonColors().containerColor
-    } else {
-        PlayerButtonBlackAlpha
+    val buttonBackground = when (configuration.controlsStyle) {
+        PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> MaterialTheme.colorScheme.secondaryContainer
+
+        PlayerControlsStyle.MATERIAL_YOU ->
+            IconButtonDefaults.filledTonalIconButtonColors().containerColor
+
+        PlayerControlsStyle.NORMAL -> PlayerButtonBlackAlpha
     }
     // The time row is drawn over the controls scrim, which disappears when dragging starts.
     val highlightBackground = if (configuration.controlsVisible) {
@@ -260,4 +266,8 @@ data class SubtitleConfiguration(
     val applyEmbeddedStyles: Boolean,
     val useMaterialYouControls: Boolean,
     val controlsVisible: Boolean,
+    val controlsStyle: PlayerControlsStyle = PlayerPreferences.resolveControlsStyle(
+        useMaterialYouControls = useMaterialYouControls,
+        useMaterial3ExpressiveControls = false,
+    ),
 )

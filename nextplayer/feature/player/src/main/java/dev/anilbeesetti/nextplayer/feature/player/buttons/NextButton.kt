@@ -1,6 +1,8 @@
 package dev.anilbeesetti.nextplayer.feature.player.buttons
 
 import androidx.annotation.OptIn
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -11,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.state.rememberNextButtonState
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.ui.R as coreUiR
 import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 import dev.anilbeesetti.nextplayer.feature.player.LocalControlsVisibilityState
@@ -20,9 +23,16 @@ import dev.anilbeesetti.nextplayer.feature.player.LocalControlsVisibilityState
 internal fun NextButton(modifier: Modifier = Modifier, player: Player?, compact: Boolean = false) {
     val state = rememberNextButtonState(player = player)
     val controlsVisibilityState = LocalControlsVisibilityState.current
+    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
 
     PlayerButton(
-        modifier = modifier.thenIf(condition = !compact) { size(48.dp) },
+        modifier = modifier.thenIf(condition = !compact) {
+            if (isExpressive) {
+                height(height = 56.dp).defaultMinSize(minWidth = 52.dp)
+            } else {
+                size(48.dp)
+            }
+        },
         enabled = state.isEnabled,
         onClick = {
             state.onClick()

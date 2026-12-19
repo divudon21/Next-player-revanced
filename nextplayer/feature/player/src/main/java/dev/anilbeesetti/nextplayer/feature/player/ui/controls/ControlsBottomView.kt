@@ -42,18 +42,22 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util.getStringForTime
 import androidx.media3.ui.compose.state.ProgressStateWithTickInterval
+import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberProgressStateWithTickInterval
 import dev.anilbeesetti.nextplayer.core.common.extensions.isTelevision
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.model.PlayerLayoutRegion
 import dev.anilbeesetti.nextplayer.core.model.VideoContentScale
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 import dev.anilbeesetti.nextplayer.core.ui.extensions.copy
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
+import dev.anilbeesetti.nextplayer.feature.player.buttons.ExpressiveButtonGroup
 import dev.anilbeesetti.nextplayer.feature.player.buttons.PlayerButton
 import dev.anilbeesetti.nextplayer.feature.player.buttons.PlayerButtonBlackAlpha
+import dev.anilbeesetti.nextplayer.feature.player.buttons.rememberEffectiveControlsStyle
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.state.ChaptersState
 import dev.anilbeesetti.nextplayer.feature.player.state.rememberChaptersState
@@ -100,6 +104,8 @@ fun ControlsBottomView(
     val context = LocalContext.current
     val isTv = remember { context.isTelevision }
     val timeButtonFocusRequester = remember { FocusRequester() }
+    val playPauseState = rememberPlayPauseButtonState(player = player)
+    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
     val visibleBottomButtons = remember(
         buttons,
         isPipSupported,
@@ -185,7 +191,7 @@ fun ControlsBottomView(
                         containerColor = PlayerButtonBlackAlpha,
                         contentPadding = PaddingValues(
                             horizontal = 8.dp,
-                            vertical = 1.dp,
+                            vertical = if (isExpressive) 3.dp else 1.dp,
                         ),
                     ) {
                         val timeTextPositionMs by remember(progressState) {
@@ -225,7 +231,7 @@ fun ControlsBottomView(
                             onClick = onChaptersClick,
                             containerColor = PlayerButtonBlackAlpha,
                             contentPadding = PaddingValues(
-                                vertical = 1.dp,
+                                vertical = if (isExpressive) 3.dp else 1.dp,
                                 horizontal = 8.dp,
                             ).copy(end = 2.dp),
                         ) {
@@ -260,26 +266,51 @@ fun ControlsBottomView(
                 }
 
                 if (shownSeekbarTopEndButtons.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.thenIf(
-                            condition = shownSeekbarTopEndButtons.size > 3,
+                    if (isExpressive) {
+                        Row(
+                            modifier = Modifier
+                                .thenIf(condition = shownSeekbarTopEndButtons.size > 3) {
+                                    weight(
+                                        weight = 0.6f,
+                                        fill = false,
+                                    )
+                                }
+                                .horizontalScroll(state = rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            weight(
-                                weight = 0.6f,
-                                fill = false,
-                            ).horizontalScroll(state = rememberScrollState())
-                        },
-                        horizontalArrangement = Arrangement.spacedBy(
-                            if (shownSeekbarTopEndButtons.size <= 2) 16.dp else 8.dp,
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        shownSeekbarTopEndButtons.forEach { button ->
-                            PlayerControlButtonItem(
-                                button = button,
-                                region = PlayerLayoutRegion.SEEKBAR_TOP_END,
-                                actions = actions,
-                            )
+                            ExpressiveButtonGroup(
+                                items = shownSeekbarTopEndButtons,
+                            ) { button, itemModifier ->
+                                PlayerControlButtonItem(
+                                    button = button,
+                                    region = PlayerLayoutRegion.SEEKBAR_TOP_END,
+                                    actions = actions,
+                                    modifier = itemModifier,
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.thenIf(
+                                condition = shownSeekbarTopEndButtons.size > 3,
+                            ) {
+                                weight(
+                                    weight = 0.6f,
+                                    fill = false,
+                                ).horizontalScroll(state = rememberScrollState())
+                            },
+                            horizontalArrangement = Arrangement.spacedBy(
+                                if (shownSeekbarTopEndButtons.size <= 2) 16.dp else 8.dp,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            shownSeekbarTopEndButtons.forEach { button ->
+                                PlayerControlButtonItem(
+                                    button = button,
+                                    region = PlayerLayoutRegion.SEEKBAR_TOP_END,
+                                    actions = actions,
+                                )
+                            }
                         }
                     }
                 }
@@ -290,24 +321,47 @@ fun ControlsBottomView(
                 chapters = chaptersState.chapters,
                 onSeek = { onSeek(it.toLong()) },
                 onSeekFinished = { onSeekEnd() },
+                isPlaying = !playPauseState.showPlay,
             )
             if (bottomRowButtons.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(state = rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(
-                        8.dp,
-                        alignment = controlsAlignment,
-                    ),
-                ) {
-                    bottomRowButtons.forEach { button ->
-                        PlayerControlButtonItem(
-                            button = button,
-                            region = PlayerLayoutRegion.BOTTOM,
-                            actions = actions,
-                        )
+                if (isExpressive) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(state = rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(
+                            space = 0.dp,
+                            alignment = controlsAlignment,
+                        ),
+                    ) {
+                        ExpressiveButtonGroup(items = bottomRowButtons) { button, itemModifier ->
+                            PlayerControlButtonItem(
+                                button = button,
+                                region = PlayerLayoutRegion.BOTTOM,
+                                actions = actions,
+                                modifier = itemModifier,
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(state = rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(
+                            8.dp,
+                            alignment = controlsAlignment,
+                        ),
+                    ) {
+                        bottomRowButtons.forEach { button ->
+                            PlayerControlButtonItem(
+                                button = button,
+                                region = PlayerLayoutRegion.BOTTOM,
+                                actions = actions,
+                            )
+                        }
                     }
                 }
             }

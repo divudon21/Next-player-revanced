@@ -43,6 +43,7 @@ data class PlayerPreferences(
     val controlButtonsPosition: ControlButtonsPosition = ControlButtonsPosition.LEFT,
     val hidePlayerButtonsBackground: Boolean = false,
     val useMaterialYouControls: Boolean = false,
+    val useMaterial3ExpressiveControls: Boolean = false,
     val showRemainingTime: Boolean = false,
     val topControlButtons: List<PlayerControlButton> = PlayerControlLayout.DEFAULT_TOP_BUTTONS,
     val middleControlButtons: List<PlayerControlButton> =
@@ -71,6 +72,11 @@ data class PlayerPreferences(
     // Vertical distance from the default subtitle spot, as a fraction of the player height.
     val subtitleOffsetY: Float = 0f,
 ) {
+    val controlsStyle: PlayerControlsStyle
+        get() = resolveControlsStyle(
+            useMaterialYouControls = useMaterialYouControls,
+            useMaterial3ExpressiveControls = useMaterial3ExpressiveControls,
+        )
 
     companion object {
         const val DEFAULT_BACK_BUFFER_DURATION = 30
@@ -82,5 +88,14 @@ data class PlayerPreferences(
         const val DEFAULT_BRIGHTNESS_GESTURE_SENSITIVITY = 0.50f
         const val DEFAULT_SUBTITLE_TEXT_SIZE = 20
         const val DEFAULT_CONTROLLER_AUTO_HIDE_TIMEOUT = 4
+
+        fun resolveControlsStyle(
+            useMaterialYouControls: Boolean,
+            useMaterial3ExpressiveControls: Boolean,
+        ): PlayerControlsStyle = when {
+            useMaterialYouControls -> PlayerControlsStyle.MATERIAL_YOU
+            useMaterial3ExpressiveControls -> PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+            else -> PlayerControlsStyle.NORMAL
+        }
     }
 }

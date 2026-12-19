@@ -1,6 +1,8 @@
 package dev.anilbeesetti.nextplayer.feature.player.buttons
 
 import androidx.annotation.OptIn
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -11,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.ui.R as coreUiR
 import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 
@@ -18,6 +21,7 @@ import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 @Composable
 fun PlayPauseButton(modifier: Modifier = Modifier, player: Player?, compact: Boolean = false) {
     val state = rememberPlayPauseButtonState(player = player)
+    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
     val icon = when (state.showPlay) {
         true -> painterResource(coreUiR.drawable.ic_play)
         false -> painterResource(coreUiR.drawable.ic_pause)
@@ -28,14 +32,28 @@ fun PlayPauseButton(modifier: Modifier = Modifier, player: Player?, compact: Boo
     }
 
     PlayerButton(
-        modifier = modifier.thenIf(condition = !compact) { size(64.dp) },
+        modifier = modifier.thenIf(condition = !compact) {
+            if (isExpressive) {
+                height(height = 64.dp).defaultMinSize(minWidth = 76.dp)
+            } else {
+                size(64.dp)
+            }
+        },
         enabled = state.isEnabled,
         onClick = state::onClick,
+        isActive = !state.showPlay,
+        isHero = !compact,
     ) {
         Icon(
             painter = icon,
             contentDescription = contentDescription,
-            modifier = Modifier.size(if (compact) 24.dp else 48.dp),
+            modifier = Modifier.size(
+                size = when {
+                    compact -> 24.dp
+                    isExpressive -> 40.dp
+                    else -> 48.dp
+                },
+            ),
         )
     }
 }

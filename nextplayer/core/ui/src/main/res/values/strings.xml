@@ -355,6 +355,8 @@
     <string name="thumbnail_setting_change_confirmation">Changing this setting will clear the thumbnail cache. Thumbnails will be generated again when media list is opened. Continue?</string>
     <string name="material_you_controls">Material You controls</string>
     <string name="material_you_controls_description">Use material you style controls</string>
+    <string name="material_3_expressive_controls">Material 3 Expressive controls</string>
+    <string name="material_3_expressive_controls_description">Use Material 3 Expressive connected buttons, shape morphing, and wavy seekbar</string>
 
     <!-- Vault -->
     <string name="hide">Hide</string>

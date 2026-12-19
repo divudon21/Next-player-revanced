@@ -7,7 +7,9 @@ import dev.anilbeesetti.nextplayer.core.model.AppThemeColor
 import dev.anilbeesetti.nextplayer.core.model.ControlButtonsPosition
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.model.PlayerLayoutRegion
+import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import dev.anilbeesetti.nextplayer.core.ui.base.MviViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +35,7 @@ class PlayerLayoutViewModel(
         value = PlayerLayoutUiState(
             layout = PlayerControlLayout.from(preferences = initialPlayerPrefs),
             useMaterialYouControls = initialPlayerPrefs.useMaterialYouControls,
+            useMaterial3ExpressiveControls = initialPlayerPrefs.useMaterial3ExpressiveControls,
             controlButtonsPosition = initialPlayerPrefs.controlButtonsPosition,
             appThemeColor = initialAppPrefs.appThemeColor,
             useHighContrastDarkTheme = initialAppPrefs.useHighContrastDarkTheme,
@@ -56,6 +59,7 @@ class PlayerLayoutViewModel(
                             it in updatedLayout.allPlacedButtons
                         },
                         useMaterialYouControls = preferences.useMaterialYouControls,
+                        useMaterial3ExpressiveControls = preferences.useMaterial3ExpressiveControls,
                         controlButtonsPosition = preferences.controlButtonsPosition,
                         appThemeColor = appPreferences.appThemeColor,
                         useHighContrastDarkTheme = appPreferences.useHighContrastDarkTheme,
@@ -193,10 +197,17 @@ data class PlayerLayoutUiState(
     val addTargetRegion: PlayerLayoutRegion? = null,
     val showResetDialog: Boolean = false,
     val useMaterialYouControls: Boolean = false,
+    val useMaterial3ExpressiveControls: Boolean = false,
     val controlButtonsPosition: ControlButtonsPosition = ControlButtonsPosition.LEFT,
     val appThemeColor: AppThemeColor = AppThemeColor.TEAL,
     val useHighContrastDarkTheme: Boolean = false,
-)
+) {
+    val controlsStyle: PlayerControlsStyle
+        get() = PlayerPreferences.resolveControlsStyle(
+            useMaterialYouControls = useMaterialYouControls,
+            useMaterial3ExpressiveControls = useMaterial3ExpressiveControls,
+        )
+}
 
 sealed interface PlayerLayoutUiEvent {
     data object NavigateUp : PlayerLayoutUiEvent

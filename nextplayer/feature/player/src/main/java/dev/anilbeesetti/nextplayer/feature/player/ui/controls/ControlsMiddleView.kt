@@ -2,10 +2,14 @@ package dev.anilbeesetti.nextplayer.feature.player.ui.controls
 
 import androidx.annotation.OptIn
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -20,10 +24,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.model.PlayerLayoutRegion
 import dev.anilbeesetti.nextplayer.core.model.VideoContentScale
 import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
+import dev.anilbeesetti.nextplayer.feature.player.buttons.ExpressiveButtonGroup
+import dev.anilbeesetti.nextplayer.feature.player.buttons.rememberEffectiveControlsStyle
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.ui.preview.rememberPreviewPlayer
 
@@ -83,37 +90,86 @@ fun ControlsMiddleView(
         onPlaybackSpeedClick = onPlaybackSpeedClick,
         onInfoClick = onInfoClick,
     )
-    val horizontalSpacing = when {
-        visibleButtons.size <= 3 -> 40.dp
-        visibleButtons.size <= 5 -> 20.dp
-        else -> 12.dp
-    }
-    FlowRow(
-        modifier = modifier
-            .fillMaxWidth()
-            .thenIf(condition = focusTargetIndex >= 0) {
-                focusProperties { onEnter = { playPauseFocusRequester.requestFocus() } }
+    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    if (isExpressive) {
+        val rows = remember(visibleButtons) {
+            if (visibleButtons.size <= 5) {
+                if (visibleButtons.isEmpty()) emptyList() else listOf(visibleButtons)
+            } else {
+                visibleButtons.chunked(size = (visibleButtons.size + 1) / 2)
             }
-            .focusGroup(),
-        horizontalArrangement = Arrangement.spacedBy(
-            horizontalSpacing,
-            alignment = Alignment.CenterHorizontally,
-        ),
-        verticalArrangement = Arrangement.spacedBy(
-            space = 12.dp,
-            alignment = Alignment.CenterVertically,
-        ),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        visibleButtons.forEachIndexed { index, button ->
-            PlayerControlButtonItem(
-                button = button,
-                region = PlayerLayoutRegion.MIDDLE,
-                actions = actions,
-                modifier = Modifier.thenIf(condition = index == focusTargetIndex) {
-                    focusRequester(focusRequester = playPauseFocusRequester)
-                },
-            )
+        }
+        val focusButton = visibleButtons.getOrNull(index = focusTargetIndex)
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .thenIf(condition = focusTargetIndex >= 0) {
+                    focusProperties { onEnter = { playPauseFocusRequester.requestFocus() } }
+                }
+                .focusGroup(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(
+                space = 12.dp,
+                alignment = Alignment.CenterVertically,
+            ),
+        ) {
+            rows.forEach { rowButtons ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(state = rememberScrollState()),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ExpressiveButtonGroup(
+                        items = rowButtons,
+                        expandedRatio = 0.22f,
+                    ) { button, itemModifier ->
+                        PlayerControlButtonItem(
+                            button = button,
+                            region = PlayerLayoutRegion.MIDDLE,
+                            actions = actions,
+                            modifier = itemModifier.thenIf(condition = button == focusButton) {
+                                focusRequester(focusRequester = playPauseFocusRequester)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        val horizontalSpacing = when {
+            visibleButtons.size <= 3 -> 40.dp
+            visibleButtons.size <= 5 -> 20.dp
+            else -> 12.dp
+        }
+        FlowRow(
+            modifier = modifier
+                .fillMaxWidth()
+                .thenIf(condition = focusTargetIndex >= 0) {
+                    focusProperties { onEnter = { playPauseFocusRequester.requestFocus() } }
+                }
+                .focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(
+                horizontalSpacing,
+                alignment = Alignment.CenterHorizontally,
+            ),
+            verticalArrangement = Arrangement.spacedBy(
+                space = 12.dp,
+                alignment = Alignment.CenterVertically,
+            ),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            visibleButtons.forEachIndexed { index, button ->
+                PlayerControlButtonItem(
+                    button = button,
+                    region = PlayerLayoutRegion.MIDDLE,
+                    actions = actions,
+                    modifier = Modifier.thenIf(condition = index == focusTargetIndex) {
+                        focusRequester(focusRequester = playPauseFocusRequester)
+                    },
+                )
+            }
         }
     }
 }

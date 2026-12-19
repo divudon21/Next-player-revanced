@@ -7,6 +7,7 @@ on:
       - arena/6509eee3-next-player-revanced
       - arena/163ed7ee-next-player-revanced
       - arena/ae567d74-next-player-revanced
+      - arena/7364daef-next-player-revanced
   workflow_dispatch:
 
 concurrency:
@@ -207,7 +208,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ] || [ "$RELEASE_TAG" = "v1.0.11" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
               echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
@@ -222,7 +223,9 @@ jobs:
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
 
           ### Changelog
-          - Adjusted the **DRM scheme** segmented selector (`Auto`, `Widevine`, `ClearKey`, `PlayReady`) under **Network → Headers & DRM** with slightly smaller, centered typography, balanced segment widths, and compact horizontal padding so every option fits cleanly on a single line without truncation.
+          - Added a new **Material 3 Expressive controls** option in **Settings → Player** directly below **Material You controls**, keeping **Material You controls** completely untouched and mutually exclusive so users can freely choose **Material You controls**, **Material 3 Expressive controls**, or **Normal** controls (both off).
+          - Built connected Material 3 Expressive `ButtonGroup` clusters (`animateWidth` spring press expansion/neighbor compression and spring-animated connected corner morphing) across top, middle, seekbar top-end, and bottom control rows, with Play/Pause hero squircle/circle state morphing and active toggle shape/color morphing on Loop and Shuffle.
+          - Added the **Material 3 Expressive** wavy seekbar (animated wave on the played track while playing, smooth flattening when paused or scrubbing, spring-morphing thumb, and chapter markers) along with expressive tonal vertical volume and brightness bars, subtitle background highlight, and full **Player Layout** live preview support.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then

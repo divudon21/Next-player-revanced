@@ -1,11 +1,19 @@
 package dev.anilbeesetti.nextplayer.feature.player.ui.controls
 
 import androidx.annotation.OptIn
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
@@ -36,17 +45,26 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.metadata.Chapter
-import dev.anilbeesetti.nextplayer.feature.player.LocalUseMaterialYouControls
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
+import dev.anilbeesetti.nextplayer.feature.player.buttons.rememberEffectiveControlsStyle
 import dev.anilbeesetti.nextplayer.feature.player.state.currentChapterIndex
+import kotlin.math.PI
+import kotlin.math.sin
+
+private const val TWO_PI = (2.0 * PI).toFloat()
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -60,6 +78,7 @@ internal fun PlayerSeekbar(
     chapters: List<Chapter>,
     onSeek: (Float) -> Unit,
     onSeekFinished: () -> Unit,
+    isPlaying: Boolean = false,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     val currentOnSeekFinished by rememberUpdatedState(newValue = onSeekFinished)
@@ -83,8 +102,8 @@ internal fun PlayerSeekbar(
             currentOnSeekFinished()
         }
     }
-    val useMaterialYouControls = LocalUseMaterialYouControls.current
-    DisposableEffect(key1 = useMaterialYouControls) {
+    val controlsStyle = rememberEffectiveControlsStyle()
+    DisposableEffect(key1 = controlsStyle) {
         // Controls can disappear or change style before a pointer/key release reaches the slider.
         onDispose { onValueChangeFinished() }
     }
@@ -95,29 +114,264 @@ internal fun PlayerSeekbar(
             if (isFocused && !it.isFocused) onValueChangeFinished()
             isFocused = it.isFocused
         }
+    val valueRange = 0f..(duration.takeIf { it > 0 } ?: 0f)
     CompositionLocalProvider(value = LocalLayoutDirection provides LayoutDirection.Ltr) {
-        if (useMaterialYouControls) {
-            MaterialYouSlider(
+        when (controlsStyle) {
+            PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> Material3ExpressiveSlider(
                 modifier = focusModifier,
                 isFocused = isFocused,
+                isPlaying = isPlaying,
                 chapters = chapters,
                 value = position,
-                valueRange = 0f..(duration.takeIf { it > 0 } ?: 0f),
+                valueRange = valueRange,
                 onValueChange = onValueChange,
                 onValueChangeFinished = onValueChangeFinished,
             )
-        } else {
-            SimpleSlider(
+
+            PlayerControlsStyle.MATERIAL_YOU -> MaterialYouSlider(
                 modifier = focusModifier,
                 isFocused = isFocused,
                 chapters = chapters,
                 value = position,
-                valueRange = 0f..(duration.takeIf { it > 0 } ?: 0f),
+                valueRange = valueRange,
+                onValueChange = onValueChange,
+                onValueChangeFinished = onValueChangeFinished,
+            )
+
+            PlayerControlsStyle.NORMAL -> SimpleSlider(
+                modifier = focusModifier,
+                isFocused = isFocused,
+                chapters = chapters,
+                value = position,
+                valueRange = valueRange,
                 onValueChange = onValueChange,
                 onValueChangeFinished = onValueChangeFinished,
             )
         }
     }
+}
+
+@OptIn(UnstableApi::class)
+@kotlin.OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+)
+@Composable
+private fun Material3ExpressiveSlider(
+    modifier: Modifier = Modifier,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    isFocused: Boolean = false,
+    isPlaying: Boolean = false,
+    chapters: List<Chapter> = emptyList(),
+) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isDragged by interactionSource.collectIsDraggedAsState()
+    val isInteracting = isPressed || isDragged || isFocused
+
+    val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
+    val thumbWidth by animateDpAsState(
+        targetValue = when {
+            isFocused -> 10.dp
+            isInteracting -> 8.dp
+            else -> 5.dp
+        },
+        animationSpec = spatialSpec,
+        label = "expressiveThumbWidth",
+    )
+    val thumbHeight by animateDpAsState(
+        targetValue = if (isInteracting) 30.dp else 24.dp,
+        animationSpec = spatialSpec,
+        label = "expressiveThumbHeight",
+    )
+    val amplitudeFraction by animateFloatAsState(
+        targetValue = if (isPlaying && !isInteracting) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "expressiveWaveAmplitude",
+    )
+    val wavePhase = if (amplitudeFraction > 0.01f) {
+        val infiniteTransition = rememberInfiniteTransition(label = "expressiveWave")
+        val phase by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = TWO_PI,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = 1200,
+                    easing = LinearEasing,
+                ),
+            ),
+            label = "expressiveWavePhase",
+        )
+        phase
+    } else {
+        0f
+    }
+    val wavePath = remember { Path() }
+
+    Slider(
+        value = value,
+        valueRange = valueRange,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        interactionSource = interactionSource,
+        modifier = modifier.height(height = 30.dp),
+        track = { sliderState ->
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height = 20.dp)
+                    .chapterGaps(
+                        chapters = chapters,
+                        duration = valueRange.endInclusive,
+                    ),
+            ) {
+                val min = sliderState.valueRange.start
+                val max = sliderState.valueRange.endInclusive
+                val range = (max - min).takeIf { it > 0f } ?: 1f
+                val playedFraction = ((sliderState.value - min) / range).coerceIn(
+                    minimumValue = 0f,
+                    maximumValue = 1f,
+                )
+                val playedPixels = size.width * playedFraction
+                val gapHalf = 12.dp.toPx() / 2f
+                val leftEnd = (playedPixels - gapHalf).coerceIn(
+                    minimumValue = 0f,
+                    maximumValue = size.width,
+                )
+                val rightStart = (playedPixels + gapHalf).coerceIn(
+                    minimumValue = 0f,
+                    maximumValue = size.width,
+                )
+
+                val trackHeightPx = 6.dp.toPx()
+                val centerY = size.height / 2f
+                val trackTop = centerY - trackHeightPx / 2f
+                val endCornerRadius = trackHeightPx / 2f
+                val insideCornerRadius = 2.dp.toPx()
+
+                // Inactive remaining track
+                if (rightStart < size.width) {
+                    drawRoundedRect(
+                        offset = Offset(
+                            x = rightStart,
+                            y = trackTop,
+                        ),
+                        size = Size(
+                            width = size.width - rightStart,
+                            height = trackHeightPx,
+                        ),
+                        color = primaryColor.copy(alpha = 0.34f),
+                        startCornerRadius = insideCornerRadius,
+                        endCornerRadius = endCornerRadius,
+                    )
+                    if (size.width - rightStart > 10.dp.toPx()) {
+                        drawCircle(
+                            color = primaryColor,
+                            radius = 2.dp.toPx(),
+                            center = Offset(
+                                x = size.width - 3.dp.toPx(),
+                                y = centerY,
+                            ),
+                        )
+                    }
+                }
+
+                // Active played track (wavy when playing, flat capsule when paused or scrubbing)
+                if (leftEnd > 0f) {
+                    val effectiveAmpPx = 3.dp.toPx() * amplitudeFraction
+                    if (effectiveAmpPx <= 0.25f || leftEnd < 8.dp.toPx()) {
+                        drawRoundedRect(
+                            offset = Offset(
+                                x = 0f,
+                                y = trackTop,
+                            ),
+                            size = Size(
+                                width = leftEnd,
+                                height = trackHeightPx,
+                            ),
+                            color = primaryColor,
+                            startCornerRadius = endCornerRadius,
+                            endCornerRadius = insideCornerRadius,
+                        )
+                    } else {
+                        val wavelengthPx = 28.dp.toPx()
+                        val stepPx = 2.dp.toPx()
+                        val taperPx = 8.dp.toPx()
+                        val frequency = TWO_PI / wavelengthPx
+                        val strokeWidthPx = 4.5.dp.toPx()
+                        val halfStroke = strokeWidthPx / 2f
+                        val startX = halfStroke.coerceAtMost(maximumValue = leftEnd)
+                        val endX = (leftEnd - halfStroke).coerceAtLeast(minimumValue = startX)
+                        wavePath.reset()
+                        var x = startX
+                        var started = false
+                        while (x <= endX) {
+                            val endTaper = ((endX - x) / taperPx).coerceIn(
+                                minimumValue = 0f,
+                                maximumValue = 1f,
+                            )
+                            val y =
+                                centerY + sin(x * frequency - wavePhase) * effectiveAmpPx * endTaper
+                            if (!started) {
+                                wavePath.moveTo(
+                                    x,
+                                    y,
+                                )
+                                started = true
+                            } else {
+                                wavePath.lineTo(
+                                    x,
+                                    y,
+                                )
+                            }
+                            x += stepPx
+                        }
+                        if (started && x - stepPx < endX) {
+                            wavePath.lineTo(
+                                endX,
+                                centerY,
+                            )
+                        }
+                        drawPath(
+                            path = wavePath,
+                            color = primaryColor,
+                            style = Stroke(
+                                width = strokeWidthPx,
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                            ),
+                        )
+                    }
+                }
+            }
+        },
+        thumb = {
+            Box(
+                modifier = Modifier
+                    .width(width = thumbWidth)
+                    .height(height = thumbHeight)
+                    .background(
+                        color = primaryColor,
+                        shape = CircleShape,
+                    )
+                    .then(
+                        other = if (isFocused) {
+                            Modifier.border(
+                                2.dp,
+                                Color.White,
+                                shape = CircleShape,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
+        },
+    )
 }
 
 @OptIn(UnstableApi::class)
@@ -282,7 +536,7 @@ private fun DrawScope.drawRoundedRect(
         rect = Rect(
             offset = Offset(
                 offset.x,
-                y = 0f,
+                offset.y,
             ),
             size = Size(
                 size.width,
