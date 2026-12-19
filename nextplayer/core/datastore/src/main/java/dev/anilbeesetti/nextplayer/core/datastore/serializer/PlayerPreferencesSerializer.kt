@@ -29,11 +29,19 @@ object PlayerPreferencesSerializer : Serializer<PlayerPreferences> {
                 element = element,
             )
             val jsonObject = element as? JsonObject ?: return decoded
-            return PlayerControlLayout.migrateLegacyPreferences(
+            val migrated = PlayerControlLayout.migrateLegacyPreferences(
                 preferences = decoded,
                 hasSeekbarTopEndField = "seekbarTopEndControlButtons" in jsonObject,
                 hasBottomField = "bottomControlButtons" in jsonObject,
             )
+            return if (
+                migrated.useMaterialYouControls &&
+                migrated.useMaterial3ExpressiveControls
+            ) {
+                migrated.copy(useMaterial3ExpressiveControls = false)
+            } else {
+                migrated
+            }
         } catch (exception: SerializationException) {
             throw CorruptionException(
                 message = "Cannot read datastore",

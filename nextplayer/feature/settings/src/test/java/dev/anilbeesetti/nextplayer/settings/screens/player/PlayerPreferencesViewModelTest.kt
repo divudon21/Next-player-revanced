@@ -4,6 +4,7 @@ import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuPermissionControll
 import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuRequestOutcome
 import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuStatus
 import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakePreferencesRepository
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -216,6 +217,70 @@ class PlayerPreferencesViewModelTest {
         assertEquals(
             PlayerPreferences.DEFAULT_BACK_BUFFER_DURATION,
             repository.playerPreferences.value.backBufferDuration,
+        )
+    }
+
+    @Test
+    fun toggleMaterialYouAndExpressiveControlsAreMutuallyExclusive() =
+        runTest(context = dispatcher) {
+        val shizukuController = FakeShizukuPermissionController(
+            initialStatus = ShizukuStatus(
+                isBinderAlive = false,
+                isPermissionGranted = false,
+            ),
+        )
+        val viewModel = PlayerPreferencesViewModel(
+            preferencesRepository = repository,
+            shizukuPermissionController = shizukuController,
+            PlayerPreferencesViewModel.Output(navigateUp = {}),
+        )
+        advanceUntilIdle()
+
+        assertEquals(
+            PlayerControlsStyle.NORMAL,
+            viewModel.state.value.preferences.controlsStyle,
+        )
+
+        viewModel.onAction(action = PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls)
+        advanceUntilIdle()
+        assertTrue(repository.playerPreferences.value.useMaterial3ExpressiveControls)
+        assertFalse(repository.playerPreferences.value.useMaterialYouControls)
+        assertEquals(
+            PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
+            viewModel.state.value.preferences.controlsStyle,
+        )
+
+        viewModel.onAction(action = PlayerPreferencesUiEvent.ToggleUseMaterialYouControls)
+        advanceUntilIdle()
+        assertTrue(repository.playerPreferences.value.useMaterialYouControls)
+        assertFalse(repository.playerPreferences.value.useMaterial3ExpressiveControls)
+        assertEquals(
+            PlayerControlsStyle.MATERIAL_YOU,
+            viewModel.state.value.preferences.controlsStyle,
+        )
+
+        viewModel.onAction(action = PlayerPreferencesUiEvent.ToggleUseMaterialYouControls)
+        advanceUntilIdle()
+        assertFalse(repository.playerPreferences.value.useMaterialYouControls)
+        assertFalse(repository.playerPreferences.value.useMaterial3ExpressiveControls)
+        assertEquals(
+            PlayerControlsStyle.NORMAL,
+            viewModel.state.value.preferences.controlsStyle,
+        )
+
+        viewModel.onAction(action = PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls)
+        advanceUntilIdle()
+        assertEquals(
+            PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
+            viewModel.state.value.preferences.controlsStyle,
+        )
+
+        viewModel.onAction(action = PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls)
+        advanceUntilIdle()
+        assertFalse(repository.playerPreferences.value.useMaterial3ExpressiveControls)
+        assertEquals(
+            PlayerControlsStyle.NORMAL,
+            viewModel.state.value.preferences.controlsStyle,
         )
     }
 }

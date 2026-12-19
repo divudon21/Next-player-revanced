@@ -12,9 +12,11 @@ import androidx.compose.ui.test.swipe
 import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakePreferencesRepository
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.model.PlayerLayoutRegion
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -192,6 +194,45 @@ class PlayerLayoutScreenTest {
         assertEquals(
             PlayerLayoutRegion.SEEKBAR_TOP_END,
             viewModel.state.value.layout.regionOf(PlayerControlButton.INFO),
+        )
+    }
+
+    @Test
+    fun expressiveControlsStylePreviewRendersAndSupportsButtonSwaps() = runTest {
+        val repository = FakePreferencesRepository()
+        repository.updatePlayerPreferences {
+            it.copy(
+                useMaterialYouControls = false,
+                useMaterial3ExpressiveControls = true,
+            )
+        }
+        val viewModel = PlayerLayoutViewModel(
+            preferencesRepository = repository,
+            output = PlayerLayoutViewModel.Output(navigateUp = {}),
+        )
+
+        composeRule.setContent {
+            NextPlayerTheme {
+                PlayerLayoutScreen(viewModel = viewModel)
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
+            viewModel.state.value.controlsStyle,
+        )
+
+        val audioLabel = composeRule.activity.getString(R.string.player_layout_button_audio)
+        val lockLabel = composeRule.activity.getString(R.string.player_layout_button_lock)
+
+        composeRule.onNodeWithContentDescription(audioLabel).assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription(lockLabel).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(PlayerControlButton.LOCK in repository.playerPreferences.value.topControlButtons)
+        assertTrue(
+            PlayerControlButton.AUDIO in repository.playerPreferences.value.bottomControlButtons,
         )
     }
 }

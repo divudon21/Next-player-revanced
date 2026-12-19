@@ -21,6 +21,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.state.rememberPlaybackSpeedState
 import dev.anilbeesetti.nextplayer.core.common.extensions.round
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.ui.R
 
 @OptIn(UnstableApi::class)
@@ -28,12 +29,20 @@ import dev.anilbeesetti.nextplayer.core.ui.R
 fun PlaybackSpeedButton(player: Player?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val state = rememberPlaybackSpeedState(player = player)
     val description = stringResource(R.string.select_playback_speed)
+    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
     PlayerButton(
         modifier = modifier.semantics { contentDescription = description },
         enabled = state.isEnabled,
         onClick = onClick,
         containerColor = PlayerButtonBlackAlpha,
-        contentPadding = PaddingValues(4.dp),
+        contentPadding = if (isExpressive) {
+            PaddingValues(
+                horizontal = 8.dp,
+                vertical = 6.dp,
+            )
+        } else {
+            PaddingValues(4.dp)
+        },
     ) {
         Box(
             modifier = Modifier.size(28.dp),

@@ -15,7 +15,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performTouchInput
 import androidx.media3.extractor.metadata.Chapter
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
+import dev.anilbeesetti.nextplayer.feature.player.LocalPlayerControlsStyle
 import dev.anilbeesetti.nextplayer.feature.player.LocalUseMaterialYouControls
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -194,6 +196,82 @@ class PlayerSeekbarTest {
                 0,
                 ticks.size,
             )
+        }
+    }
+
+    @Test
+    fun expressiveStyleTicksAcrossChaptersWhenPlayingAndPaused() {
+        val ticks = mutableListOf<HapticFeedbackType>()
+        val haptics = object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                ticks += hapticFeedbackType
+            }
+        }
+        var position by mutableFloatStateOf(value = 100f)
+        var isPlaying by mutableStateOf(value = true)
+        var seekFinishedCount = 0
+        val chapters = listOf(
+            0L,
+            400L,
+            700L,
+        ).map { Chapter.Builder().setStartTimeMs(it).build() }
+
+        composeRule.setContent {
+            NextPlayerTheme {
+                CompositionLocalProvider(
+                    LocalHapticFeedback provides haptics,
+                    LocalPlayerControlsStyle provides PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
+                ) {
+                    PlayerSeekbar(
+                        position = position,
+                        duration = 1_000f,
+                        chapters = chapters,
+                        onSeek = { position = it },
+                        onSeekFinished = { seekFinishedCount++ },
+                        isPlaying = isPlaying,
+                    )
+                }
+            }
+        }
+
+        val slider = composeRule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        for (playing in listOf(
+            true,
+            false,
+        )) {
+            composeRule.runOnIdle {
+                isPlaying = playing
+                position = 100f
+                ticks.clear()
+                seekFinishedCount = 0
+            }
+            slider.performTouchInput {
+                down(
+                    position = Offset(
+                        x = width * 0.1f,
+                        y = centerY,
+                    ),
+                )
+                moveTo(
+                    position = Offset(
+                        x = width * 0.55f,
+                        y = centerY,
+                    ),
+                )
+                up()
+            }
+            composeRule.runOnIdle {
+                assertEquals(
+                    listOf(HapticFeedbackType.SegmentTick),
+                    ticks,
+                )
+                assertEquals(
+                    1,
+                    seekFinishedCount,
+                )
+            }
         }
     }
 }

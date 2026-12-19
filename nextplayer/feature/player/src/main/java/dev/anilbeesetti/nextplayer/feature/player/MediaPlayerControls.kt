@@ -125,6 +125,7 @@ internal fun MediaPlayerControls(
     CompositionLocalProvider(
         LocalControlsVisibilityState provides controlsVisibilityState,
         LocalUseMaterialYouControls provides playerPreferences.useMaterialYouControls,
+        LocalPlayerControlsStyle provides playerPreferences.controlsStyle,
     ) {
         Box(
             modifier = modifier

@@ -33,13 +33,16 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.model.PlayerLayoutRegion
 import dev.anilbeesetti.nextplayer.core.model.VideoContentScale
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 import dev.anilbeesetti.nextplayer.core.ui.extensions.copy
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
+import dev.anilbeesetti.nextplayer.feature.player.buttons.ExpressiveButtonGroup
 import dev.anilbeesetti.nextplayer.feature.player.buttons.PlayerButton
+import dev.anilbeesetti.nextplayer.feature.player.buttons.rememberEffectiveControlsStyle
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 
 @OptIn(UnstableApi::class)
@@ -127,25 +130,53 @@ fun ControlsTopView(
         )
 
         if (visibleButtons.isNotEmpty()) {
-            Row(
-                modifier = Modifier.thenIf(condition = visibleButtons.size > 5) {
-                    weight(
-                        weight = 1f,
-                        fill = false,
-                    ).horizontalScroll(state = rememberScrollState())
-                },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                visibleButtons.forEachIndexed { index, button ->
-                    PlayerControlButtonItem(
-                        button = button,
-                        region = PlayerLayoutRegion.TOP,
-                        actions = actions,
-                        modifier = Modifier.thenIf(condition = index == 0) {
-                            focusRequester(focusRequester = firstControlFocusRequester)
-                        },
-                    )
+            val isExpressive =
+                rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+            val firstButton = visibleButtons.first()
+            if (isExpressive) {
+                Row(
+                    modifier = Modifier
+                        .thenIf(condition = visibleButtons.size > 5) {
+                            weight(
+                                weight = 1f,
+                                fill = false,
+                            )
+                        }
+                        .horizontalScroll(state = rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ExpressiveButtonGroup(items = visibleButtons) { button, itemModifier ->
+                        PlayerControlButtonItem(
+                            button = button,
+                            region = PlayerLayoutRegion.TOP,
+                            actions = actions,
+                            modifier = itemModifier.thenIf(condition = button == firstButton) {
+                                focusRequester(focusRequester = firstControlFocusRequester)
+                            },
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.thenIf(condition = visibleButtons.size > 5) {
+                        weight(
+                            weight = 1f,
+                            fill = false,
+                        ).horizontalScroll(state = rememberScrollState())
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    visibleButtons.forEachIndexed { index, button ->
+                        PlayerControlButtonItem(
+                            button = button,
+                            region = PlayerLayoutRegion.TOP,
+                            actions = actions,
+                            modifier = Modifier.thenIf(condition = index == 0) {
+                                focusRequester(focusRequester = firstControlFocusRequester)
+                            },
+                        )
+                    }
                 }
             }
         }

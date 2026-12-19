@@ -117,6 +117,9 @@ class PlayerPreferencesViewModel(
 
             is PlayerPreferencesUiEvent.ToggleUseMaterialYouControls ->
                 toggleUseMaterialYouControls()
+
+            is PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls ->
+                toggleUseMaterial3ExpressiveControls()
         }
     }
 
@@ -240,7 +243,25 @@ class PlayerPreferencesViewModel(
     private fun toggleUseMaterialYouControls() {
         viewModelScope.launch {
             preferencesRepository.updatePlayerPreferences {
-                it.copy(useMaterialYouControls = !it.useMaterialYouControls)
+                val enableMaterialYou = !it.useMaterialYouControls
+                it.copy(
+                    useMaterialYouControls = enableMaterialYou,
+                    useMaterial3ExpressiveControls =
+                        if (enableMaterialYou) false else it.useMaterial3ExpressiveControls,
+                )
+            }
+        }
+    }
+
+    private fun toggleUseMaterial3ExpressiveControls() {
+        viewModelScope.launch {
+            preferencesRepository.updatePlayerPreferences {
+                val enableExpressive = !it.useMaterial3ExpressiveControls
+                it.copy(
+                    useMaterial3ExpressiveControls = enableExpressive,
+                    useMaterialYouControls =
+                        if (enableExpressive) false else it.useMaterialYouControls,
+                )
             }
         }
     }
@@ -285,4 +306,5 @@ sealed interface PlayerPreferencesUiEvent {
     data class UpdateBackBufferDuration(val value: Int) : PlayerPreferencesUiEvent
     data class UpdateControlAutoHideTimeout(val value: Int) : PlayerPreferencesUiEvent
     data object ToggleUseMaterialYouControls : PlayerPreferencesUiEvent
+    data object ToggleUseMaterial3ExpressiveControls : PlayerPreferencesUiEvent
 }

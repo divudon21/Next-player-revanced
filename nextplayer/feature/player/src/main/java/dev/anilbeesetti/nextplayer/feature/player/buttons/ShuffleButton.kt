@@ -26,6 +26,7 @@ fun ShuffleButton(modifier: Modifier = Modifier, player: Player?) {
             state.onClick()
             controlsVisibilityState?.showControls()
         },
+        isActive = state.shuffleOn,
     ) {
         Icon(
             painter = shuffleModeIconPainter(state.shuffleOn),
