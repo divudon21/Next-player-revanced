@@ -72,6 +72,7 @@ fun SubtitleView(
 
     val buttonBackground = when (configuration.controlsStyle) {
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> MaterialTheme.colorScheme.secondaryContainer
+
         PlayerControlsStyle.MATERIAL_YOU ->
             IconButtonDefaults.filledTonalIconButtonColors().containerColor
 

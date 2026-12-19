@@ -1207,6 +1207,7 @@ private fun PreviewStaticCircleButton(
     val isTonalStyle = controlsStyle != PlayerControlsStyle.NORMAL
     val containerColor = when (controlsStyle) {
         PlayerControlsStyle.NORMAL -> PlayerPillScrim
+
         PlayerControlsStyle.MATERIAL_YOU ->
             IconButtonDefaults.filledTonalIconButtonColors().containerColor
 
@@ -1215,6 +1216,7 @@ private fun PreviewStaticCircleButton(
     }
     val contentColor = when (controlsStyle) {
         PlayerControlsStyle.NORMAL -> Color.White
+
         PlayerControlsStyle.MATERIAL_YOU ->
             IconButtonDefaults.filledTonalIconButtonColors().contentColor
 
@@ -1416,7 +1418,9 @@ private fun RemovedPlayerButtonChip(
     }
     val chipContainer = when (controlsStyle) {
         PlayerControlsStyle.NORMAL -> Color.White.copy(alpha = 0.14f)
+
         PlayerControlsStyle.MATERIAL_YOU -> tonalColors.containerColor
+
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE ->
             MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
     }
@@ -1525,13 +1529,17 @@ private fun PreviewSeekbarTrack(controlsStyle: PlayerControlsStyle) {
                     var x = 0f
                     while (x <= size.width) {
                         val y = centerY + sin((x / wavelength) * (2.0 * PI)).toFloat() * amplitude
-                        if (x == 0f) path.moveTo(
-                            x,
-                            y,
-                        ) else path.lineTo(
-                            x,
-                            y,
-                        )
+                        if (x == 0f) {
+                            path.moveTo(
+                                x,
+                                y,
+                            )
+                        } else {
+                            path.lineTo(
+                                x,
+                                y,
+                            )
+                        }
                         x += 2.dp.toPx()
                     }
                     drawPath(

@@ -96,6 +96,7 @@ internal fun VerticalProgressView(
     }
     val trackWidth = when (controlsStyle) {
         PlayerControlsStyle.NORMAL -> 4.dp
+
         PlayerControlsStyle.MATERIAL_YOU,
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
         -> width

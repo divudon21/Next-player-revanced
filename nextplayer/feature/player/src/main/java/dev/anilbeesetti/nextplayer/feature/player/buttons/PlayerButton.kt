@@ -136,6 +136,7 @@ fun PlayerButton(
     } else {
         val colors = when (controlsStyle) {
             PlayerControlsStyle.MATERIAL_YOU -> IconButtonDefaults.filledTonalIconButtonColors()
+
             PlayerControlsStyle.NORMAL,
             PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
             -> IconButtonDefaults.iconButtonColors(
