@@ -221,8 +221,7 @@ class PlayerPreferencesViewModelTest {
     }
 
     @Test
-    fun toggleMaterialYouAndExpressiveControlsAreMutuallyExclusive() =
-        runTest(context = dispatcher) {
+    fun toggleControlsStyleIsMutuallyExclusive() = runTest(context = dispatcher) {
         val shizukuController = FakeShizukuPermissionController(
             initialStatus = ShizukuStatus(
                 isBinderAlive = false,
