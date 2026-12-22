@@ -472,7 +472,7 @@ internal class LocalPartialMediaExtractor(
             throw interrupted
         } catch (eof: EOFException) {
             if (!fallbackActivated &&
-                !(tracksEnded && seekMapEmitted) &&
+                emittedSampleCount == 0 &&
                 fallbackExtractorFactory != null
             ) {
                 return activateFallback(seekPosition)

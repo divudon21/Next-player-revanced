@@ -323,7 +323,7 @@ class StreamExtractorsFactoryTest {
         assertNotNull(result.seekMap)
         assertTrue(result.seekMap!!.isSeekable)
         assertEquals(
-            10_000_000L,
+            15_000_000L,
             result.seekMap.durationUs,
         )
         assertEquals(
