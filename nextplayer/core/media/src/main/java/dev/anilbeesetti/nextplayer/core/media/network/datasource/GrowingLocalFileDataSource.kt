@@ -226,7 +226,7 @@ internal class GrowingLocalFileDataSource(
     private val pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS,
     private val idleTimeoutMs: Long = DEFAULT_IDLE_TIMEOUT_MS,
     private val recentWriteWindowMs: Long = DEFAULT_RECENT_WRITE_WINDOW_MS,
-) : BaseDataSource(/* isNetwork = */ false) {
+) : BaseDataSource(false) {
 
     private var delegate: DataSource? = null
     private var opened = false
