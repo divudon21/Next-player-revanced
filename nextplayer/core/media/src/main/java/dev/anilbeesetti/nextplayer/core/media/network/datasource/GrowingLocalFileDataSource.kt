@@ -6,7 +6,6 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
@@ -221,7 +220,7 @@ internal class AndroidLocalFileStateProvider(private val context: Context) :
 internal class GrowingLocalFileDataSource(
     private val delegateFactory: () -> DataSource,
     private val stateProvider: LocalFileStateProvider,
-    private val clockMs: () -> Long = SystemClock::elapsedRealtime,
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val wallClockMs: () -> Long = System::currentTimeMillis,
     private val pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS,
     private val idleTimeoutMs: Long = DEFAULT_IDLE_TIMEOUT_MS,
@@ -239,10 +238,14 @@ internal class GrowingLocalFileDataSource(
     private var lastObservedSize = C.LENGTH_UNSET.toLong()
     private var lastGrowthElapsedMs = 0L
     private var hasObservedGrowth = false
+    private var reopenedPositionAtZeroRead = C.INDEX_UNSET.toLong()
+    private var reopenedLiveSize = C.LENGTH_UNSET.toLong()
 
     override fun open(dataSpec: DataSpec): Long {
         transferInitializing(dataSpec)
         hasObservedGrowth = false
+        reopenedPositionAtZeroRead = C.INDEX_UNSET.toLong()
+        reopenedLiveSize = C.LENGTH_UNSET.toLong()
         rootSpec = dataSpec
         currentPosition = dataSpec.position
         targetEndPosition = if (dataSpec.length == C.LENGTH_UNSET.toLong()) {
@@ -311,6 +314,7 @@ internal class GrowingLocalFileDataSource(
                 toRead,
             )
             if (bytesRead > 0) {
+                reopenedPositionAtZeroRead = C.INDEX_UNSET.toLong()
                 currentPosition += bytesRead
                 bytesTransferred(bytesRead)
                 if (isTailCapable &&
@@ -366,13 +370,17 @@ internal class GrowingLocalFileDataSource(
 
             val snapshot = stateProvider.snapshot(spec.uri)
             val liveSize = snapshot.sizeBytes
-            if (liveSize > currentPosition) {
+            if (liveSize > currentPosition &&
+                (currentPosition != reopenedPositionAtZeroRead || liveSize > reopenedLiveSize)
+            ) {
                 if (lastObservedSize != C.LENGTH_UNSET.toLong() && liveSize > lastObservedSize) {
                     hasObservedGrowth = true
                 }
                 lastObservedSize = liveSize
                 lastGrowthElapsedMs = clockMs()
                 isPendingOnOpen = snapshot.isPending || isPendingOnOpen
+                reopenedPositionAtZeroRead = currentPosition
+                reopenedLiveSize = liveSize
                 return reopenAt(position = currentPosition)
             }
 
