@@ -8,10 +8,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.database.Cursor
 import android.graphics.Bitmap
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -33,6 +35,11 @@ import kotlinx.coroutines.withContext
 import org.mozilla.universalchardet.UniversalDetector
 
 val VIDEO_COLLECTION_URI: Uri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+
+private val PENDING_STAGING_FILENAME_REGEX = Regex("^\\.pending-\\d+-.+$")
+
+fun isPendingStagingFileName(fileName: String): Boolean =
+    PENDING_STAGING_FILENAME_REGEX.matches(fileName)
 
 private var isTelevisionCache: Boolean? = null
 
@@ -182,16 +189,26 @@ private fun Context.getDataColumn(
     val column = MediaStore.Images.Media.DATA
     val projection = arrayOf(column)
     try {
-        contentResolver.query(
-            uri,
-            projection,
-            selection,
-            selectionArgs,
-            null,
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val index = cursor.getColumnIndexOrThrow(column)
-                return cursor.getString(index)
+        val cursor = if (uri.authority == MediaStore.AUTHORITY) {
+            contentResolver.queryWithPending(
+                uri = uri,
+                projection = projection,
+                selection = selection,
+                selectionArgs = selectionArgs,
+            )
+        } else {
+            contentResolver.query(
+                uri,
+                projection,
+                selection,
+                selectionArgs,
+                null,
+            )
+        }
+        cursor?.use {
+            if (it.moveToFirst()) {
+                val index = it.getColumnIndexOrThrow(column)
+                return it.getString(index)
             }
         }
     } catch (e: Exception) {
@@ -246,16 +263,16 @@ fun Context.getFilenameFromContentUri(uri: Uri): String? {
 
 fun Context.getMediaContentUri(uri: Uri): Uri? {
     val path = getPath(uri = uri) ?: return null
+    if (isPendingStagingFileName(File(path).name)) return null
 
     val column = MediaStore.Video.Media._ID
     val projection = arrayOf(column)
     try {
-        contentResolver.query(
-            VIDEO_COLLECTION_URI,
-            projection,
-            "${MediaStore.Images.Media.DATA} = ?",
-            arrayOf(path),
-            null,
+        contentResolver.queryWithPending(
+            uri = VIDEO_COLLECTION_URI,
+            projection = projection,
+            selection = "${MediaStore.Video.Media.DATA} = ?",
+            selectionArgs = arrayOf(path),
         )?.use { cursor ->
             if (cursor.moveToFirst()) {
                 val index = cursor.getColumnIndexOrThrow(column)
@@ -270,6 +287,62 @@ fun Context.getMediaContentUri(uri: Uri): Uri? {
         return null
     }
     return null
+}
+
+private fun ContentResolver.queryWithPending(
+    uri: Uri,
+    projection: Array<String>,
+    selection: String?,
+    selectionArgs: Array<String>?,
+): Cursor? = when {
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+        val queryArgs = Bundle().apply {
+            putInt(
+                MediaStore.QUERY_ARG_MATCH_PENDING,
+                MediaStore.MATCH_INCLUDE,
+            )
+            if (selection != null) {
+                putString(
+                    ContentResolver.QUERY_ARG_SQL_SELECTION,
+                    selection,
+                )
+            }
+            if (selectionArgs != null) {
+                putStringArray(
+                    ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
+                    selectionArgs,
+                )
+            }
+        }
+        query(
+            uri,
+            projection,
+            queryArgs,
+            null,
+        )
+    }
+
+    Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> {
+        @Suppress("DEPRECATION")
+        val pendingUri = MediaStore.setIncludePending(uri)
+        query(
+            pendingUri,
+            projection,
+            selection,
+            selectionArgs,
+            null,
+        )
+    }
+
+    else -> {
+        query(
+            uri,
+            projection,
+            selection,
+            selectionArgs,
+            null,
+        )
+    }
 }
 
 suspend fun Context.scanPaths(paths: List<String>): Boolean =

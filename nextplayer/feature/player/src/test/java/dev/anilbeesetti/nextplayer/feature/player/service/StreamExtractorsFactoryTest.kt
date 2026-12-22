@@ -1,5 +1,6 @@
 package dev.anilbeesetti.nextplayer.feature.player.service
 
+import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.DataReader
 import androidx.media3.common.Format
@@ -24,6 +25,7 @@ import kotlin.math.min
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -259,6 +261,219 @@ class StreamExtractorsFactoryTest {
         assertEquals(
             fixture.thirdFragmentOffset,
             configuredSeekMap.getSeekPoints(12_000_000L).first.position,
+        )
+    }
+
+    @Test
+    fun truncatedMatroskaWithMissingTrailingCuesPlaysPrefixAsUnseekable() {
+        val fixture = buildMatroskaWithChainedSeekHeads(hopCount = 0)
+        val truncated = fixture.bytes.copyOf(newSize = fixture.secondClusterPosition.toInt() + 28)
+        val localUri = Uri.parse("file:///tmp/partial.mkv")
+        val extractor = createStreamExtractorsFactory().createExtractors(
+            localUri,
+            emptyMap(),
+        ).first { it.underlyingImplementation is MatroskaExtractor }
+
+        val result = extractAll(
+            extractor = extractor,
+            data = truncated,
+        )
+        assertNotNull(result.seekMap)
+        assertFalse(result.seekMap!!.isSeekable)
+        assertTrue(result.sampleCount >= 1)
+        assertTrue(result.reachedEndOfInput)
+        assertTrue(result.maxSeekPosition < truncated.size.toLong())
+    }
+
+    @Test
+    fun truncatedFragmentedMp4RecoversFromUpfrontSidxScanAndPlaysPrefix() {
+        val fixture = buildFragmentedMp4WithThreeSidxBoxes()
+        val truncated = fixture.bytes.copyOf(newSize = fixture.thirdFragmentOffset.toInt() + 12)
+        val stock = createConfiguredDefaultExtractorsFactory().createExtractors().first {
+            it.sniff(
+                byteArrayInput(
+                    data = truncated,
+                    reportedLength = truncated.size.toLong(),
+                ),
+            )
+        }
+        assertThrows(EOFException::class.java) {
+            extractAll(
+                extractor = stock,
+                data = truncated,
+            )
+        }
+
+        val localUri = Uri.parse("file:///tmp/partial-fmp4.mp4")
+        val extractor = createStreamExtractorsFactory().createExtractors(
+            localUri,
+            emptyMap(),
+        ).first {
+            it.sniff(
+                byteArrayInput(
+                    data = truncated,
+                    reportedLength = truncated.size.toLong(),
+                ),
+            )
+        }
+        val result = extractAll(
+            extractor = extractor,
+            data = truncated,
+        )
+        assertNotNull(result.seekMap)
+        assertTrue(result.seekMap!!.isSeekable)
+        assertEquals(
+            10_000_000L,
+            result.seekMap.durationUs,
+        )
+        assertEquals(
+            2,
+            result.sampleCount,
+        )
+        assertTrue(result.reachedEndOfInput)
+    }
+
+    @Test
+    fun truncatedFastStartMp4PlaysDownloadedSamplesAndClampsOutOfRangeSeek() {
+        val fullMp4 = buildFastStartMp4WithThreeSamples()
+        val truncated = fullMp4.copyOf(newSize = fullMp4.size - 192)
+        val localUri = Uri.parse("file:///tmp/partial-faststart.mp4")
+        val extractor = createStreamExtractorsFactory().createExtractors(
+            localUri,
+            emptyMap(),
+        ).first {
+            it.sniff(
+                byteArrayInput(
+                    data = truncated,
+                    reportedLength = truncated.size.toLong(),
+                ),
+            )
+        }
+        val result = extractAll(
+            extractor = extractor,
+            data = truncated,
+        )
+        assertNotNull(result.seekMap)
+        assertTrue(result.seekMap!!.isSeekable)
+        assertEquals(
+            2,
+            result.sampleCount,
+        )
+        assertTrue(result.reachedEndOfInput)
+        val clamped = result.seekMap.getSeekPoints(12_000_000L).first
+        assertTrue(clamped.position < truncated.size.toLong())
+    }
+
+    @Test
+    fun truncatedTsStreamPlaysPrefixWithoutError() {
+        val fullTs = buildTsWithMultipleAdtsFrames()
+        val truncated = fullTs.copyOf(newSize = fullTs.size - 50)
+        val localUri = Uri.parse("file:///tmp/partial.ts")
+        val extractor = createStreamExtractorsFactory().createExtractors(
+            localUri,
+            emptyMap(),
+        ).first { it.underlyingImplementation is TsExtractor }
+        val result = extractAll(
+            extractor = extractor,
+            data = truncated,
+        )
+        assertNotNull(result.seekMap)
+        assertTrue(result.sampleCount >= 1)
+        assertTrue(result.reachedEndOfInput)
+    }
+
+    @Test
+    fun remoteHttpUriDoesNotSwallowTruncatedEofException() {
+        val fullMp4 = buildFastStartMp4WithThreeSamples()
+        val truncated = fullMp4.copyOf(newSize = fullMp4.size - 192)
+        val httpUri = Uri.parse("https://example.com/partial.mp4")
+        val extractor = createStreamExtractorsFactory().createExtractors(
+            httpUri,
+            emptyMap(),
+        ).first {
+            it.sniff(
+                byteArrayInput(
+                    data = truncated,
+                    reportedLength = truncated.size.toLong(),
+                ),
+            )
+        }
+        assertThrows(EOFException::class.java) {
+            extractAll(
+                extractor = extractor,
+                data = truncated,
+            )
+        }
+    }
+
+    private data class ExtractionResult(
+        val seekMap: SeekMap?,
+        val sampleCount: Int,
+        val reachedEndOfInput: Boolean,
+        val maxSeekPosition: Long,
+    )
+
+    private fun extractAll(
+        extractor: Extractor,
+        data: ByteArray,
+        reportedLength: Long = data.size.toLong(),
+    ): ExtractionResult {
+        var capturedSeekMap: SeekMap? = null
+        val trackOutput = DummyTrackOutput()
+        extractor.init(
+            object : ExtractorOutput {
+                override fun track(id: Int, type: Int): TrackOutput = trackOutput
+
+                override fun endTracks() = Unit
+
+                override fun seekMap(seekMap: SeekMap) {
+                    capturedSeekMap = seekMap
+                }
+            },
+        )
+        var currentInput = byteArrayInput(
+            data = data,
+            reportedLength = reportedLength,
+            startPosition = 0L,
+        )
+        val seekHolder = PositionHolder()
+        var reachedEnd = false
+        var maxSeek = 0L
+        var iterations = 0
+        while (iterations++ < 5000) {
+            when (
+                extractor.read(
+                    currentInput,
+                    seekHolder,
+                )
+            ) {
+                Extractor.RESULT_CONTINUE -> Unit
+
+                Extractor.RESULT_SEEK -> {
+                    if (seekHolder.position > maxSeek) {
+                        maxSeek = seekHolder.position
+                    }
+                    if (seekHolder.position >= data.size.toLong()) {
+                        throw EOFException("Seek past EOF: ${seekHolder.position}")
+                    }
+                    currentInput = byteArrayInput(
+                        data = data,
+                        reportedLength = reportedLength,
+                        startPosition = seekHolder.position,
+                    )
+                }
+
+                Extractor.RESULT_END_OF_INPUT -> {
+                    reachedEnd = true
+                    break
+                }
+            }
+        }
+        return ExtractionResult(
+            seekMap = capturedSeekMap,
+            sampleCount = trackOutput.sampleCount,
+            reachedEndOfInput = reachedEnd,
+            maxSeekPosition = maxSeek,
         )
     }
 
@@ -829,6 +1044,107 @@ class StreamExtractorsFactoryTest {
         return out.toByteArray()
     }
 
+    private fun buildTsWithMultipleAdtsFrames(): ByteArray {
+        val packetSize = TsExtractor.TS_PACKET_SIZE
+        val totalPackets = 12
+        val out = ByteArrayOutputStream(totalPackets * packetSize)
+        val patSection = byteArrayOf(
+            0x00,
+            0xB0.toByte(),
+            0x0D,
+            0x00,
+            0x01,
+            0xC1.toByte(),
+            0x00,
+            0x00,
+            0x00,
+            0x01,
+            0xF0.toByte(),
+            0x00,
+        )
+        val pmtSection = byteArrayOf(
+            0x02,
+            0xB0.toByte(),
+            0x12,
+            0x00,
+            0x01,
+            0xC1.toByte(),
+            0x00,
+            0x00,
+            0xE1.toByte(),
+            0x00,
+            0xF0.toByte(),
+            0x00,
+            0x0F,
+            0xE1.toByte(),
+            0x01,
+            0xF0.toByte(),
+            0x00,
+        )
+        val singleAdtsFrame = byteArrayOf(
+            0xFF.toByte(),
+            0xF1.toByte(),
+            0x50.toByte(),
+            0x80.toByte(),
+            0x01,
+            0x1F,
+            0xFC.toByte(),
+            0x00,
+        )
+        val pesHeader = byteArrayOf(
+            0x00,
+            0x00,
+            0x01,
+            0xC0.toByte(),
+            0x00,
+            0x28,
+            0x80.toByte(),
+            0x80.toByte(),
+            0x05,
+            0x21,
+            0x00,
+            0x01,
+            0x00,
+            0x01,
+        )
+        val adtsPesPayload = ByteArrayOutputStream().apply {
+            write(pesHeader)
+            repeat(4) { write(singleAdtsFrame) }
+        }.toByteArray()
+        for (index in 0 until totalPackets) {
+            val packet = when (index) {
+                0 -> buildTsSectionPacket(
+                    pid = 0x0000,
+                    sectionWithoutCrc = patSection,
+                )
+
+                1 -> buildTsSectionPacket(
+                    pid = 0x1000,
+                    sectionWithoutCrc = pmtSection,
+                )
+
+                2, 3, 4 -> buildTsPesPacket(
+                    pid = 0x0101,
+                    payload = adtsPesPayload,
+                )
+
+                5 -> buildTsPcrPacket(
+                    pid = 0x0100,
+                    pcrBase90kHz = 0L,
+                )
+
+                10 -> buildTsPcrPacket(
+                    pid = 0x0100,
+                    pcrBase90kHz = 450_000L,
+                )
+
+                else -> buildTsNullPacket()
+            }
+            out.write(packet)
+        }
+        return out.toByteArray()
+    }
+
     private fun buildTsSectionPacket(pid: Int, sectionWithoutCrc: ByteArray): ByteArray {
         val packet = ByteArray(TsExtractor.TS_PACKET_SIZE) { 0xFF.toByte() }
         packet[0] = TsExtractor.TS_SYNC_BYTE.toByte()
@@ -1212,6 +1528,239 @@ class StreamExtractorsFactoryTest {
             putInt(0)
         }.array(),
     )
+
+    private fun buildFastStartMp4WithThreeSamples(): ByteArray {
+        val ftyp = mp4Box(
+            "ftyp",
+            "isom".toByteArray() + ByteBuffer.allocate(4).putInt(0x200).array() +
+                "isomiso2".toByteArray(),
+        )
+        val mvhd = mp4FullBox(
+            "mvhd",
+            0,
+            0,
+            ByteBuffer.allocate(96).apply {
+                putInt(0)
+                putInt(0)
+                putInt(1000)
+                putInt(15000)
+                putInt(0x00010000)
+                putShort(0x0100)
+                position(position() + 10)
+                putInt(0x00010000)
+                position(position() + 12)
+                putInt(0x00010000)
+                position(position() + 12)
+                putInt(0x40000000)
+                position(position() + 24)
+                putInt(2)
+            }.array(),
+        )
+        val tkhd = mp4FullBox(
+            "tkhd",
+            0,
+            3,
+            ByteBuffer.allocate(80).apply {
+                putInt(0)
+                putInt(0)
+                putInt(1)
+                putInt(0)
+                putInt(15000)
+                position(position() + 16)
+                putInt(0x00010000)
+                position(position() + 12)
+                putInt(0x00010000)
+                position(position() + 12)
+                putInt(0x40000000)
+                putInt(640 shl 16)
+                putInt(360 shl 16)
+            }.array(),
+        )
+        val mdhd = mp4FullBox(
+            "mdhd",
+            0,
+            0,
+            ByteBuffer.allocate(20).apply {
+                putInt(0)
+                putInt(0)
+                putInt(1000)
+                putInt(15000)
+                putShort(0x55C4)
+                putShort(0)
+            }.array(),
+        )
+        val hdlr = mp4FullBox(
+            "hdlr",
+            0,
+            0,
+            ByteBuffer.allocate(25).apply {
+                putInt(0)
+                put("vide".toByteArray())
+                putInt(0)
+                putInt(0)
+                putInt(0)
+                put(0)
+            }.array(),
+        )
+        val vmhd = mp4FullBox(
+            "vmhd",
+            0,
+            1,
+            ByteArray(8),
+        )
+        val dref = mp4FullBox(
+            "dref",
+            0,
+            0,
+            ByteBuffer.allocate(4).putInt(1).array() + mp4FullBox(
+                "url ",
+                0,
+                1,
+                ByteArray(0),
+            ),
+        )
+        val dinf = mp4Box(
+            "dinf",
+            dref,
+        )
+        val avcC = mp4Box(
+            "avcC",
+            byteArrayOf(
+                1,
+                0x42,
+                0xE0.toByte(),
+                0x1E,
+                0xFF.toByte(),
+                0xE0.toByte(),
+                0x00,
+            ),
+        )
+        val avc1Body = ByteBuffer.allocate(78).apply {
+            position(6)
+            putShort(1)
+            position(24)
+            putShort(640)
+            putShort(360)
+            putInt(0x00480000)
+            putInt(0x00480000)
+            position(40)
+            putShort(1)
+            position(74)
+            putShort(24)
+            putShort(-1)
+        }.array() + avcC
+        val stsd = mp4FullBox(
+            "stsd",
+            0,
+            0,
+            ByteBuffer.allocate(4).putInt(1).array() + mp4Box(
+                "avc1",
+                avc1Body,
+            ),
+        )
+        val stts = mp4FullBox(
+            "stts",
+            0,
+            0,
+            ByteBuffer.allocate(12).apply {
+                putInt(1)
+                putInt(3)
+                putInt(5000)
+            }.array(),
+        )
+        val stsc = mp4FullBox(
+            "stsc",
+            0,
+            0,
+            ByteBuffer.allocate(16).apply {
+                putInt(1)
+                putInt(1)
+                putInt(1)
+                putInt(1)
+            }.array(),
+        )
+        val sampleSize = 256
+        val stsz = mp4FullBox(
+            "stsz",
+            0,
+            0,
+            ByteBuffer.allocate(8).apply {
+                putInt(sampleSize)
+                putInt(3)
+            }.array(),
+        )
+        val stss = mp4FullBox(
+            "stss",
+            0,
+            0,
+            ByteBuffer.allocate(16).apply {
+                putInt(3)
+                putInt(1)
+                putInt(2)
+                putInt(3)
+            }.array(),
+        )
+
+        fun buildMoov(chunkOffsets: IntArray): ByteArray {
+            val stco = mp4FullBox(
+                "stco",
+                0,
+                0,
+                ByteBuffer.allocate(4 + chunkOffsets.size * 4).apply {
+                    putInt(chunkOffsets.size)
+                    chunkOffsets.forEach(::putInt)
+                }.array(),
+            )
+            val stbl = mp4Box(
+                "stbl",
+                stsd + stts + stsc + stsz + stss + stco,
+            )
+            val minf = mp4Box(
+                "minf",
+                vmhd + dinf + stbl,
+            )
+            val mdia = mp4Box(
+                "mdia",
+                mdhd + hdlr + minf,
+            )
+            val trak = mp4Box(
+                "trak",
+                tkhd + mdia,
+            )
+            return mp4Box(
+                "moov",
+                mvhd + trak,
+            )
+        }
+
+        val placeholderMoov = buildMoov(
+            intArrayOf(
+                0,
+                0,
+                0,
+            ),
+        )
+        val mdatDataStart = ftyp.size + placeholderMoov.size + 8
+        val moov = buildMoov(
+            intArrayOf(
+                mdatDataStart,
+                mdatDataStart + sampleSize,
+                mdatDataStart + sampleSize * 2,
+            ),
+        )
+        val sampleBytes = ByteBuffer.allocate(sampleSize * 3).apply {
+            repeat(3) {
+                putInt(sampleSize - 4)
+                put(0x65.toByte())
+                position(position() + sampleSize - 5)
+            }
+        }.array()
+        val mdat = mp4Box(
+            "mdat",
+            sampleBytes,
+        )
+        return ftyp + moov + mdat
+    }
 
     private fun mp4FullBox(type: String, version: Int, flags: Int, payload: ByteArray): ByteArray {
         val full = ByteBuffer.allocate(4 + payload.size).apply {

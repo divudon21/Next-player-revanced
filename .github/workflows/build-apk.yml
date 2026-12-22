@@ -8,6 +8,7 @@ on:
       - arena/163ed7ee-next-player-revanced
       - arena/ae567d74-next-player-revanced
       - arena/7364daef-next-player-revanced
+      - arena/b1e1062e-next-player-revanced
   workflow_dispatch:
 
 concurrency:

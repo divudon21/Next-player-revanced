@@ -19,10 +19,18 @@ import org.koin.core.annotation.Single
 class NextDataSourceFactory(private val context: Context, private val sessions: NetworkSessions) :
     DataSource.Factory {
 
-    override fun createDataSource(): DataSource = SchemeDispatchingDataSource(
-        default = DefaultDataSource.Factory(context).createDataSource(),
-        network = NetworkDataSource(sessions = sessions),
-    )
+    private val localFileStateProvider = AndroidLocalFileStateProvider(context = context)
+
+    override fun createDataSource(): DataSource {
+        val defaultFactory = DefaultDataSource.Factory(context)
+        return SchemeDispatchingDataSource(
+            default = GrowingLocalFileDataSource(
+                delegateFactory = { defaultFactory.createDataSource() },
+                stateProvider = localFileStateProvider,
+            ),
+            network = NetworkDataSource(sessions = sessions),
+        )
+    }
 
     /** Disconnects the network client held for playback. Call when the player is released. */
     suspend fun release() = sessions.release()
