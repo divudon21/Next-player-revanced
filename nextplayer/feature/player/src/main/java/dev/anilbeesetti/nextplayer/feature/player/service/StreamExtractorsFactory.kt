@@ -1,6 +1,12 @@
 package dev.anilbeesetti.nextplayer.feature.player.service
 
+import android.content.ContentResolver
+import android.content.Context
+import android.database.Cursor
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
@@ -10,14 +16,19 @@ import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.ForwardingExtractor
+import androidx.media3.extractor.ForwardingTrackOutput
 import androidx.media3.extractor.IndexSeekMap
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
+import androidx.media3.extractor.TrackOutput
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
+import androidx.media3.extractor.text.DefaultSubtitleParserFactory
+import androidx.media3.extractor.text.SubtitleParser
 import androidx.media3.extractor.ts.TsExtractor
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegSubtitleExtractorsFactory
 import java.io.EOFException
+import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 
@@ -35,37 +46,495 @@ internal fun createStreamExtractorsFactory(
     delegate: ExtractorsFactory = FfmpegSubtitleExtractorsFactory(
         createConfiguredDefaultExtractorsFactory(),
     ),
-): ExtractorsFactory = StreamExtractorsFactory(delegate)
+    context: Context? = null,
+): ExtractorsFactory = StreamExtractorsFactory(
+    delegate = delegate,
+    context = context,
+)
 
 @UnstableApi
-private class StreamExtractorsFactory(private val delegate: ExtractorsFactory) :
-    ExtractorsFactory by delegate {
-    override fun createExtractors(): Array<Extractor> = wrapExtractors(delegate.createExtractors())
+internal fun isLocalPartialUri(uri: Uri): Boolean {
+    if (uri == Uri.EMPTY) return false
+    if (ContentResolver.SCHEME_CONTENT.equals(
+            uri.scheme,
+            ignoreCase = true,
+        )
+    ) {
+        return true
+    }
+    if (!Util.isLocalFileUri(uri)) return false
+    val path = uri.path
+    return !path.isNullOrEmpty() && !path.startsWith(prefix = "/android_asset/")
+}
+
+@UnstableApi
+internal class LiveLocalFileLengthResolver(private val context: Context?, private val uri: Uri) {
+    private var resolvedFileChecked = false
+    private var resolvedFile: File? = null
+    private var lastSnapshotLength = C.LENGTH_UNSET.toLong()
+    private var maxSeenPosition = 0L
+
+    fun recordInputState(input: ExtractorInput) {
+        if (input.length != C.LENGTH_UNSET.toLong()) {
+            lastSnapshotLength = maxOf(
+                lastSnapshotLength,
+                input.length,
+            )
+        }
+        if (input.position > maxSeenPosition) {
+            maxSeenPosition = input.position
+        }
+    }
+
+    fun availableLength(input: ExtractorInput): Long {
+        recordInputState(input)
+        return currentAvailableLength()
+    }
+
+    fun currentAvailableLength(): Long {
+        val live = queryLiveFileLength()
+        return when {
+            live != C.LENGTH_UNSET.toLong() && lastSnapshotLength != C.LENGTH_UNSET.toLong() ->
+                maxOf(
+                    live,
+                    maxOf(
+                        lastSnapshotLength,
+                        maxSeenPosition,
+                    ),
+                )
+
+            live != C.LENGTH_UNSET.toLong() -> maxOf(
+                live,
+                maxSeenPosition,
+            )
+
+            lastSnapshotLength != C.LENGTH_UNSET.toLong() -> maxOf(
+                lastSnapshotLength,
+                maxSeenPosition,
+            )
+
+            else -> C.LENGTH_UNSET.toLong()
+        }
+    }
+
+    private fun queryLiveFileLength(): Long {
+        if (Util.isLocalFileUri(uri)) {
+            val file = uri.path?.let(::File)?.takeIf { it.exists() }
+            return file?.length() ?: C.LENGTH_UNSET.toLong()
+        }
+        if (!ContentResolver.SCHEME_CONTENT.equals(
+                uri.scheme,
+                ignoreCase = true,
+            )
+        ) {
+            return C.LENGTH_UNSET.toLong()
+        }
+        val resolver = context?.contentResolver ?: return C.LENGTH_UNSET.toLong()
+        if (!resolvedFileChecked) {
+            resolvedFileChecked = true
+            if (uri.authority == MediaStore.AUTHORITY) {
+                resolvedFile = resolveMediaStoreFile(resolver = resolver)
+            }
+        }
+        resolvedFile?.takeIf { it.exists() }?.let { return it.length() }
+        return try {
+            resolver.openAssetFileDescriptor(
+                uri,
+                "r",
+            )?.use { afd ->
+                afd.length.takeIf { it >= 0L } ?: C.LENGTH_UNSET.toLong()
+            } ?: C.LENGTH_UNSET.toLong()
+        } catch (_: Exception) {
+            C.LENGTH_UNSET.toLong()
+        }
+    }
+
+    private fun resolveMediaStoreFile(resolver: ContentResolver): File? = try {
+        queryWithPending(
+            resolver = resolver,
+            uri = uri,
+            projection = arrayOf(MediaStore.MediaColumns.DATA),
+        )?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            val path = cursor.getString(0) ?: return@use null
+            File(path).takeIf { it.exists() }
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun queryWithPending(
+        resolver: ContentResolver,
+        uri: Uri,
+        projection: Array<String>,
+    ): Cursor? = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+            val queryArgs = Bundle().apply {
+                putInt(
+                    MediaStore.QUERY_ARG_MATCH_PENDING,
+                    MediaStore.MATCH_INCLUDE,
+                )
+            }
+            resolver.query(
+                uri,
+                projection,
+                queryArgs,
+                null,
+            )
+        }
+
+        Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> {
+            @Suppress("DEPRECATION")
+            val pendingUri = MediaStore.setIncludePending(uri)
+            resolver.query(
+                pendingUri,
+                projection,
+                null,
+                null,
+                null,
+            )
+        }
+
+        else -> {
+            resolver.query(
+                uri,
+                projection,
+                null,
+                null,
+                null,
+            )
+        }
+    }
+}
+
+@UnstableApi
+internal class LocalBoundsSeekMap(
+    private val delegate: SeekMap,
+    private val availableLength: () -> Long,
+) : SeekMap {
+    override fun isSeekable(): Boolean = delegate.isSeekable
+
+    override fun getDurationUs(): Long = delegate.durationUs
+
+    override fun getSeekPoints(timeUs: Long): SeekMap.SeekPoints {
+        val points = delegate.getSeekPoints(timeUs)
+        val limit = availableLength()
+        if (limit == C.LENGTH_UNSET.toLong() || limit <= 0L) {
+            return points
+        }
+        if (points.first.position < limit && points.second.position < limit) {
+            return points
+        }
+        if (points.first.position < limit) {
+            return SeekMap.SeekPoints(points.first)
+        }
+
+        val zeroPoints = delegate.getSeekPoints(0L)
+        if (zeroPoints.first.position >= limit) {
+            return points
+        }
+
+        var lowUs = 0L
+        var highUs = timeUs.coerceAtLeast(minimumValue = 0L)
+        var bestPoint = zeroPoints.first
+        repeat(times = SEEK_CLAMP_ITERATIONS) {
+            if (lowUs > highUs) return@repeat
+            val midUs = lowUs + ((highUs - lowUs) ushr 1)
+            val candidate = delegate.getSeekPoints(midUs).first
+            if (candidate.position < limit) {
+                bestPoint = candidate
+                lowUs = midUs + 1L
+            } else {
+                highUs = midUs - 1L
+            }
+        }
+        return SeekMap.SeekPoints(bestPoint)
+    }
+
+    private companion object {
+        const val SEEK_CLAMP_ITERATIONS = 32
+    }
+}
+
+@UnstableApi
+private class StreamExtractorsFactory(
+    private val delegate: ExtractorsFactory,
+    private val context: Context?,
+) : ExtractorsFactory by delegate {
+    private var subtitleParsers: SubtitleParser.Factory = DefaultSubtitleParserFactory()
+    private var textTrackTranscodingEnabled = true
+
+    override fun setSubtitleParserFactory(factory: SubtitleParser.Factory) = apply {
+        subtitleParsers = factory
+        delegate.setSubtitleParserFactory(factory)
+    }
+
+    @Deprecated("Legacy subtitle decoding is deprecated in Media3")
+    override fun experimentalSetTextTrackTranscodingEnabled(enabled: Boolean) = apply {
+        textTrackTranscodingEnabled = enabled
+        delegate.experimentalSetTextTrackTranscodingEnabled(enabled)
+    }
+
+    override fun createExtractors(): Array<Extractor> = wrapExtractors(
+        extractors = delegate.createExtractors(),
+        uri = Uri.EMPTY,
+        responseHeaders = emptyMap(),
+    )
 
     override fun createExtractors(
         uri: Uri,
         responseHeaders: Map<String, List<String>>,
     ): Array<Extractor> = wrapExtractors(
-        delegate.createExtractors(
+        extractors = delegate.createExtractors(
             uri,
             responseHeaders,
         ),
+        uri = uri,
+        responseHeaders = responseHeaders,
     )
 
-    private fun wrapExtractors(extractors: Array<Extractor>): Array<Extractor> =
-        Array(extractors.size) { index ->
+    private fun wrapExtractors(
+        extractors: Array<Extractor>,
+        uri: Uri,
+        responseHeaders: Map<String, List<String>>,
+    ): Array<Extractor> {
+        val localPartialHandling = isLocalPartialUri(uri)
+        val lengthResolver = if (localPartialHandling) {
+            LiveLocalFileLengthResolver(
+                context = context,
+                uri = uri,
+            )
+        } else {
+            null
+        }
+        return Array(extractors.size) { index ->
             val extractor = extractors[index]
-            if (extractor.underlyingImplementation is MatroskaExtractor) {
-                ChainedSeekHeadMatroskaExtractor(extractor)
-            } else {
-                extractor
+            when {
+                extractor.underlyingImplementation is MatroskaExtractor ->
+                    ChainedSeekHeadMatroskaExtractor(
+                        delegate = extractor,
+                        fallbackExtractorFactory = {
+                            createMatroskaFallbackExtractor(
+                                uri = uri,
+                                responseHeaders = responseHeaders,
+                            )
+                        },
+                        localPartialHandlingEnabled = localPartialHandling,
+                        lengthResolver = lengthResolver,
+                    )
+
+                localPartialHandling -> {
+                    val fmp4Fallback =
+                        if (extractor.underlyingImplementation is FragmentedMp4Extractor) {
+                            {
+                                createFragmentedMp4FallbackExtractor(
+                                    uri = uri,
+                                    responseHeaders = responseHeaders,
+                                )
+                            }
+                        } else {
+                            null
+                        }
+                    LocalPartialMediaExtractor(
+                        delegate = extractor,
+                        fallbackExtractorFactory = fmp4Fallback,
+                        lengthResolver = requireNotNull(lengthResolver),
+                    )
+                }
+
+                else -> extractor
             }
         }
+    }
+
+    private fun createMatroskaFallbackExtractor(
+        uri: Uri,
+        responseHeaders: Map<String, List<String>>,
+    ): Extractor {
+        val defaultFactory = createConfiguredDefaultExtractorsFactory().apply {
+            setSubtitleParserFactory(subtitleParsers)
+            if (!textTrackTranscodingEnabled) {
+                @Suppress("DEPRECATION")
+                experimentalSetTextTrackTranscodingEnabled(false)
+            }
+        }
+        val subtitleFactory = FfmpegSubtitleExtractorsFactory(
+            delegate = defaultFactory,
+            matroskaFlags = MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES,
+        ).apply {
+            setSubtitleParserFactory(subtitleParsers)
+            if (!textTrackTranscodingEnabled) {
+                @Suppress("DEPRECATION")
+                experimentalSetTextTrackTranscodingEnabled(false)
+            }
+        }
+        return subtitleFactory.createExtractors(
+            uri,
+            responseHeaders,
+        ).first { it.underlyingImplementation is MatroskaExtractor }
+    }
+
+    private fun createFragmentedMp4FallbackExtractor(
+        uri: Uri,
+        responseHeaders: Map<String, List<String>>,
+    ): Extractor {
+        val factory = DefaultExtractorsFactory()
+            .setFragmentedMp4ExtractorFlags(0)
+            .setConstantBitrateSeekingEnabled(true)
+            .setTsExtractorTimestampSearchBytes(TS_TIMESTAMP_SEARCH_BYTES)
+            .setSubtitleParserFactory(subtitleParsers)
+        if (!textTrackTranscodingEnabled) {
+            @Suppress("DEPRECATION")
+            factory.experimentalSetTextTrackTranscodingEnabled(false)
+        }
+        return factory.createExtractors(
+            uri,
+            responseHeaders,
+        ).first { it.underlyingImplementation is FragmentedMp4Extractor }
+    }
 }
 
 @UnstableApi
-internal class ChainedSeekHeadMatroskaExtractor(private val delegate: Extractor) :
-    ForwardingExtractor(delegate) {
+internal class LocalPartialMediaExtractor(
+    delegate: Extractor,
+    private val fallbackExtractorFactory: (() -> Extractor)? = null,
+    private val lengthResolver: LiveLocalFileLengthResolver,
+) : ForwardingExtractor(delegate) {
+    private var activeDelegate: Extractor = delegate
+    private var wrappedOutput: ExtractorOutput? = null
+    private val trackOutputs = linkedMapOf<Int, TrackOutput>()
+    private var tracksEnded = false
+    private var seekMapEmitted = false
+    private var emittedSampleCount = 0
+    private var fallbackActivated = false
+
+    override fun getUnderlyingImplementation(): Extractor = activeDelegate.underlyingImplementation
+
+    override fun init(output: ExtractorOutput) {
+        val wrapped = object : ExtractorOutput by output {
+            override fun track(id: Int, type: Int): TrackOutput = trackOutputs.getOrPut(id) {
+                val base = output.track(
+                    id,
+                    type,
+                )
+                object : ForwardingTrackOutput(base) {
+                    override fun sampleMetadata(
+                        timeUs: Long,
+                        flags: Int,
+                        size: Int,
+                        offset: Int,
+                        cryptoData: TrackOutput.CryptoData?,
+                    ) {
+                        emittedSampleCount++
+                        super.sampleMetadata(
+                            timeUs,
+                            flags,
+                            size,
+                            offset,
+                            cryptoData,
+                        )
+                    }
+                }
+            }
+
+            override fun endTracks() {
+                if (!tracksEnded) {
+                    tracksEnded = true
+                    output.endTracks()
+                }
+            }
+
+            override fun seekMap(seekMap: SeekMap) {
+                seekMapEmitted = true
+                val emitted = if (seekMap.isSeekable) {
+                    LocalBoundsSeekMap(
+                        delegate = seekMap,
+                        availableLength = lengthResolver::currentAvailableLength,
+                    )
+                } else {
+                    seekMap
+                }
+                output.seekMap(emitted)
+            }
+        }
+        wrappedOutput = wrapped
+        activeDelegate.init(wrapped)
+    }
+
+    override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
+        lengthResolver.recordInputState(input)
+        val result = try {
+            activeDelegate.read(
+                input,
+                seekPosition,
+            )
+        } catch (interrupted: InterruptedIOException) {
+            throw interrupted
+        } catch (eof: EOFException) {
+            if (!fallbackActivated &&
+                emittedSampleCount == 0 &&
+                fallbackExtractorFactory != null
+            ) {
+                return activateFallback(seekPosition)
+            }
+            if (tracksEnded && seekMapEmitted && emittedSampleCount > 0) {
+                return Extractor.RESULT_END_OF_INPUT
+            }
+            throw eof
+        }
+
+        if (result == Extractor.RESULT_SEEK &&
+            tracksEnded &&
+            seekMapEmitted &&
+            emittedSampleCount > 0
+        ) {
+            val available = lengthResolver.availableLength(input)
+            if (available != C.LENGTH_UNSET.toLong() && seekPosition.position >= available) {
+                return Extractor.RESULT_END_OF_INPUT
+            }
+        }
+        return result
+    }
+
+    override fun seek(position: Long, timeUs: Long) {
+        activeDelegate.seek(
+            position,
+            timeUs,
+        )
+    }
+
+    override fun release() {
+        activeDelegate.release()
+    }
+
+    private fun activateFallback(seekPosition: PositionHolder): Int {
+        val output = wrappedOutput ?: return Extractor.RESULT_END_OF_INPUT
+        val fallback = fallbackExtractorFactory?.invoke() ?: return Extractor.RESULT_END_OF_INPUT
+        fallbackActivated = true
+        activeDelegate.release()
+        activeDelegate = fallback
+        fallback.init(output)
+        fallback.seek(
+            0L,
+            0L,
+        )
+        seekPosition.position = 0L
+        return Extractor.RESULT_SEEK
+    }
+}
+
+@UnstableApi
+internal class ChainedSeekHeadMatroskaExtractor(
+    delegate: Extractor,
+    private val fallbackExtractorFactory: (() -> Extractor)? = {
+        MatroskaExtractor(
+            DefaultSubtitleParserFactory(),
+            MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES,
+        )
+    },
+    private val localPartialHandlingEnabled: Boolean = false,
+    private val lengthResolver: LiveLocalFileLengthResolver? = null,
+) : ForwardingExtractor(delegate) {
     private enum class ResolutionPhase {
         IDLE,
         SCAN_SEGMENT_HEAD,
@@ -76,7 +545,16 @@ internal class ChainedSeekHeadMatroskaExtractor(private val delegate: Extractor)
 
     private data class CueEntry(val timeUs: Long, val clusterPosition: Long)
 
+    private var activeDelegate: Extractor = delegate
     private var realOutput: ExtractorOutput? = null
+    private var wrappedOutput: ExtractorOutput? = null
+    private val trackOutputs = linkedMapOf<Int, TrackOutput>()
+    private var tracksEnded = false
+    private var seekMapEmitted = false
+    private var emittedSampleCount = 0
+    private var fallbackActivated = false
+    private var inOutOfBandSeek = false
+
     private var pendingUnseekableSeekMap: SeekMap? = null
     private var resolved = false
     private var phase = ResolutionPhase.IDLE
@@ -101,45 +579,135 @@ internal class ChainedSeekHeadMatroskaExtractor(private val delegate: Extractor)
     private val pendingSeekHeads = ArrayDeque<Long>()
     private val perTrackCues = linkedMapOf<Int, MutableList<CueEntry>>()
 
+    override fun getUnderlyingImplementation(): Extractor = activeDelegate.underlyingImplementation
+
     override fun init(output: ExtractorOutput) {
         realOutput = output
-        delegate.init(
-            object : ExtractorOutput by output {
-                override fun seekMap(seekMap: SeekMap) {
-                    if (resolved || seekMap.isSeekable) {
-                        resolved = true
-                        pendingUnseekableSeekMap = null
-                        output.seekMap(seekMap)
-                    } else {
-                        pendingUnseekableSeekMap = seekMap
+        val wrapped = object : ExtractorOutput by output {
+            override fun track(id: Int, type: Int): TrackOutput = trackOutputs.getOrPut(id) {
+                val base = output.track(
+                    id,
+                    type,
+                )
+                object : ForwardingTrackOutput(base) {
+                    override fun sampleMetadata(
+                        timeUs: Long,
+                        flags: Int,
+                        size: Int,
+                        offset: Int,
+                        cryptoData: TrackOutput.CryptoData?,
+                    ) {
+                        emittedSampleCount++
+                        super.sampleMetadata(
+                            timeUs,
+                            flags,
+                            size,
+                            offset,
+                            cryptoData,
+                        )
                     }
                 }
-            },
-        )
+            }
+
+            override fun endTracks() {
+                if (!tracksEnded) {
+                    tracksEnded = true
+                    output.endTracks()
+                }
+            }
+
+            override fun seekMap(seekMap: SeekMap) {
+                if (resolved || seekMap.isSeekable) {
+                    resolved = true
+                    pendingUnseekableSeekMap = null
+                    emitSeekMap(
+                        output = output,
+                        seekMap = seekMap,
+                    )
+                } else {
+                    pendingUnseekableSeekMap = seekMap
+                }
+            }
+        }
+        wrappedOutput = wrapped
+        activeDelegate.init(wrapped)
     }
 
     override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
+        lengthResolver?.recordInputState(input)
         if (phase != ResolutionPhase.IDLE) {
             return stepResolveCues(
                 input,
                 seekPosition,
             )
         }
-        val result = delegate.read(
-            input,
-            seekPosition,
-        )
+        val result = try {
+            activeDelegate.read(
+                input,
+                seekPosition,
+            )
+        } catch (interrupted: InterruptedIOException) {
+            throw interrupted
+        } catch (eof: EOFException) {
+            if (!resolved &&
+                !fallbackActivated &&
+                inOutOfBandSeek &&
+                fallbackExtractorFactory != null
+            ) {
+                return activateNoCuesFallback(seekPosition)
+            }
+            if (localPartialHandlingEnabled &&
+                tracksEnded &&
+                seekMapEmitted &&
+                emittedSampleCount > 0
+            ) {
+                return Extractor.RESULT_END_OF_INPUT
+            }
+            throw eof
+        }
+
+        val availableLen = currentAvailableLength(input)
+        if (result == Extractor.RESULT_SEEK) {
+            if (!resolved &&
+                !fallbackActivated &&
+                fallbackExtractorFactory != null &&
+                availableLen != C.LENGTH_UNSET.toLong() &&
+                seekPosition.position >= availableLen
+            ) {
+                return activateNoCuesFallback(seekPosition)
+            }
+            if (localPartialHandlingEnabled &&
+                tracksEnded &&
+                seekMapEmitted &&
+                emittedSampleCount > 0 &&
+                availableLen != C.LENGTH_UNSET.toLong() &&
+                seekPosition.position >= availableLen
+            ) {
+                return Extractor.RESULT_END_OF_INPUT
+            }
+            if (!resolved && seekPosition.position > input.position) {
+                inOutOfBandSeek = true
+            }
+            return result
+        }
+
+        inOutOfBandSeek = false
         val fallbackSeekMap = pendingUnseekableSeekMap
-        if (!resolved && fallbackSeekMap != null && result != Extractor.RESULT_SEEK) {
-            if (input.length == C.LENGTH_UNSET.toLong() ||
+        if (!resolved && fallbackSeekMap != null) {
+            if (availableLen == C.LENGTH_UNSET.toLong() ||
                 fallbackSeekMap.durationUs == C.TIME_UNSET
             ) {
                 resolved = true
                 pendingUnseekableSeekMap = null
-                realOutput?.seekMap(fallbackSeekMap)
+                realOutput?.let {
+                    emitSeekMap(
+                        output = it,
+                        seekMap = fallbackSeekMap,
+                    )
+                }
                 return result
             }
-            resetResolutionState(input.length)
+            resetResolutionState(availableLen)
             resumePosition = input.position
             resumeResult = result
             phase = ResolutionPhase.SCAN_SEGMENT_HEAD
@@ -150,14 +718,56 @@ internal class ChainedSeekHeadMatroskaExtractor(private val delegate: Extractor)
     }
 
     override fun seek(position: Long, timeUs: Long) {
+        inOutOfBandSeek = false
         if (!resolved) {
             pendingUnseekableSeekMap = null
             phase = ResolutionPhase.IDLE
         }
-        delegate.seek(
+        activeDelegate.seek(
             position,
             timeUs,
         )
+    }
+
+    override fun release() {
+        activeDelegate.release()
+    }
+
+    private fun currentAvailableLength(input: ExtractorInput): Long =
+        lengthResolver?.availableLength(input) ?: input.length
+
+    private fun emitSeekMap(output: ExtractorOutput, seekMap: SeekMap) {
+        seekMapEmitted = true
+        val emitted = if (localPartialHandlingEnabled &&
+            seekMap.isSeekable &&
+            lengthResolver != null
+        ) {
+            LocalBoundsSeekMap(
+                delegate = seekMap,
+                availableLength = lengthResolver::currentAvailableLength,
+            )
+        } else {
+            seekMap
+        }
+        output.seekMap(emitted)
+    }
+
+    private fun activateNoCuesFallback(seekPosition: PositionHolder): Int {
+        val output = wrappedOutput ?: return Extractor.RESULT_END_OF_INPUT
+        val fallback = fallbackExtractorFactory?.invoke() ?: return Extractor.RESULT_END_OF_INPUT
+        fallbackActivated = true
+        inOutOfBandSeek = false
+        pendingUnseekableSeekMap = null
+        phase = ResolutionPhase.IDLE
+        activeDelegate.release()
+        activeDelegate = fallback
+        fallback.init(output)
+        fallback.seek(
+            0L,
+            0L,
+        )
+        seekPosition.position = 0L
+        return Extractor.RESULT_SEEK
     }
 
     private fun resetResolutionState(inputLength: Long) {
@@ -212,7 +822,7 @@ internal class ChainedSeekHeadMatroskaExtractor(private val delegate: Extractor)
             seekPosition.position = 0L
             return Extractor.RESULT_SEEK
         }
-        val inputLength = input.length
+        val inputLength = currentAvailableLength(input)
         while (input.position < inputLength) {
             val id = readEbmlId(
                 input,
@@ -791,8 +1401,21 @@ internal class ChainedSeekHeadMatroskaExtractor(private val delegate: Extractor)
         resolved = true
         pendingUnseekableSeekMap = null
         phase = ResolutionPhase.IDLE
-        realOutput?.seekMap(seekMap)
+        realOutput?.let {
+            emitSeekMap(
+                output = it,
+                seekMap = seekMap,
+            )
+        }
         if (resumeResult == Extractor.RESULT_END_OF_INPUT) {
+            return Extractor.RESULT_END_OF_INPUT
+        }
+        val availableLen = lengthResolver?.currentAvailableLength() ?: C.LENGTH_UNSET.toLong()
+        if (localPartialHandlingEnabled &&
+            emittedSampleCount > 0 &&
+            availableLen != C.LENGTH_UNSET.toLong() &&
+            resumePosition >= availableLen
+        ) {
             return Extractor.RESULT_END_OF_INPUT
         }
         seekPosition.position = resumePosition

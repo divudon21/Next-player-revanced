@@ -137,26 +137,12 @@ class VideoThumbnailDecoder(
                     runCatching { systemRetriever?.getFrameAtTime(timeUs) }.getOrNull()
                         ?: fallbackRetriever?.getFrameAtTime(timeUs)
 
-                return@use when (strategy) {
-                    is ThumbnailStrategy.FirstFrame -> {
-                        frameAt(0)
-                    }
-
-                    is ThumbnailStrategy.FrameAtPercentage -> {
-                        val timeUs = (videoDuration * strategy.percentage * 1000).toLong()
-                        frameAt(timeUs)
-                    }
-
-                    is ThumbnailStrategy.Hybrid -> {
-                        val firstFrame = frameAt(0)
-                        if (firstFrame == null || isSolidColor(bitmap = firstFrame)) {
-                            val timeUs = (videoDuration * strategy.percentage * 1000).toLong()
-                            frameAt(timeUs)
-                        } else {
-                            firstFrame
-                        }
-                    }
-                } ?: throw IllegalStateException("Failed to get video thumbnail.")
+                return@use selectThumbnailFrame(
+                    strategy = strategy,
+                    videoDurationMs = videoDuration,
+                    isSolidFrame = ::isSolidColor,
+                    frameAtTimeUs = ::frameAt,
+                ) ?: throw IllegalStateException("Failed to get video thumbnail.")
             }
         }
 
@@ -418,4 +404,34 @@ private fun isSolidColor(bitmap: Bitmap, threshold: Float = 0.7f): Boolean {
 
     val similarityRatio = similarCount.toFloat() / sampledColors.size
     return similarityRatio >= threshold
+}
+
+internal fun selectThumbnailFrame(
+    strategy: ThumbnailStrategy,
+    videoDurationMs: Long,
+    isSolidFrame: (Bitmap) -> Boolean,
+    frameAtTimeUs: (Long) -> Bitmap?,
+): Bitmap? = when (strategy) {
+    is ThumbnailStrategy.FirstFrame -> frameAtTimeUs(0L)
+
+    is ThumbnailStrategy.FrameAtPercentage -> {
+        val timeUs = (videoDurationMs * strategy.percentage * 1000).toLong()
+        frameAtTimeUs(timeUs) ?: if (timeUs > 0L) frameAtTimeUs(0L) else null
+    }
+
+    is ThumbnailStrategy.Hybrid -> {
+        val firstFrame = frameAtTimeUs(0L)
+        if (firstFrame == null || isSolidFrame(firstFrame)) {
+            val timeUs = (videoDurationMs * strategy.percentage * 1000).toLong()
+            val candidate = if (timeUs > 0L) frameAtTimeUs(timeUs) else null
+            if (candidate != null) {
+                firstFrame?.recycle()
+                candidate
+            } else {
+                firstFrame
+            }
+        } else {
+            firstFrame
+        }
+    }
 }

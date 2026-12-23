@@ -1,5 +1,6 @@
 package dev.anilbeesetti.nextplayer.core.media.services
 
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.database.ContentObserver
@@ -12,6 +13,7 @@ import android.util.LruCache
 import androidx.annotation.RequiresApi
 import dev.anilbeesetti.nextplayer.core.common.di.DiQualifiers
 import dev.anilbeesetti.nextplayer.core.common.extensions.VIDEO_COLLECTION_URI
+import dev.anilbeesetti.nextplayer.core.common.extensions.isPendingStagingFileName
 import dev.anilbeesetti.nextplayer.core.common.extensions.prettyName
 import io.github.anilbeesetti.nextlib.mediainfo.MediaInfoBuilder
 import java.io.File
@@ -152,15 +154,25 @@ class MediaStoreMediaService(
 
     override suspend fun findVideo(uri: Uri): MediaVideo? = withContext(Dispatchers.IO) {
         return@withContext try {
-            context.contentResolver.query(
-                uri,
-                VIDEO_PROJECTION,
-                null,
-                null,
-                null,
-            )?.use { cursor ->
-                if (!cursor.moveToFirst()) return@withContext null
-                cursor.toMediaVideo()
+            val cursor = if (uri.authority == MediaStore.AUTHORITY) {
+                queryMediaStoreWithPending(
+                    uri = uri,
+                    selection = null,
+                    selectionArgs = null,
+                    sortOrder = null,
+                )
+            } else {
+                context.contentResolver.query(
+                    uri,
+                    VIDEO_PROJECTION,
+                    null,
+                    null,
+                    null,
+                )
+            }
+            cursor?.use {
+                if (!it.moveToFirst()) return@withContext null
+                it.toMediaVideo()
             }
         } catch (e: Exception) {
             // uri isn't a MediaStore video uri (e.g. a vault FileProvider uri) and the
@@ -241,8 +253,73 @@ class MediaStoreMediaService(
         }
         val sortOrder = "${MediaStore.Video.Media.DISPLAY_NAME} ASC"
         return queryVideoCursor {
+            queryMediaStoreWithPending(
+                uri = VIDEO_COLLECTION_URI,
+                selection = selection,
+                selectionArgs = selectionArgs,
+                sortOrder = sortOrder,
+            )
+        }
+    }
+
+    private fun queryMediaStoreWithPending(
+        uri: Uri,
+        selection: String?,
+        selectionArgs: Array<String>?,
+        sortOrder: String?,
+    ): Cursor? = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+            val queryArgs = Bundle().apply {
+                putInt(
+                    MediaStore.QUERY_ARG_MATCH_PENDING,
+                    MediaStore.MATCH_INCLUDE,
+                )
+                if (selection != null) {
+                    putString(
+                        ContentResolver.QUERY_ARG_SQL_SELECTION,
+                        selection,
+                    )
+                }
+                if (selectionArgs != null) {
+                    putStringArray(
+                        ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
+                        selectionArgs,
+                    )
+                }
+                if (sortOrder != null) {
+                    putStringArray(
+                        ContentResolver.QUERY_ARG_SORT_COLUMNS,
+                        arrayOf(MediaStore.Video.Media.DISPLAY_NAME),
+                    )
+                    putInt(
+                        ContentResolver.QUERY_ARG_SORT_DIRECTION,
+                        ContentResolver.QUERY_SORT_DIRECTION_ASCENDING,
+                    )
+                }
+            }
             context.contentResolver.query(
-                VIDEO_COLLECTION_URI,
+                uri,
+                VIDEO_PROJECTION,
+                queryArgs,
+                null,
+            )
+        }
+
+        Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> {
+            @Suppress("DEPRECATION")
+            val pendingUri = MediaStore.setIncludePending(uri)
+            context.contentResolver.query(
+                pendingUri,
+                VIDEO_PROJECTION,
+                selection,
+                selectionArgs,
+                sortOrder,
+            )
+        }
+
+        else -> {
+            context.contentResolver.query(
+                uri,
                 VIDEO_PROJECTION,
                 selection,
                 selectionArgs,
@@ -301,7 +378,15 @@ class MediaStoreMediaService(
         val path = getString(dataIndex) ?: return null
         val file = File(path)
         if (!file.exists()) return null
+        val displayName = getString(displayNameIndex) ?: file.name
+        if (isPendingStagingFileName(file.name) || isPendingStagingFileName(displayName)) {
+            return null
+        }
         val id = getLong(idIndex)
+        val resolvedSize = maxOf(
+            getLong(sizeIndex),
+            file.length(),
+        )
         return MediaVideo(
             id = id,
             path = path,
@@ -311,17 +396,18 @@ class MediaStoreMediaService(
                 VIDEO_COLLECTION_URI,
                 id,
             ),
-            displayName = getString(displayNameIndex) ?: file.name,
+            displayName = displayName,
             duration = getLong(durationIndex),
             width = getInt(widthIndex),
             height = getInt(heightIndex),
-            size = getLong(sizeIndex),
+            size = resolvedSize,
             dateModified = getLong(dateModifiedIndex),
             dateAdded = getLong(dateAddedIndex),
         ).withMissingMetadata()
     }
 
     private fun MediaVideo.withMissingMetadata(): MediaVideo {
+        if (size <= 0L) return this
         if (duration > 0 && width > 0 && height > 0) return this
         val key = MetadataKey(
             uri,

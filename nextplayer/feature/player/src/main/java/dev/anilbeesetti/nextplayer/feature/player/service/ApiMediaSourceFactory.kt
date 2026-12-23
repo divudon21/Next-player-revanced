@@ -31,7 +31,7 @@ internal class ApiMediaSourceFactory(
         StreamHttpClientFactory::createHttpDataSourceFactory,
 ) : MediaSource.Factory by DefaultMediaSourceFactory(
     context,
-    createStreamExtractorsFactory(),
+    createStreamExtractorsFactory(context = context),
 ).setDataSourceFactory(dataSourceFactory) {
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
         val mergedHeaders = HttpHeaderSanitizer.mergeHeaders(
@@ -48,7 +48,7 @@ internal class ApiMediaSourceFactory(
         }
         return DefaultMediaSourceFactory(
             context,
-            createStreamExtractorsFactory(),
+            createStreamExtractorsFactory(context = context),
         )
             .setDataSourceFactory(sources)
             .setDrmSessionManagerProvider(
