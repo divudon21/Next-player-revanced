@@ -209,7 +209,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ] || [ "$RELEASE_TAG" = "v1.0.11" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ] || [ "$RELEASE_TAG" = "v1.0.11" ] || [ "$RELEASE_TAG" = "v1.0.12-beta.1" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
               echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
@@ -224,9 +224,10 @@ jobs:
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
 
           ### Changelog
-          - Added a new **Material 3 Expressive controls** option in **Settings → Player** directly below **Material You controls**, keeping **Material You controls** completely untouched and mutually exclusive so users can freely choose **Material You controls**, **Material 3 Expressive controls**, or **Normal** controls (both off).
-          - Built connected Material 3 Expressive `ButtonGroup` clusters (`animateWidth` spring press expansion/neighbor compression and spring-animated connected corner morphing) across top, middle, seekbar top-end, and bottom control rows, with Play/Pause hero squircle/circle state morphing and active toggle shape/color morphing on Loop and Shuffle.
-          - Added the **Material 3 Expressive** wavy seekbar (animated wave on the played track while playing, smooth flattening when paused or scrubbing, spring-morphing thumb, and chapter markers) along with expressive tonal vertical volume and brightness bars, subtitle background highlight, and full **Player Layout** live preview support.
+          - Added full discovery and playback support for actively downloading, `IS_PENDING`, and partially downloaded local videos: MediaStore queries now include pending entries while filtering `.pending-*` staging artifacts, using disk size fallback and skipping empty metadata probes.
+          - Added `GrowingLocalFileDataSource` to tail actively growing local `file://` and `content://` downloads cleanly without delaying playback on static or paused files.
+          - Improved truncated/incomplete container playback (Matroska/WebM missing or truncated `Cues`, fragmented MP4 upfront `sidx` scan fallback, fast-start MP4, and MPEG-TS) so valid downloaded prefixes play cleanly to `RESULT_END_OF_INPUT`, alongside frame-0 thumbnail fallbacks when mid-video frames fail on partial files.
+          - Includes **Material 3 Expressive controls** and the animated **wavy seekbar** from `v1.0.12-beta.1` under **Settings → Player**.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then
