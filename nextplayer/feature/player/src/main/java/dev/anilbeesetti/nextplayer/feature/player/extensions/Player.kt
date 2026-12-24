@@ -177,8 +177,11 @@ fun Player.addAdditionalSubtitleConfiguration(subtitle: MediaItem.SubtitleConfig
 
 /** Recreates only the current source, retaining the playlist, shuffle order and playback position. */
 @androidx.annotation.OptIn(UnstableApi::class)
-fun Player.reloadCurrentMediaItem(item: MediaItem) {
-    val position = currentPosition
+fun Player.reloadCurrentMediaItem(
+    item: MediaItem,
+    positionOverrideMs: Long? = null,
+) {
+    val position = (positionOverrideMs ?: currentPosition).coerceAtLeast(0L)
     val index = currentMediaItemIndex
     val exoPlayer = this as? ExoPlayer
     val shuffleOrder = exoPlayer?.shuffleOrder

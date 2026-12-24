@@ -431,4 +431,26 @@ class DecoderRecoveryManagerTest {
         )
         assertNull(manager.confirmFallback())
     }
+
+    @Test
+    fun preferSoftwareSkipsHardwareRetryForProgramStreams() {
+        val manager = DecoderRecoveryManager()
+        val retry = checkNotNull(
+            manager.onDecoderFailure(
+                trackType = video,
+                mode = DecoderMode.HW_PLUS,
+                canTryHwPlus = true,
+                preferSoftware = true,
+                forceFfmpegExtraction = true,
+            ),
+        )
+        assertEquals(
+            DecoderRetry(
+                trackType = video,
+                mode = DecoderMode.FFMPEG,
+                forceFfmpegExtraction = true,
+            ),
+            retry,
+        )
+    }
 }

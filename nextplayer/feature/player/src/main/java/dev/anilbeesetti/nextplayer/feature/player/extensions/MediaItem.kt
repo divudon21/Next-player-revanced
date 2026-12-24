@@ -38,6 +38,8 @@ private const val MEDIA_METADATA_SUBTITLE_SPEED_KEY = "media_metadata_subtitle_s
 private const val MEDIA_METADATA_VIDEO_DECODER_MODE_KEY = "media_metadata_video_decoder_mode"
 private const val MEDIA_METADATA_AUDIO_DECODER_MODE_KEY = "media_metadata_audio_decoder_mode"
 private const val MEDIA_METADATA_FFMPEG_EXTRACTION_KEY = "media_metadata_ffmpeg_extraction"
+private const val MEDIA_METADATA_FORCE_FFMPEG_EXTRACTION_KEY =
+    "media_metadata_force_ffmpeg_extraction"
 
 private fun Bundle.setExtras(
     positionMs: Long?,
@@ -49,6 +51,7 @@ private fun Bundle.setExtras(
     videoDecoderMode: DecoderMode? = null,
     audioDecoderMode: DecoderMode? = null,
     ffmpegExtraction: Boolean? = null,
+    forceFfmpegExtraction: Boolean? = null,
 ) = apply {
     positionMs?.let {
         putLong(
@@ -98,6 +101,12 @@ private fun Bundle.setExtras(
             it,
         )
     }
+    forceFfmpegExtraction?.let {
+        putBoolean(
+            MEDIA_METADATA_FORCE_FFMPEG_EXTRACTION_KEY,
+            it,
+        )
+    }
     audioDecoderMode?.let {
         putString(
             MEDIA_METADATA_AUDIO_DECODER_MODE_KEY,
@@ -116,6 +125,7 @@ fun MediaMetadata.Builder.setExtras(
     videoDecoderMode: DecoderMode? = null,
     audioDecoderMode: DecoderMode? = null,
     ffmpegExtraction: Boolean? = null,
+    forceFfmpegExtraction: Boolean? = null,
 ): MediaMetadata.Builder = setExtras(
     Bundle().setExtras(
         positionMs = positionMs,
@@ -127,6 +137,7 @@ fun MediaMetadata.Builder.setExtras(
         videoDecoderMode = videoDecoderMode,
         audioDecoderMode = audioDecoderMode,
         ffmpegExtraction = ffmpegExtraction,
+        forceFfmpegExtraction = forceFfmpegExtraction,
     ),
 )
 
@@ -183,6 +194,7 @@ fun MediaItem.copy(
     videoDecoderMode: DecoderMode? = this.mediaMetadata.videoDecoderMode,
     audioDecoderMode: DecoderMode? = this.mediaMetadata.audioDecoderMode,
     ffmpegExtraction: Boolean = this.mediaMetadata.ffmpegExtraction,
+    forceFfmpegExtraction: Boolean = this.mediaMetadata.forceFfmpegExtraction,
 ): MediaItem = buildUpon().setMediaMetadata(
     mediaMetadata.buildUpon()
         .setDurationMs(durationMs)
@@ -197,6 +209,7 @@ fun MediaItem.copy(
                 videoDecoderMode = videoDecoderMode,
                 audioDecoderMode = audioDecoderMode,
                 ffmpegExtraction = ffmpegExtraction,
+                forceFfmpegExtraction = forceFfmpegExtraction,
             ),
         ).build(),
 ).build()
@@ -204,3 +217,6 @@ fun MediaItem.copy(
 val MediaMetadata.ffmpegExtraction: Boolean
     get() = videoDecoderMode == DecoderMode.HW_PLUS ||
         extras?.getBoolean(MEDIA_METADATA_FFMPEG_EXTRACTION_KEY) == true
+
+val MediaMetadata.forceFfmpegExtraction: Boolean
+    get() = extras?.getBoolean(MEDIA_METADATA_FORCE_FFMPEG_EXTRACTION_KEY) == true

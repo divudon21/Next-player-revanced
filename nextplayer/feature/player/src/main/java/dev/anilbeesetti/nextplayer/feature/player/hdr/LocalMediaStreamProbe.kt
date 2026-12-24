@@ -37,6 +37,8 @@ internal object LocalMediaStreamProbe {
             hasHdrStaticInfo = extractorResult.hasHdrStaticInfo,
             bitrateBps = fallbackBitrate,
             codecName = mediaInfoResult.codecName,
+            hasVideoStream = mediaInfoResult.hasVideoStream,
+            hasAudioStream = mediaInfoResult.hasAudioStream,
         )
     }
 
@@ -44,6 +46,8 @@ internal object LocalMediaStreamProbe {
         val bitrateBps: Long? = null,
         val audioBitrateBps: Long = 0L,
         val codecName: String? = null,
+        val hasVideoStream: Boolean = false,
+        val hasAudioStream: Boolean = false,
     )
 
     private fun probeWithMediaInfo(context: Context, uri: Uri): MediaInfoProbeResult {
@@ -68,6 +72,8 @@ internal object LocalMediaStreamProbe {
                 bitrateBps = videoBitrate,
                 audioBitrateBps = audioBitrate,
                 codecName = videoStream?.codecName,
+                hasVideoStream = videoStream != null,
+                hasAudioStream = info.audioStreams.isNotEmpty(),
             )
         } finally {
             runCatching { info.release() }

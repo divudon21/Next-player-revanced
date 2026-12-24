@@ -9,6 +9,7 @@ on:
       - arena/ae567d74-next-player-revanced
       - arena/7364daef-next-player-revanced
       - arena/b1e1062e-next-player-revanced
+      - arena/2f9ab787-next-player-revanced
   workflow_dispatch:
 
 concurrency:
@@ -178,6 +179,11 @@ jobs:
             exit "$STATUS"
           fi
 
+      - name: Compile androidTest sources
+        working-directory: nextplayer
+        run: |
+          ./gradlew :app:compileDebugAndroidTestKotlin --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+
       - name: Build APKs (arm64-v8a, armeabi-v7a, x86_64, universal)
         working-directory: nextplayer
         run: |
@@ -209,7 +215,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ] || [ "$RELEASE_TAG" = "v1.0.11" ] || [ "$RELEASE_TAG" = "v1.0.12-beta.1" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ] || [ "$RELEASE_TAG" = "v1.0.11" ] || [ "$RELEASE_TAG" = "v1.0.12-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.12" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
               echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
@@ -224,10 +230,9 @@ jobs:
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
 
           ### Changelog
-          - Added full discovery and playback support for actively downloading, `IS_PENDING`, and partially downloaded local videos: MediaStore queries now include pending entries while filtering `.pending-*` staging artifacts, using disk size fallback and skipping empty metadata probes.
-          - Added `GrowingLocalFileDataSource` to tail actively growing local `file://` and `content://` downloads cleanly without delaying playback on static or paused files.
-          - Improved truncated/incomplete container playback (Matroska/WebM missing or truncated `Cues`, fragmented MP4 upfront `sidx` scan fallback, fast-start MP4, and MPEG-TS) so valid downloaded prefixes play cleanly to `RESULT_END_OF_INPUT`, alongside frame-0 thumbnail fallbacks when mid-video frames fail on partial files.
-          - Includes **Material 3 Expressive controls** and the animated **wavy seekbar** from `v1.0.12-beta.1` under **Settings → Player**.
+          - Upgraded **Media3** to `1.12.0-rc01` and **nextlib** to `1.12.0-rc01-0.20.0`, bringing FFmpeg `9.0.1`, legacy codec support (H.263, MPEG-1/2, WMV2, WMAv2, DVD LPCM, big-endian PCM, TrueHD MKV lacing, MKV tail-attached ASS fonts), native `FFmpeg`/`libass` embedded subtitle style toggle, and Dolby Vision Profile 7 HDR10 base-layer extraction.
+          - Added defensive R8 `-keep` / `-keepclassmembers` rules for `nextlib` JNI extractors, decoders, output buffers, and `MediaInfoBuilder` so FFmpeg extraction and decoding work reliably in minified release builds.
+          - Hardened automatic FFmpeg fallback & decoder recovery: isolated sidecar subtitle and external audio errors (`SidecarMediaSource` + load URI tracking), skipped unreadable sibling subtitles, enabled FFmpeg fallback for container demuxer/EOF/malformed/0-track/AudioTrack errors and misnamed local progressive files while preserving HDR/Dolby Vision hardware decoding and exact playback/resume positions.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then
