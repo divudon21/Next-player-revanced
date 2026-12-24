@@ -19,7 +19,7 @@ class FileSubtitlesTest {
         val video = File(
             dir,
             "episode.mkv",
-        ).apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        ).apply { writeBytes(byteArrayOf(1)) }
         val srt = File(
             dir,
             "episode.srt",
@@ -53,7 +53,7 @@ class FileSubtitlesTest {
         val video = File(
             dir,
             "movie.mp4",
-        ).apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        ).apply { writeBytes(byteArrayOf(1)) }
         val readableSub = File(
             dir,
             "movie.srt",

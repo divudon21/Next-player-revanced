@@ -328,8 +328,7 @@ class PlayerServiceFallbackTest {
         }
 
     @Test
-    fun audioTrackInitFailureFallsBackToFfmpegSoftwareAudio() =
-        withSession { service, player ->
+    fun audioTrackInitFailureFallsBackToFfmpegSoftwareAudio() = withSession { service, player ->
             player.setMediaItem(
                 MediaItem.fromUri("file:///storage/emulated/0/Movies/eac3.mkv"),
             )
@@ -458,8 +457,7 @@ class PlayerServiceFallbackTest {
         }
 
     @Test
-    fun programStreamDefaultsToFfmpegExtractionOnSetMediaItems() =
-        withSession { service, _ ->
+    fun programStreamDefaultsToFfmpegExtractionOnSetMediaItems() = withSession { service, _ ->
             val vob = MediaItem.fromUri("file:///storage/emulated/0/Movies/VIDEO_TS.VOB")
             val resolved = awaitFuture(
                 callback(service).onSetMediaItems(
