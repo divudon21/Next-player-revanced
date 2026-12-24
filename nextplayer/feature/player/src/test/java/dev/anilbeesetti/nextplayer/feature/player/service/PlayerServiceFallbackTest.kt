@@ -1,0 +1,557 @@
+package dev.anilbeesetti.nextplayer.feature.player.service
+
+import android.net.Uri
+import android.os.Bundle
+import android.os.Looper
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.ParserException
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
+import androidx.media3.datasource.DataSpec
+import androidx.media3.exoplayer.ExoPlaybackException
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.session.MediaSession
+import coil3.ImageLoader
+import com.google.common.util.concurrent.ListenableFuture
+import dev.anilbeesetti.nextplayer.core.common.di.DiQualifiers
+import dev.anilbeesetti.nextplayer.core.data.repository.MediaRepository
+import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
+import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakeMediaRepository
+import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakePreferencesRepository
+import dev.anilbeesetti.nextplayer.core.media.network.NetworkClientFactory
+import dev.anilbeesetti.nextplayer.core.media.network.NetworkConnectionResolver
+import dev.anilbeesetti.nextplayer.core.media.network.datasource.NetworkSessions
+import dev.anilbeesetti.nextplayer.core.media.network.datasource.NextDataSourceFactory
+import dev.anilbeesetti.nextplayer.core.model.Resume
+import dev.anilbeesetti.nextplayer.feature.player.extensions.audioDecoderMode
+import dev.anilbeesetti.nextplayer.feature.player.extensions.copy
+import dev.anilbeesetti.nextplayer.feature.player.extensions.ffmpegExtraction
+import dev.anilbeesetti.nextplayer.feature.player.extensions.forceFfmpegExtraction
+import dev.anilbeesetti.nextplayer.feature.player.extensions.positionMs
+import dev.anilbeesetti.nextplayer.feature.player.extensions.videoDecoderMode
+import dev.anilbeesetti.nextplayer.feature.player.extensions.withExternalAudio
+import dev.anilbeesetti.nextplayer.feature.player.hdr.ProbedStreamInfo
+import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
+import dev.anilbeesetti.nextplayer.feature.player.model.DecoderRecoveryStatus
+import java.io.EOFException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.core.qualifier.named
+import org.koin.dsl.module
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class PlayerServiceFallbackTest {
+    private val preferences = FakePreferencesRepository()
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @Before
+    fun setUp() {
+        startKoin {
+            modules(
+                modules = module {
+                    single<CoroutineScope>(named(DiQualifiers.APPLICATION_SCOPE)) {
+                        applicationScope
+                    }
+                    single<PreferencesRepository> { preferences }
+                    single<MediaRepository> { FakeMediaRepository() }
+                    single { ImageLoader.Builder(RuntimeEnvironment.getApplication()).build() }
+                    single {
+                        NextDataSourceFactory(
+                            RuntimeEnvironment.getApplication(),
+                            sessions = NetworkSessions(
+                                resolver = NetworkConnectionResolver { null },
+                                clientFactory = NetworkClientFactory {
+                                    error(message = "No network playback in this test")
+                                },
+                            ),
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    @After
+    fun tearDown() {
+        applicationScope.cancel()
+        stopKoin()
+    }
+
+    @Test
+    fun containerErrorFallsBackToHwPlusEvenWhenSidecarsAreAttached() =
+        withSession { service, player ->
+            val videoUri = Uri.parse("file:///storage/emulated/0/Movies/broken.mkv")
+            val subUri = Uri.parse("file:///storage/emulated/0/Movies/broken.srt")
+            val audioUri = Uri.parse("file:///storage/emulated/0/Movies/broken.mka")
+            val item = MediaItem.Builder()
+                .setMediaId(videoUri.toString())
+                .setUri(videoUri)
+                .setSubtitleConfigurations(
+                    listOf(
+                        MediaItem.SubtitleConfiguration.Builder(subUri)
+                            .setMimeType(MimeTypes.APPLICATION_SUBRIP)
+                            .build(),
+                    ),
+                )
+                .build()
+                .withExternalAudio(uris = listOf(audioUri))
+
+            player.setMediaItem(item)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val cause = ParserException.createForMalformedContainer(
+                "bad ebml",
+                null,
+            )
+            analyticsListener(service).onLoadError(
+                eventTime(),
+                LoadEventInfo(
+                    1L,
+                    DataSpec(videoUri),
+                    0L,
+                ),
+                MediaLoadData(C.DATA_TYPE_MEDIA),
+                cause,
+                false,
+            )
+            playbackListener(service).onPlayerError(
+                PlaybackException(
+                    "malformed",
+                    cause,
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                ),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val updated = checkNotNull(player.currentMediaItem)
+            assertEquals(
+                DecoderMode.HW_PLUS,
+                updated.mediaMetadata.videoDecoderMode,
+            )
+            assertTrue(updated.mediaMetadata.ffmpegExtraction)
+            assertTrue(updated.usesFfmpegExtractor)
+        }
+
+    @Test
+    fun sidecarSubtitleAndSidecarAudioErrorsDoNotForceVideoFallback() =
+        withSession { service, player ->
+            val videoUri = Uri.parse("file:///storage/emulated/0/Movies/healthy.mp4")
+            val subUri = Uri.parse("file:///storage/emulated/0/Movies/corrupt.srt")
+            val audioUri = Uri.parse("file:///storage/emulated/0/Movies/corrupt.mka")
+            val item = MediaItem.Builder()
+                .setMediaId(videoUri.toString())
+                .setUri(videoUri)
+                .setSubtitleConfigurations(
+                    listOf(
+                        MediaItem.SubtitleConfiguration.Builder(subUri)
+                            .setMimeType(MimeTypes.APPLICATION_SUBRIP)
+                            .build(),
+                    ),
+                )
+                .build()
+                .withExternalAudio(uris = listOf(audioUri))
+
+            player.setMediaItem(item)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val subError = ParserException.createForMalformedContainer(
+                "bad srt",
+                null,
+            )
+            analyticsListener(service).onLoadError(
+                eventTime(),
+                LoadEventInfo(
+                    1L,
+                    DataSpec(subUri),
+                    0L,
+                ),
+                MediaLoadData(C.DATA_TYPE_MEDIA),
+                subError,
+                false,
+            )
+            playbackListener(service).onPlayerError(
+                PlaybackException(
+                    "sub fail",
+                    subError,
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                ),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertFalse(checkNotNull(player.currentMediaItem).usesFfmpegExtractor)
+
+            val audioSidecarError = SidecarSourceException(
+                uri = audioUri,
+                cause = EOFException("truncated external audio"),
+            )
+            playbackListener(service).onPlayerError(
+                ExoPlaybackException.createForSource(
+                    audioSidecarError,
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                ),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertFalse(checkNotNull(player.currentMediaItem).usesFfmpegExtractor)
+        }
+
+    @Test
+    fun midPlaybackAndResumeFallbacksPreserveTargetPositionAcrossSourceReload() =
+        withSession { service, player ->
+            val videoUri = Uri.parse("file:///storage/emulated/0/Movies/midfail.mkv")
+            val item = MediaItem.Builder()
+                .setMediaId(videoUri.toString())
+                .setUri(videoUri)
+                .build()
+                .copy(positionMs = 1_500L)
+
+            player.setMediaItem(item)
+            shadowOf(Looper.getMainLooper()).idle()
+            player.seekTo(25_000L)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            playbackListener(service).onPlayerError(
+                ExoPlaybackException.createForSource(
+                    EOFException("truncated index"),
+                    PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                ),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertTrue(checkNotNull(player.currentMediaItem).usesFfmpegExtractor)
+            assertEquals(
+                25_000L,
+                player.currentPosition,
+            )
+
+            runBlocking { preferences.updatePlayerPreferences { it.copy(resume = Resume.YES) } }
+            val resumeItem = MediaItem.Builder()
+                .setMediaId("file:///storage/emulated/0/Movies/resume.mkv")
+                .setUri("file:///storage/emulated/0/Movies/resume.mkv")
+                .build()
+                .copy(positionMs = 2_500L)
+            player.setMediaItem(resumeItem)
+            shadowOf(Looper.getMainLooper()).idle()
+            player.seekTo(2_500L)
+            shadowOf(Looper.getMainLooper()).idle()
+            setField(
+                service,
+                "isMediaItemReady",
+                false,
+            )
+
+            playbackListener(service).onPlayerError(
+                PlaybackException(
+                    "bad container",
+                    null,
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                ),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertTrue(checkNotNull(player.currentMediaItem).usesFfmpegExtractor)
+            assertEquals(
+                2_500L,
+                player.currentPosition,
+            )
+        }
+
+    @Test
+    fun misnamedLocalProgressiveEnablesForceFfmpegWhileRemoteManifestStaysStandard() =
+        withSession { service, player ->
+            val localMisnamed = MediaItem.fromUri(
+                "file:///storage/emulated/0/Download/recording.m3u8",
+            )
+            player.setMediaItem(localMisnamed)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            playbackListener(service).onPlayerError(
+                PlaybackException(
+                    "not actually hls",
+                    ParserException.createForMalformedManifest(
+                        "invalid header",
+                        null,
+                    ),
+                    PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+                ),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val updatedLocal = checkNotNull(player.currentMediaItem)
+            assertTrue(updatedLocal.mediaMetadata.forceFfmpegExtraction)
+            assertTrue(updatedLocal.mediaMetadata.ffmpegExtraction)
+            assertTrue(updatedLocal.usesFfmpegExtractor)
+
+            val remoteHls = MediaItem.fromUri("https://example.test/live/stream.m3u8")
+            player.setMediaItem(remoteHls)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            playbackListener(service).onPlayerError(
+                PlaybackException(
+                    "broken remote hls",
+                    ParserException.createForMalformedManifest(
+                        "bad playlist",
+                        null,
+                    ),
+                    PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+                ),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val updatedRemote = checkNotNull(player.currentMediaItem)
+            assertFalse(updatedRemote.mediaMetadata.forceFfmpegExtraction)
+            assertFalse(updatedRemote.usesFfmpegExtractor)
+        }
+
+    @Test
+    fun audioTrackInitFailureFallsBackToFfmpegSoftwareAudio() = withSession { service, player ->
+        player.setMediaItem(
+            MediaItem.fromUri("file:///storage/emulated/0/Movies/eac3.mkv"),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        playbackListener(service).onPlayerError(
+            PlaybackException(
+                "audio track init failed",
+                null,
+                PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+            ),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(
+            DecoderMode.FFMPEG,
+            player.currentMediaItem?.mediaMetadata?.audioDecoderMode,
+        )
+        assertEquals(
+            DecoderRecoveryStatus.RECOVERING,
+            recoveryManager(service).state.status,
+        )
+    }
+
+    @Test
+    fun silentZeroTrackAndMissingProbedStreamRecoverSdrWhileProtectingHdrAndImages() =
+        withSession { service, player ->
+            player.setMediaItem(
+                MediaItem.fromUri("file:///storage/emulated/0/Movies/silent-zero.mkv"),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertFalse(
+                service.maybeFallbackOnSilentContainerFailure(
+                    Tracks.EMPTY,
+                    playbackState = Player.STATE_IDLE,
+                ),
+            )
+            assertTrue(
+                service.maybeFallbackOnSilentContainerFailure(
+                    Tracks.EMPTY,
+                    playbackState = Player.STATE_READY,
+                ),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(checkNotNull(player.currentMediaItem).usesFfmpegExtractor)
+            assertFalse(
+                service.maybeFallbackOnSilentContainerFailure(
+                    Tracks.EMPTY,
+                    playbackState = Player.STATE_READY,
+                ),
+            )
+
+            val videoGroup = Tracks.Group(
+                TrackGroup(
+                    Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).build(),
+                ),
+                false,
+                intArrayOf(C.FORMAT_HANDLED),
+                booleanArrayOf(true),
+            )
+            val videoOnlyTracks = Tracks(listOf(videoGroup))
+
+            player.setMediaItem(
+                MediaItem.fromUri("file:///storage/emulated/0/Movies/hdr.mp4"),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            setField(
+                service,
+                "probedStreamInfo",
+                ProbedStreamInfo(
+                    hasVideoStream = true,
+                    hasAudioStream = true,
+                    colorTransfer = C.COLOR_TRANSFER_ST2084,
+                    hasHdrStaticInfo = true,
+                ),
+            )
+            assertFalse(
+                service.maybeFallbackOnSilentContainerFailure(
+                    videoOnlyTracks,
+                    playbackState = Player.STATE_READY,
+                ),
+            )
+            assertFalse(checkNotNull(player.currentMediaItem).usesFfmpegExtractor)
+
+            player.setMediaItem(
+                MediaItem.fromUri("file:///storage/emulated/0/Movies/sdr-missing-audio.mp4"),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            setField(
+                service,
+                "probedStreamInfo",
+                ProbedStreamInfo(
+                    hasVideoStream = true,
+                    hasAudioStream = true,
+                    colorTransfer = C.COLOR_TRANSFER_SDR,
+                ),
+            )
+            assertTrue(
+                service.maybeFallbackOnSilentContainerFailure(
+                    videoOnlyTracks,
+                    playbackState = Player.STATE_READY,
+                ),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(checkNotNull(player.currentMediaItem).usesFfmpegExtractor)
+
+            val imageGroup = Tracks.Group(
+                TrackGroup(
+                    Format.Builder().setSampleMimeType(MimeTypes.IMAGE_JPEG).build(),
+                ),
+                false,
+                intArrayOf(C.FORMAT_HANDLED),
+                booleanArrayOf(true),
+            )
+            player.setMediaItem(
+                MediaItem.fromUri("file:///storage/emulated/0/Pictures/photo.jpg"),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(
+                service.maybeFallbackOnSilentContainerFailure(
+                    Tracks(listOf(imageGroup)),
+                    playbackState = Player.STATE_READY,
+                ),
+            )
+        }
+
+    @Test
+    fun programStreamDefaultsToFfmpegExtractionOnSetMediaItems() = withSession { service, _ ->
+        val vob = MediaItem.fromUri("file:///storage/emulated/0/Movies/VIDEO_TS.VOB")
+        val resolved = awaitFuture(
+            callback(service).onSetMediaItems(
+                session(service),
+                controllerInfo(),
+                mutableListOf(vob),
+                0,
+                0L,
+            ),
+        )
+        val resolvedItem = resolved.mediaItems.single()
+        assertTrue(resolvedItem.mediaMetadata.ffmpegExtraction)
+        assertTrue(resolvedItem.usesFfmpegExtractor)
+    }
+
+    private fun <T> awaitFuture(future: ListenableFuture<T>): T {
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (!future.isDone && System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        assertTrue(
+            "Future did not complete",
+            future.isDone,
+        )
+        return future.get()
+    }
+
+    private fun withSession(check: (PlayerService, Player) -> Unit) {
+        val controller = Robolectric.buildService(PlayerService::class.java).create()
+        val service = controller.get()
+        try {
+            check(
+                service,
+                session(service).player,
+            )
+        } finally {
+            controller.destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    private fun session(service: PlayerService): MediaSession =
+        PlayerService::class.java.getDeclaredField("mediaSession")
+            .apply { isAccessible = true }.get(service) as MediaSession
+
+    private fun callback(service: PlayerService): MediaSession.Callback =
+        PlayerService::class.java.getDeclaredField("mediaSessionCallback")
+            .apply { isAccessible = true }.get(service) as MediaSession.Callback
+
+    private fun playbackListener(service: PlayerService): Player.Listener =
+        PlayerService::class.java.getDeclaredField("playbackStateListener")
+            .apply { isAccessible = true }.get(service) as Player.Listener
+
+    private fun analyticsListener(service: PlayerService): AnalyticsListener =
+        PlayerService::class.java.getDeclaredField("decoderAnalyticsListener")
+            .apply { isAccessible = true }.get(service) as AnalyticsListener
+
+    private fun recoveryManager(service: PlayerService): DecoderRecoveryManager =
+        PlayerService::class.java.getDeclaredField("decoderRecoveryManager")
+            .apply { isAccessible = true }.get(service) as DecoderRecoveryManager
+
+    private fun setField(target: Any, name: String, value: Any?) {
+        PlayerService::class.java.getDeclaredField(name)
+            .apply { isAccessible = true }
+            .set(
+                target,
+                value,
+            )
+    }
+
+    private fun controllerInfo() = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+        "test",
+        0,
+        0,
+        0,
+        0,
+        true,
+        Bundle.EMPTY,
+        true,
+    )
+
+    private fun eventTime() = AnalyticsListener.EventTime(
+        0L,
+        Timeline.EMPTY,
+        0,
+        null,
+        0L,
+        Timeline.EMPTY,
+        0,
+        null,
+        0L,
+        0L,
+    )
+}

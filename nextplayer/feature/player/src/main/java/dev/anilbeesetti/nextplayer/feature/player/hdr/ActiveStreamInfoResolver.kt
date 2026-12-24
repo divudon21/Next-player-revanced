@@ -144,6 +144,8 @@ internal data class ProbedStreamInfo(
     val hasHdrStaticInfo: Boolean = false,
     val bitrateBps: Long? = null,
     val codecName: String? = null,
+    val hasVideoStream: Boolean = false,
+    val hasAudioStream: Boolean = false,
 )
 
 @OptIn(UnstableApi::class)

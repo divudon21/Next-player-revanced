@@ -84,7 +84,7 @@ class CompatibilityPlaybackTest {
                     decoderName.set(name)
                 }
             })
-            player.setVideoFrameMetadataListener { timeUs, _, _, _ -> renderedTimeUs.set(timeUs) }
+            player.addVideoFrameMetadataListener { timeUs, _, _, _ -> renderedTimeUs.set(timeUs) }
             player.setVideoSurface(surface)
             player.setMediaSource(
                 FfmpegMediaSourceFactory(

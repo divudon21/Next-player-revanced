@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionResult
@@ -329,6 +330,38 @@ class CompatibilityServiceTest {
                         DecoderMode.FFMPEG.name &&
                         player.currentMediaItem?.mediaMetadata?.ffmpegExtraction == true &&
                         player.playbackState == Player.STATE_READY && player.playerError == null
+                }
+                val subtitleFile = File(
+                    context.cacheDir,
+                    "header-program-stream.srt",
+                )
+                subtitleFile.writeText("1\n00:00:00,000 --> 00:00:02,000\nFallback subtitle\n")
+                try {
+                    onMain {
+                        player.setMediaItem(
+                            MediaItem.Builder()
+                                .setUri(uri)
+                                .setMediaId("sub-fallback:$uri")
+                                .setSubtitleConfigurations(
+                                    listOf(
+                                        MediaItem.SubtitleConfiguration.Builder(
+                                            Uri.fromFile(subtitleFile),
+                                        ).setMimeType(MimeTypes.APPLICATION_SUBRIP).build(),
+                                    ),
+                                )
+                                .build(),
+                        )
+                        player.prepare()
+                        player.play()
+                    }
+                    await("automatic HW+ fallback succeeds with attached subtitle") {
+                        player.currentMediaItem?.mediaMetadata?.videoDecoderMode ==
+                            DecoderMode.HW_PLUS &&
+                            player.currentMediaItem?.mediaMetadata?.ffmpegExtraction == true &&
+                            player.playbackState == Player.STATE_READY && player.playerError == null
+                    }
+                } finally {
+                    subtitleFile.delete()
                 }
             } finally {
                 onMain {

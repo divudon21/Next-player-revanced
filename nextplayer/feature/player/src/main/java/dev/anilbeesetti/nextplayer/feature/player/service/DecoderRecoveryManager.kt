@@ -55,6 +55,8 @@ internal class DecoderRecoveryManager {
         canTryHwPlus: Boolean = false,
         requestedMode: DecoderMode = mode,
         retrySoftwareReader: Boolean = false,
+        preferSoftware: Boolean = false,
+        forceFfmpegExtraction: Boolean = false,
         showConfirmation: Boolean = true,
     ): DecoderRetry? {
         val recovery = recoveryFor(trackType)
@@ -63,7 +65,7 @@ internal class DecoderRecoveryManager {
 
         val candidates = when (trackType) {
             DecoderTrackType.VIDEO -> listOfNotNull(
-                DecoderMode.FFMPEG.takeIf { retrySoftwareReader },
+                DecoderMode.FFMPEG.takeIf { retrySoftwareReader || preferSoftware },
                 recovery.lastWorkingMode?.takeUnless { it == DecoderMode.HW_PLUS && !canTryHwPlus },
                 when (failedMode) {
                     DecoderMode.HARDWARE -> DecoderMode.HW_PLUS.takeIf { canTryHwPlus }
@@ -90,8 +92,9 @@ internal class DecoderRecoveryManager {
         }
 
         val retry = DecoderRetry(
-            trackType,
-            fallbackMode,
+            trackType = trackType,
+            mode = fallbackMode,
+            forceFfmpegExtraction = forceFfmpegExtraction,
         )
         recovery.pendingRetry = retry
         if (recovery.requiresConfirmation && showConfirmation && !retrySoftwareReader) {
@@ -152,7 +155,11 @@ internal class DecoderRecoveryManager {
     }
 }
 
-internal data class DecoderRetry(val trackType: DecoderTrackType, val mode: DecoderMode)
+internal data class DecoderRetry(
+    val trackType: DecoderTrackType,
+    val mode: DecoderMode,
+    val forceFfmpegExtraction: Boolean = false,
+)
 
 private class TrackRecovery {
     var state = DecoderRecoveryState()
