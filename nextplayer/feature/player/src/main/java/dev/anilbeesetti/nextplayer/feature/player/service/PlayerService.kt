@@ -1791,10 +1791,7 @@ class PlayerService : MediaSessionService() {
         forceFfmpegExtraction = forceFfmpegExtraction || mediaMetadata.forceFfmpegExtraction,
     )
 
-    private fun reloadSource(
-        item: MediaItem,
-        positionOverrideMs: Long? = null,
-    ) {
+    private fun reloadSource(item: MediaItem, positionOverrideMs: Long? = null) {
         val player = mediaSession?.player ?: return
         pendingSourceReloadId = item.mediaId
         player.reloadCurrentMediaItem(

@@ -17,10 +17,11 @@ import androidx.media3.exoplayer.upstream.Allocator
 import dev.anilbeesetti.nextplayer.feature.player.extensions.externalAudio
 import java.io.IOException
 
-internal class SidecarSourceException(
-    val uri: Uri,
-    cause: Throwable,
-) : IOException("Sidecar source error for $uri", cause)
+internal class SidecarSourceException(val uri: Uri, cause: Throwable) :
+    IOException(
+        "Sidecar source error for $uri",
+        cause,
+    )
 
 @UnstableApi
 internal class ExternalAudioMediaSourceFactory(private val delegate: MediaSource.Factory) :
@@ -48,10 +49,8 @@ internal class ExternalAudioMediaSourceFactory(private val delegate: MediaSource
 }
 
 @UnstableApi
-private class SidecarMediaSource(
-    mediaSource: MediaSource,
-    private val uri: Uri,
-) : WrappingMediaSource(mediaSource) {
+private class SidecarMediaSource(mediaSource: MediaSource, private val uri: Uri) :
+    WrappingMediaSource(mediaSource) {
     override fun maybeThrowSourceInfoRefreshError() {
         try {
             super.maybeThrowSourceInfoRefreshError()
@@ -80,10 +79,8 @@ private class SidecarMediaSource(
 }
 
 @UnstableApi
-private class SidecarMediaPeriod(
-    val delegate: MediaPeriod,
-    private val uri: Uri,
-) : MediaPeriod by delegate,
+private class SidecarMediaPeriod(val delegate: MediaPeriod, private val uri: Uri) :
+    MediaPeriod by delegate,
     MediaPeriod.Callback {
     private var outerCallback: MediaPeriod.Callback? = null
 
@@ -149,10 +146,7 @@ private class SidecarMediaPeriod(
 }
 
 @UnstableApi
-private class SidecarSampleStream(
-    val delegate: SampleStream,
-    private val uri: Uri,
-) : SampleStream {
+private class SidecarSampleStream(val delegate: SampleStream, private val uri: Uri) : SampleStream {
     override fun isReady(): Boolean = delegate.isReady
 
     override fun maybeThrowError() {
