@@ -31,11 +31,13 @@ import dev.anilbeesetti.nextplayer.core.media.network.NetworkConnectionResolver
 import dev.anilbeesetti.nextplayer.core.media.network.datasource.NetworkSessions
 import dev.anilbeesetti.nextplayer.core.media.network.datasource.NextDataSourceFactory
 import dev.anilbeesetti.nextplayer.core.model.Resume
+import dev.anilbeesetti.nextplayer.feature.player.extensions.audioDecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.extensions.copy
 import dev.anilbeesetti.nextplayer.feature.player.extensions.ffmpegExtraction
 import dev.anilbeesetti.nextplayer.feature.player.extensions.forceFfmpegExtraction
 import dev.anilbeesetti.nextplayer.feature.player.extensions.positionMs
 import dev.anilbeesetti.nextplayer.feature.player.extensions.videoDecoderMode
+import dev.anilbeesetti.nextplayer.feature.player.extensions.withExternalAudio
 import dev.anilbeesetti.nextplayer.feature.player.hdr.ProbedStreamInfo
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderRecoveryStatus
@@ -118,7 +120,7 @@ class PlayerServiceFallbackTest {
                     ),
                 )
                 .build()
-                .copy(externalAudio = listOf(audioUri))
+                .withExternalAudio(uris = listOf(audioUri))
 
             player.setMediaItem(item)
             shadowOf(Looper.getMainLooper()).idle()
@@ -173,7 +175,7 @@ class PlayerServiceFallbackTest {
                     ),
                 )
                 .build()
-                .copy(externalAudio = listOf(audioUri))
+                .withExternalAudio(uris = listOf(audioUri))
 
             player.setMediaItem(item)
             shadowOf(Looper.getMainLooper()).idle()

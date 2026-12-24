@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
 import androidx.media3.exoplayer.upstream.Loader
 import dev.anilbeesetti.nextplayer.feature.player.extensions.copy
+import dev.anilbeesetti.nextplayer.feature.player.extensions.withExternalAudio
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegMediaSourceFactory
 import java.io.EOFException
@@ -75,7 +76,7 @@ class ApiMediaSourceFactoryTest {
                 ),
             )
             .build()
-            .copy(externalAudio = listOf(audioUri))
+            .withExternalAudio(uris = listOf(audioUri))
 
         assertTrue(
             item.hasPrimaryParserError(
@@ -278,7 +279,7 @@ class ApiMediaSourceFactoryTest {
         )
         assertFalse(
             MediaItem.fromUri("file:///storage/emulated/0/Movies/movie.mp4")
-                .copy(externalAudio = listOf(sidecarUri))
+                .withExternalAudio(uris = listOf(sidecarUri))
                 .hasPrimaryParserError(wrapped),
         )
         val externalFactory = ExternalAudioMediaSourceFactory(
@@ -289,7 +290,7 @@ class ApiMediaSourceFactoryTest {
         )
         val merged = externalFactory.createMediaSource(
             MediaItem.fromUri("file:///storage/emulated/0/Movies/movie.mp4")
-                .copy(externalAudio = listOf(sidecarUri)),
+                .withExternalAudio(uris = listOf(sidecarUri)),
         )
         assertTrue(merged is MergingMediaSource)
     }
