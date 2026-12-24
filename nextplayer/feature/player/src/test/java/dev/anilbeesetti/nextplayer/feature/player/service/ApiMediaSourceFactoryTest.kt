@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.drm.DrmSession.DrmSessionException
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
+import androidx.media3.exoplayer.source.WrappingMediaSource
 import androidx.media3.exoplayer.upstream.Loader
 import dev.anilbeesetti.nextplayer.feature.player.extensions.copy
 import dev.anilbeesetti.nextplayer.feature.player.extensions.withExternalAudio
@@ -242,24 +243,23 @@ class ApiMediaSourceFactoryTest {
             .build()
 
         val styledMediaSource = factory.createMediaSource(item)
-        assertTrue(styledMediaSource is MergingMediaSource)
+        assertTrue(styledMediaSource is WrappingMediaSource)
 
         embeddedStyles = false
         val plainMediaSource = factory.createMediaSource(item)
-        assertTrue(plainMediaSource is MergingMediaSource)
+        assertTrue(plainMediaSource is WrappingMediaSource)
 
-        val ffmpegSource = factory.createMediaSource(item.copy(ffmpegExtraction = true))
-        val expectedFfmpegType = FfmpegMediaSourceFactory(
+        val plainItem = MediaItem.fromUri("file:///storage/emulated/0/Movies/plain.mp4")
+        val ffmpegPlainSource = factory.createMediaSource(plainItem.copy(ffmpegExtraction = true))
+        val expectedPlainFfmpegType = FfmpegMediaSourceFactory(
             DataSource.Factory { DefaultDataSource.Factory(context).createDataSource() },
-        ).createMediaSource(item.copy(ffmpegExtraction = true))::class.java
+        ).createMediaSource(plainItem.copy(ffmpegExtraction = true))::class.java
         assertEquals(
-            expectedFfmpegType,
-            ffmpegSource::class.java,
+            expectedPlainFfmpegType,
+            ffmpegPlainSource::class.java,
         )
 
-        val plainProgressive = factory.createMediaSource(
-            MediaItem.fromUri("file:///storage/emulated/0/Movies/plain.mp4"),
-        )
+        val plainProgressive = factory.createMediaSource(plainItem)
         assertTrue(plainProgressive is ProgressiveMediaSource)
     }
 

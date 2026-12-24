@@ -213,6 +213,22 @@ internal fun MediaItem.hasPrimaryParserError(
         return false
     }
 
+    val playbackError = error as? PlaybackException
+    if (playbackError?.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ||
+        playbackError?.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED
+    ) {
+        return canForceFfmpegProgressiveFallback()
+    }
+
+    val isRemoteAdaptiveStream =
+        Util.inferContentType(
+            config.uri,
+            config.mimeType,
+        ) != C.CONTENT_TYPE_OTHER && !canForceFfmpegProgressiveFallback()
+    if (isRemoteAdaptiveStream) {
+        return false
+    }
+
     val parserError = causes.filterIsInstance<ParserException>().firstOrNull()
     if (parserError != null) {
         return when (parserError) {
@@ -228,15 +244,11 @@ internal fun MediaItem.hasPrimaryParserError(
         }
     }
 
-    val playbackError = error as? PlaybackException ?: return false
+    if (playbackError == null) return false
     return when (playbackError.errorCode) {
         PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
         PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
         -> true
-
-        PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
-        PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
-        -> canForceFfmpegProgressiveFallback()
 
         PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
         PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
