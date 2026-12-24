@@ -329,29 +329,29 @@ class PlayerServiceFallbackTest {
 
     @Test
     fun audioTrackInitFailureFallsBackToFfmpegSoftwareAudio() = withSession { service, player ->
-            player.setMediaItem(
-                MediaItem.fromUri("file:///storage/emulated/0/Movies/eac3.mkv"),
-            )
-            shadowOf(Looper.getMainLooper()).idle()
+        player.setMediaItem(
+            MediaItem.fromUri("file:///storage/emulated/0/Movies/eac3.mkv"),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
 
-            playbackListener(service).onPlayerError(
-                PlaybackException(
-                    "audio track init failed",
-                    null,
-                    PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
-                ),
-            )
-            shadowOf(Looper.getMainLooper()).idle()
+        playbackListener(service).onPlayerError(
+            PlaybackException(
+                "audio track init failed",
+                null,
+                PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+            ),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
 
-            assertEquals(
-                DecoderMode.FFMPEG,
-                player.currentMediaItem?.mediaMetadata?.audioDecoderMode,
-            )
-            assertEquals(
-                DecoderRecoveryStatus.RECOVERING,
-                recoveryManager(service).state.status,
-            )
-        }
+        assertEquals(
+            DecoderMode.FFMPEG,
+            player.currentMediaItem?.mediaMetadata?.audioDecoderMode,
+        )
+        assertEquals(
+            DecoderRecoveryStatus.RECOVERING,
+            recoveryManager(service).state.status,
+        )
+    }
 
     @Test
     fun silentZeroTrackAndMissingProbedStreamRecoverSdrWhileProtectingHdrAndImages() =
@@ -458,20 +458,20 @@ class PlayerServiceFallbackTest {
 
     @Test
     fun programStreamDefaultsToFfmpegExtractionOnSetMediaItems() = withSession { service, _ ->
-            val vob = MediaItem.fromUri("file:///storage/emulated/0/Movies/VIDEO_TS.VOB")
-            val resolved = awaitFuture(
-                callback(service).onSetMediaItems(
-                    session(service),
-                    controllerInfo(),
-                    mutableListOf(vob),
-                    0,
-                    0L,
-                ),
-            )
-            val resolvedItem = resolved.mediaItems.single()
-            assertTrue(resolvedItem.mediaMetadata.ffmpegExtraction)
-            assertTrue(resolvedItem.usesFfmpegExtractor)
-        }
+        val vob = MediaItem.fromUri("file:///storage/emulated/0/Movies/VIDEO_TS.VOB")
+        val resolved = awaitFuture(
+            callback(service).onSetMediaItems(
+                session(service),
+                controllerInfo(),
+                mutableListOf(vob),
+                0,
+                0L,
+            ),
+        )
+        val resolvedItem = resolved.mediaItems.single()
+        assertTrue(resolvedItem.mediaMetadata.ffmpegExtraction)
+        assertTrue(resolvedItem.usesFfmpegExtractor)
+    }
 
     private fun <T> awaitFuture(future: ListenableFuture<T>): T {
         val deadline = System.nanoTime() + 5_000_000_000L
