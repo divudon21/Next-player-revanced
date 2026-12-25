@@ -35,6 +35,7 @@ private const val MEDIA_METADATA_SUBTITLE_TRACK_INDEX_KEY = "subtitle_track_inde
 private const val MEDIA_METADATA_VIDEO_ZOOM_KEY = "media_metadata_video_zoom"
 private const val MEDIA_METADATA_SUBTITLE_DELAY_KEY = "media_metadata_subtitle_delay"
 private const val MEDIA_METADATA_SUBTITLE_SPEED_KEY = "media_metadata_subtitle_speed"
+private const val MEDIA_METADATA_AUDIO_DELAY_KEY = "media_metadata_audio_delay"
 private const val MEDIA_METADATA_VIDEO_DECODER_MODE_KEY = "media_metadata_video_decoder_mode"
 private const val MEDIA_METADATA_AUDIO_DECODER_MODE_KEY = "media_metadata_audio_decoder_mode"
 private const val MEDIA_METADATA_FFMPEG_EXTRACTION_KEY = "media_metadata_ffmpeg_extraction"
@@ -48,6 +49,7 @@ private fun Bundle.setExtras(
     subtitleTrackIndex: Int?,
     subtitleDelayMilliseconds: Long? = null,
     subtitleSpeed: Float? = null,
+    audioDelayMilliseconds: Long? = null,
     videoDecoderMode: DecoderMode? = null,
     audioDecoderMode: DecoderMode? = null,
     ffmpegExtraction: Boolean? = null,
@@ -89,6 +91,12 @@ private fun Bundle.setExtras(
             it,
         )
     }
+    audioDelayMilliseconds?.let {
+        putLong(
+            MEDIA_METADATA_AUDIO_DELAY_KEY,
+            it,
+        )
+    }
     videoDecoderMode?.let {
         putString(
             MEDIA_METADATA_VIDEO_DECODER_MODE_KEY,
@@ -122,6 +130,7 @@ fun MediaMetadata.Builder.setExtras(
     subtitleTrackIndex: Int? = null,
     subtitleDelayMilliseconds: Long? = null,
     subtitleSpeed: Float? = null,
+    audioDelayMilliseconds: Long? = null,
     videoDecoderMode: DecoderMode? = null,
     audioDecoderMode: DecoderMode? = null,
     ffmpegExtraction: Boolean? = null,
@@ -134,6 +143,7 @@ fun MediaMetadata.Builder.setExtras(
         subtitleTrackIndex = subtitleTrackIndex,
         subtitleDelayMilliseconds = subtitleDelayMilliseconds,
         subtitleSpeed = subtitleSpeed,
+        audioDelayMilliseconds = audioDelayMilliseconds,
         videoDecoderMode = videoDecoderMode,
         audioDecoderMode = audioDecoderMode,
         ffmpegExtraction = ffmpegExtraction,
@@ -177,6 +187,12 @@ val MediaMetadata.subtitleSpeed: Float?
             .takeIf { containsKey(MEDIA_METADATA_SUBTITLE_SPEED_KEY) }
     }
 
+val MediaMetadata.audioDelayMilliseconds: Long?
+    get() = extras?.run {
+        getLong(MEDIA_METADATA_AUDIO_DELAY_KEY)
+            .takeIf { containsKey(MEDIA_METADATA_AUDIO_DELAY_KEY) }
+    }
+
 val MediaMetadata.videoDecoderMode: DecoderMode?
     get() = extras?.decoderMode(key = MEDIA_METADATA_VIDEO_DECODER_MODE_KEY)
 
@@ -191,6 +207,7 @@ fun MediaItem.copy(
     subtitleTrackIndex: Int? = this.mediaMetadata.subtitleTrackIndex,
     subtitleDelayMilliseconds: Long? = this.mediaMetadata.subtitleDelayMilliseconds,
     subtitleSpeed: Float? = this.mediaMetadata.subtitleSpeed,
+    audioDelayMilliseconds: Long? = this.mediaMetadata.audioDelayMilliseconds,
     videoDecoderMode: DecoderMode? = this.mediaMetadata.videoDecoderMode,
     audioDecoderMode: DecoderMode? = this.mediaMetadata.audioDecoderMode,
     ffmpegExtraction: Boolean = this.mediaMetadata.ffmpegExtraction,
@@ -206,6 +223,7 @@ fun MediaItem.copy(
                 subtitleTrackIndex = subtitleTrackIndex,
                 subtitleDelayMilliseconds = subtitleDelayMilliseconds,
                 subtitleSpeed = subtitleSpeed,
+                audioDelayMilliseconds = audioDelayMilliseconds,
                 videoDecoderMode = videoDecoderMode,
                 audioDecoderMode = audioDecoderMode,
                 ffmpegExtraction = ffmpegExtraction,

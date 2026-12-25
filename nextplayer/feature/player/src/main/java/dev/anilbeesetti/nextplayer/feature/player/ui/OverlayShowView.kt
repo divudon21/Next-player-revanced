@@ -12,6 +12,7 @@ import dev.anilbeesetti.nextplayer.core.model.VideoContentScale
 import dev.anilbeesetti.nextplayer.feature.player.extensions.noRippleClickable
 import dev.anilbeesetti.nextplayer.feature.player.model.ActiveStreamInfo
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
+import dev.anilbeesetti.nextplayer.feature.player.state.AudioOptionsEvent
 import dev.anilbeesetti.nextplayer.feature.player.state.SubtitleOptionsEvent
 
 @Composable
@@ -31,6 +32,7 @@ fun BoxScope.OverlayShowView(
     onAudioDecoderModeSelected: (DecoderMode) -> Unit = {},
     onSelectSubtitleClick: () -> Unit = {},
     onSelectAudioClick: () -> Unit = {},
+    onAudioOptionEvent: (AudioOptionsEvent) -> Unit = {},
     onSubtitleOptionEvent: (SubtitleOptionsEvent) -> Unit = {},
     onVideoContentScaleChanged: (VideoContentScale) -> Unit = {},
 ) {
@@ -50,6 +52,7 @@ fun BoxScope.OverlayShowView(
         show = overlayView == OverlayView.AUDIO_SELECTOR,
         player = player,
         onSelectAudioClick = onSelectAudioClick,
+        onEvent = onAudioOptionEvent,
         onDismiss = onDismiss,
     )
 

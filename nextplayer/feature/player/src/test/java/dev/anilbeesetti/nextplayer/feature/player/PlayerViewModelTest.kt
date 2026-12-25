@@ -1,6 +1,8 @@
 package dev.anilbeesetti.nextplayer.feature.player
 
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import dev.anilbeesetti.nextplayer.core.data.repository.MediaRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakeMediaRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakePreferencesRepository
 import dev.anilbeesetti.nextplayer.core.domain.GetSortedPlaylistUseCase
@@ -9,6 +11,7 @@ import dev.anilbeesetti.nextplayer.core.model.MediaInfo
 import dev.anilbeesetti.nextplayer.core.model.Video
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderServiceState
+import dev.anilbeesetti.nextplayer.feature.player.state.AudioOptionsEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -33,7 +36,13 @@ import org.robolectric.RuntimeEnvironment
 class PlayerViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val preferences = FakePreferencesRepository()
-    private val mediaRepository = FakeMediaRepository()
+    private val updatedAudioDelays = mutableListOf<Pair<String, Long>>()
+    private val fakeDelegate = FakeMediaRepository()
+    private val mediaRepository = object : MediaRepository by fakeDelegate {
+        override suspend fun updateAudioDelay(uri: String, delay: Long) {
+            updatedAudioDelays += uri to delay
+        }
+    }
     private lateinit var viewModel: PlayerViewModel
 
     @Before
@@ -149,7 +158,7 @@ class PlayerViewModelTest {
                     format = "Matroska",
                 ),
             )
-            mediaRepository.mediaInfoByUri["content://media/1"] = infoA
+            fakeDelegate.mediaInfoByUri["content://media/1"] = infoA
 
             viewModel.onAction(PlayerAction.LoadMediaInfo(uri = "content://media/1"))
             runCurrent()
@@ -161,5 +170,29 @@ class PlayerViewModelTest {
             viewModel.onAction(PlayerAction.LoadMediaInfo(uri = "content://media/2"))
             runCurrent()
             assertNull(viewModel.state.value.mediaInfo)
+        }
+
+    @Test
+    fun `audio delay option event persists delay for the media item`() =
+        runTest(context = dispatcher) {
+            val mediaItem = MediaItem.Builder()
+                .setMediaId("content://media/42")
+                .setUri("content://media/42")
+                .build()
+
+            viewModel.onAction(
+                PlayerAction.OnAudioOptionEvent(
+                    event = AudioOptionsEvent.DelayChanged(
+                        mediaItem = mediaItem,
+                        delay = -450L,
+                    ),
+                ),
+            )
+            runCurrent()
+
+            assertEquals(
+                listOf("content://media/42" to -450L),
+                updatedAudioDelays,
+            )
         }
 }

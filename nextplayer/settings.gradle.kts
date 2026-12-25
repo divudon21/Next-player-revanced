@@ -14,9 +14,15 @@ dependencyResolutionManagement {
     }
 }
 
-// Opt in with -PnextlibPath=../nextlib to test unpublished decoder changes.
-providers.gradleProperty("nextlibPath").orNull?.let { nextlibPath ->
-    includeBuild(nextlibPath) {
+// Auto-use the vendored ../nextlib checkout when present; pass -PnextlibPath= to opt out.
+val configuredNextlibPath = providers.gradleProperty("nextlibPath").orNull
+val nextlibPath = when {
+    configuredNextlibPath == null -> "../nextlib".takeIf { file(it).isDirectory }
+    configuredNextlibPath.isNotBlank() -> configuredNextlibPath
+    else -> null
+}
+nextlibPath?.let { path ->
+    includeBuild(path) {
         dependencySubstitution {
             substitute(
                 module("io.github.anilbeesetti:nextlib-media3ext"),

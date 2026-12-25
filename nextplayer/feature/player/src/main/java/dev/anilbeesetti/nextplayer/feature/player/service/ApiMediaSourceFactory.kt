@@ -73,6 +73,7 @@ internal class ApiMediaSourceFactory(
                 } else {
                     SubtitleRenderingMode.MEDIA3
                 },
+                strictHdrExtraction = mediaItem.videoDecoderBackend != DecoderMode.FFMPEG,
             )
         }
         val factory = DefaultMediaSourceFactory(

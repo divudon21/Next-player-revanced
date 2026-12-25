@@ -69,6 +69,7 @@ import dev.anilbeesetti.nextplayer.feature.player.PlayerActivity
 import dev.anilbeesetti.nextplayer.feature.player.R
 import dev.anilbeesetti.nextplayer.feature.player.extensions.addAdditionalSubtitleConfiguration
 import dev.anilbeesetti.nextplayer.feature.player.extensions.audioDecoderMode
+import dev.anilbeesetti.nextplayer.feature.player.extensions.audioDelayMilliseconds
 import dev.anilbeesetti.nextplayer.feature.player.extensions.audioTrackIndex
 import dev.anilbeesetti.nextplayer.feature.player.extensions.copy
 import dev.anilbeesetti.nextplayer.feature.player.extensions.externalAudio
@@ -110,6 +111,7 @@ import dev.anilbeesetti.nextplayer.feature.player.utils.isExplicitPlaylistItem
 import dev.anilbeesetti.nextplayer.feature.player.utils.withRestoredStreamConfiguration
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderManager
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
+import io.github.anilbeesetti.nextlib.media3ext.renderer.audioDelayMilliseconds
 import io.github.anilbeesetti.nextlib.media3ext.renderer.subtitleDelayMilliseconds
 import io.github.anilbeesetti.nextlib.media3ext.renderer.subtitleSpeed
 import io.github.anilbeesetti.nextlib.mediainfo.MediaInfoBuilder
@@ -341,6 +343,8 @@ class PlayerService : MediaSessionService() {
             loadArtworkForCurrentMediaItem()
             mediaItem?.mediaMetadata?.let { metadata ->
                 mediaSession?.player?.run {
+                    playerSpecificAudioDelayMilliseconds =
+                        metadata.audioDelayMilliseconds ?: 0L
                     playerSpecificSubtitleDelayMilliseconds =
                         metadata.subtitleDelayMilliseconds ?: 0L
                     playerSpecificSubtitleSpeed = metadata.subtitleSpeed ?: 1f
@@ -561,7 +565,12 @@ class PlayerService : MediaSessionService() {
                 else -> null
             }
             val rejectedFfmpegReader = primaryParserError && item?.usesFfmpegExtractor == true
-            if (rejectedFfmpegReader) ffmpegReaderFailed = true
+            val hwPlusHdrRejected = rejectedFfmpegReader &&
+                item?.videoDecoderBackend == DecoderMode.HW_PLUS &&
+                causes.any {
+                    it.message?.contains(FFMPEG_HDR_REJECTION_MESSAGE) == true
+                }
+            if (rejectedFfmpegReader && !hwPlusHdrRejected) ffmpegReaderFailed = true
             if (trackType == null) {
                 decoderRecoveryManager.onNonDecoderError()
                 publishDecoderState()
@@ -1003,6 +1012,36 @@ class PlayerService : MediaSessionService() {
                     return@future SessionResult(SessionResult.RESULT_SUCCESS)
                 }
 
+                CustomCommands.GET_AUDIO_DELAY -> {
+                    val audioDelay =
+                        mediaSession?.player?.playerSpecificAudioDelayMilliseconds ?: 0L
+                    return@future SessionResult(
+                        SessionResult.RESULT_SUCCESS,
+                        Bundle().apply {
+                            putLong(
+                                CustomCommands.AUDIO_DELAY_KEY,
+                                audioDelay,
+                            )
+                        },
+                    )
+                }
+
+                CustomCommands.SET_AUDIO_DELAY -> {
+                    val audioDelay = args.getLong(CustomCommands.AUDIO_DELAY_KEY)
+                    mediaSession?.player?.run {
+                        playerSpecificAudioDelayMilliseconds = audioDelay
+                        currentMediaItem?.let { item ->
+                            if (item.mediaMetadata.audioDelayMilliseconds != audioDelay) {
+                                replaceMediaItem(
+                                    currentMediaItemIndex,
+                                    item.copy(audioDelayMilliseconds = audioDelay),
+                                )
+                            }
+                        }
+                    }
+                    return@future SessionResult(SessionResult.RESULT_SUCCESS)
+                }
+
                 CustomCommands.START_BACKGROUND_PLAYBACK -> {
                     return@future startBackgroundPlayback(
                         session,
@@ -1388,6 +1427,9 @@ class PlayerService : MediaSessionService() {
                         ?: videoState?.subtitleDelayMilliseconds
                 val subtitleSpeed =
                     mediaItem.mediaMetadata.subtitleSpeed ?: videoState?.subtitleSpeed
+                val audioDelay =
+                    mediaItem.mediaMetadata.audioDelayMilliseconds
+                        ?: videoState?.audioDelayMilliseconds
                 val preferProgramStreamReader = mediaItem.prefersProgramStreamReader()
 
                 mediaItem.buildUpon().apply {
@@ -1405,6 +1447,7 @@ class PlayerService : MediaSessionService() {
                                 subtitleTrackIndex = subtitleTrackIndex,
                                 subtitleDelayMilliseconds = subtitleDelay,
                                 subtitleSpeed = subtitleSpeed,
+                                audioDelayMilliseconds = audioDelay,
                                 videoDecoderMode = mediaItem.mediaMetadata.videoDecoderMode,
                                 audioDecoderMode = mediaItem.mediaMetadata.audioDecoderMode,
                                 ffmpegExtraction = mediaItem.mediaMetadata.ffmpegExtraction ||
@@ -1570,14 +1613,20 @@ class PlayerService : MediaSessionService() {
     }
 
     private fun handleUnsupportedTracks(tracks: Tracks) {
-        handleUnsupportedTrack(
-            tracks = tracks,
-            DecoderTrackType.VIDEO,
-        )
-        handleUnsupportedTrack(
-            tracks = tracks,
-            DecoderTrackType.AUDIO,
-        )
+        if (handleUnsupportedTrack(
+                tracks = tracks,
+                trackType = DecoderTrackType.VIDEO,
+            )
+        ) {
+            return
+        }
+        if (handleUnsupportedTrack(
+                tracks = tracks,
+                trackType = DecoderTrackType.AUDIO,
+            )
+        ) {
+            return
+        }
         maybeFallbackOnSilentContainerFailure(tracks)
     }
 
@@ -1588,7 +1637,11 @@ class PlayerService : MediaSessionService() {
         val player = mediaSession?.player ?: return false
         val item = player.currentMediaItem ?: return false
         if (silentFallbackAttempted || ffmpegReaderFailed || item.usesFfmpegExtractor) return false
-        if (item.videoDecoderBackend != DecoderMode.HARDWARE) return false
+        if (item.videoDecoderBackend != DecoderMode.HARDWARE &&
+            item.videoDecoderBackend != DecoderMode.FFMPEG
+        ) {
+            return false
+        }
         if (!item.copy(videoDecoderMode = DecoderMode.HW_PLUS).usesFfmpegExtractor) return false
         if (item.isTextOrImageOnlyMediaItem(tracks)) return false
 
@@ -1603,11 +1656,15 @@ class PlayerService : MediaSessionService() {
             videoGroups == 0 && audioGroups == 0 && unmappedVideo == 0 && unmappedAudio == 0
 
         val probe = probedStreamInfo
+        val allowMissingProbedFallback = item.videoDecoderBackend == DecoderMode.FFMPEG ||
+            (
+                (item.mediaMetadata.videoDecoderMode ?: DecoderMode.AUTO) == DecoderMode.AUTO &&
+                    !isActiveHdrVideo(player)
+                )
         val missingProbedStream = playbackState == Player.STATE_READY &&
-            (item.mediaMetadata.videoDecoderMode ?: DecoderMode.AUTO) == DecoderMode.AUTO &&
+            allowMissingProbedFallback &&
             item.mediaMetadata.externalAudio.isEmpty() &&
             probe != null &&
-            !isActiveHdrVideo(player) &&
             (
                 (probe.hasAudioStream && audioGroups == 0 && unmappedAudio == 0) ||
                     (probe.hasVideoStream && videoGroups == 0 && unmappedVideo == 0)
@@ -1620,10 +1677,26 @@ class PlayerService : MediaSessionService() {
             message = "Triggering FFmpeg fallback for silent container mismatch " +
                 "(zeroMediaTracks=$zeroMediaTracks, missingProbedStream=$missingProbedStream)",
         )
-        handleDecoderFailure(
-            trackType = DecoderTrackType.VIDEO,
-            initializing = !isMediaItemReady,
-        )
+        if (item.videoDecoderBackend == DecoderMode.FFMPEG) {
+            val targetPositionMs = resolveFallbackPositionMs(
+                player = player,
+                item = item,
+            )
+            if (player.playbackState != Player.STATE_IDLE) {
+                player.stop()
+            }
+            reloadSource(
+                item = item.copy(ffmpegExtraction = true),
+                positionOverrideMs = targetPositionMs,
+            )
+            player.prepare()
+            publishDecoderState()
+        } else {
+            handleDecoderFailure(
+                trackType = DecoderTrackType.VIDEO,
+                initializing = !isMediaItemReady,
+            )
+        }
         return true
     }
 
@@ -1646,14 +1719,15 @@ class PlayerService : MediaSessionService() {
             mimeType == MimeTypes.APPLICATION_TTML
     }
 
-    private fun handleUnsupportedTrack(tracks: Tracks, trackType: DecoderTrackType) {
+    private fun handleUnsupportedTrack(tracks: Tracks, trackType: DecoderTrackType): Boolean {
         val mediaTrackType = trackType.mediaTrackType
         val groups = tracks.groups.filter { it.type == mediaTrackType }
         val hasTrack =
             groups.isNotEmpty() || trackSelector.unmappedTrackCount(trackType = mediaTrackType) > 0
-        if (!hasTrack || groups.any { it.isSupported(true) }) return
+        if (!hasTrack || groups.any { it.isSupported(true) }) return false
 
         handleDecoderFailure(trackType = trackType)
+        return true
     }
 
     private fun handleDecoderFailure(
@@ -1695,7 +1769,7 @@ class PlayerService : MediaSessionService() {
         )
         publishDecoderState()
         if (retry == null) return
-        serviceScope.launch { retryDecoderWith(retry) }
+        retryDecoderWith(retry)
     }
 
     private fun selectDecoder(
@@ -1955,6 +2029,8 @@ internal fun createPlayerLoadControl(backBufferDurationSeconds: Int): DefaultLoa
 private const val MILLIS_PER_SECOND = 1_000
 private const val DECODER_RESTART_WINDOW_MS = 5_000L
 private const val DECODER_LOG_TAG = "Decoder"
+private const val FFMPEG_HDR_REJECTION_MESSAGE =
+    "HDR metadata is not supported by FFmpeg extraction; use HW"
 private const val MAX_SESSION_ARTWORK_SIZE = 500
 
 @get:UnstableApi
@@ -1968,6 +2044,20 @@ private var Player.playerSpecificSkipSilenceEnabled: Boolean
     set(value) {
         when (this) {
             is ExoPlayer -> this.skipSilenceEnabled = value
+        }
+    }
+
+@get:UnstableApi
+@set:UnstableApi
+private var Player.playerSpecificAudioDelayMilliseconds: Long
+    @OptIn(UnstableApi::class)
+    get() = when (this) {
+        is ExoPlayer -> this.audioDelayMilliseconds
+        else -> 0L
+    }
+    set(value) {
+        when (this) {
+            is ExoPlayer -> this.audioDelayMilliseconds = value
         }
     }
 

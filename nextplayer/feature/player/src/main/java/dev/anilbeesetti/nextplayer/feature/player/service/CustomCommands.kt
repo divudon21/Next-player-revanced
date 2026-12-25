@@ -24,6 +24,8 @@ enum class CustomCommands(val customAction: String) {
     SET_SUBTITLE_DELAY(customAction = "SET_SUBTITLE_DELAY"),
     GET_SUBTITLE_SPEED(customAction = "GET_SUBTITLE_SPEED"),
     SET_SUBTITLE_SPEED(customAction = "SET_SUBTITLE_SPEED"),
+    GET_AUDIO_DELAY(customAction = "GET_AUDIO_DELAY"),
+    SET_AUDIO_DELAY(customAction = "SET_AUDIO_DELAY"),
     STOP_PLAYER_SESSION(customAction = "STOP_PLAYER_SESSION"),
     START_BACKGROUND_PLAYBACK(customAction = "START_BACKGROUND_PLAYBACK"),
     IS_LOUDNESS_GAIN_SUPPORTED(customAction = "IS_LOUDNESS_GAIN_SUPPORTED"),
@@ -58,6 +60,7 @@ enum class CustomCommands(val customAction: String) {
         const val IS_SCRUBBING_MODE_ENABLED_KEY = "is_scrubbing_mode_enabled"
         const val SUBTITLE_DELAY_KEY = "subtitle_delay"
         const val SUBTITLE_SPEED_KEY = "subtitle_speed"
+        const val AUDIO_DELAY_KEY = "audio_delay"
         const val LOUDNESS_GAIN_KEY = "loudness_gain"
         const val IS_LOUDNESS_GAIN_SUPPORTED_KEY = "is_loudness_gain_supported"
         const val VIDEO_DECODER_MODE_KEY = "video_decoder_mode"
@@ -179,6 +182,30 @@ suspend fun MediaController.getSubtitleSpeed(): Float {
     return result.await().extras.getFloat(
         CustomCommands.SUBTITLE_SPEED_KEY,
         1f,
+    )
+}
+
+suspend fun MediaController.setAudioDelayMilliseconds(delayMillis: Long) {
+    val args = Bundle().apply {
+        putLong(
+            CustomCommands.AUDIO_DELAY_KEY,
+            delayMillis,
+        )
+    }
+    sendCustomCommand(
+        CustomCommands.SET_AUDIO_DELAY.sessionCommand,
+        args,
+    ).await()
+}
+
+suspend fun MediaController.getAudioDelayMilliseconds(): Long {
+    val result = sendCustomCommand(
+        CustomCommands.GET_AUDIO_DELAY.sessionCommand,
+        Bundle.EMPTY,
+    )
+    return result.await().extras.getLong(
+        CustomCommands.AUDIO_DELAY_KEY,
+        0L,
     )
 }
 

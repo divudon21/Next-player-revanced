@@ -311,6 +311,55 @@ class MediaDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migrate14To15_preservesPlaybackAndAddsDefaultAudioDelay() {
+        helper.createDatabase(
+            name = "audio-delay-migration",
+            version = 14,
+        ).apply {
+            execSQL(
+                """
+                INSERT INTO media_state (
+                    uri, playback_position, external_subs, external_audio,
+                    video_scale, subtitle_delay, subtitle_speed
+                ) VALUES (
+                    'content://media/video/1', 12345, '', '', 1.0, 250, 1.0
+                )
+                """.trimIndent(),
+            )
+            close()
+        }
+        helper.runMigrationsAndValidate(
+            name = "audio-delay-migration",
+            version = 15,
+            validateDroppedTables = true,
+            MediaDatabase.MIGRATION_14_15,
+        ).use { db ->
+            db.query(
+                query = "SELECT playback_position, subtitle_delay, audio_delay FROM media_state " +
+                    "WHERE uri = 'content://media/video/1'",
+            ).use { cursor ->
+                assertEquals(
+                    1,
+                    cursor.count,
+                )
+                check(cursor.moveToFirst())
+                assertEquals(
+                    12345L,
+                    cursor.getLong(0),
+                )
+                assertEquals(
+                    250L,
+                    cursor.getLong(1),
+                )
+                assertEquals(
+                    0L,
+                    cursor.getLong(2),
+                )
+            }
+        }
+    }
+
     private companion object {
         const val TEST_DB = "migration-test"
     }
