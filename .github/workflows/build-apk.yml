@@ -63,7 +63,8 @@ jobs:
       - name: Install required SDK components
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-37" "build-tools;37.0.0" "platform-tools" "ndk;25.2.9519653" "cmake;3.22.1"
+          sdkmanager "platforms;android-37" "build-tools;37.0.0" "platform-tools" || true
+          sdkmanager "ndk;25.2.9519653" "cmake;3.22.1"
           sdkmanager --list_installed 2>/dev/null | head -25 || true
 
       - name: Install native build tools
@@ -173,7 +174,17 @@ jobs:
         working-directory: nextlib
         run: |
           chmod +x gradlew
-          ./gradlew test assembleRelease --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+          set +e
+          ./gradlew test assembleRelease --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/nextlib.log 2>&1
+          STATUS=$?
+          cat /tmp/nextlib.log
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            (grep -E "^e: |FAILED|ERROR:|FAILURE:|^\* What went wrong:|Caused by:|> " /tmp/nextlib.log || tail -n 20 /tmp/nextlib.log) | tail -n 10 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$STATUS"
+          fi
           python3 ffmpeg/test_native_package.py
 
       - name: Run ktlintCheck
@@ -210,12 +221,32 @@ jobs:
       - name: Compile androidTest sources
         working-directory: nextplayer
         run: |
-          ./gradlew :app:compileDebugAndroidTestKotlin :core:database:compileDebugAndroidTestKotlin -PnextlibPath=../nextlib --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+          set +e
+          ./gradlew :app:compileDebugAndroidTestKotlin :core:database:compileDebugAndroidTestKotlin -PnextlibPath=../nextlib --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/androidtest.log 2>&1
+          STATUS=$?
+          cat /tmp/androidtest.log
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            (grep -E "^e: |FAILURE:|^\* What went wrong:|> " /tmp/androidtest.log || tail -n 20 /tmp/androidtest.log) | tail -n 10 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$STATUS"
+          fi
 
       - name: Build APKs (arm64-v8a, armeabi-v7a, x86_64, universal)
         working-directory: nextplayer
         run: |
-          ./gradlew :app:assembleRelease-with-debug-signing -PnextlibPath=../nextlib --stacktrace --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+          set +e
+          ./gradlew :app:assembleRelease-with-debug-signing -PnextlibPath=../nextlib --stacktrace --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/assemble.log 2>&1
+          STATUS=$?
+          cat /tmp/assemble.log
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            (grep -E "^e: |FAILURE:|^\* What went wrong:|Caused by:|> " /tmp/assemble.log || tail -n 20 /tmp/assemble.log) | tail -n 10 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$STATUS"
+          fi
 
       - name: Collect APKs
         run: |
