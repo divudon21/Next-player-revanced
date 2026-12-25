@@ -56,10 +56,7 @@ class YoutubeStreamRepository(private val resolver: YoutubeMediaResolver) {
         }
     }
 
-    suspend fun resolve(
-        rawUrl: String,
-        forceRefresh: Boolean = false,
-    ): ResolvedYoutubePlayback {
+    suspend fun resolve(rawUrl: String, forceRefresh: Boolean = false): ResolvedYoutubePlayback {
         val target = resolveVideoTarget(rawUrl)
             ?: throw YoutubeErrorMapper.map(
                 IllegalArgumentException("Invalid YouTube URL: $rawUrl"),
@@ -145,6 +142,7 @@ class YoutubeStreamRepository(private val resolver: YoutubeMediaResolver) {
     private fun resolveVideoTarget(rawUrl: String): YoutubeTarget.Video? =
         when (val parsed = YoutubeUrlParser.parse(rawUrl)) {
             is YoutubeTarget.Video -> parsed
+
             is YoutubeTarget.Playlist -> parsed.seedVideoId?.let { videoId ->
                 YoutubeTarget.Video(
                     videoId = videoId,
@@ -179,10 +177,7 @@ class YoutubeStreamRepository(private val resolver: YoutubeMediaResolver) {
         }
     }
 
-    private fun putCacheLocked(
-        key: String,
-        playback: ResolvedYoutubePlayback,
-    ) {
+    private fun putCacheLocked(key: String, playback: ResolvedYoutubePlayback) {
         val nowEpochMs = epochClockMs()
         val nowElapsedMs = elapsedClockMs()
         val urlRemainingMs = playback.expiresAtEpochMs?.let { expiresEpochMs ->

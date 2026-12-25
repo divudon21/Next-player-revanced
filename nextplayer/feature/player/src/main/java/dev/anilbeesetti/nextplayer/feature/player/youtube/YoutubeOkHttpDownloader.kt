@@ -14,9 +14,7 @@ import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 
-class YoutubeOkHttpDownloader private constructor(
-    builder: OkHttpClient.Builder,
-) : Downloader() {
+class YoutubeOkHttpDownloader private constructor(builder: OkHttpClient.Builder) : Downloader() {
 
     private val client: OkHttpClient = builder
         .followRedirects(true)
@@ -124,10 +122,9 @@ class YoutubeOkHttpDownloader private constructor(
                 instance = it
             }
 
-        fun getInstance(): YoutubeOkHttpDownloader =
-            instance ?: synchronized(this) {
-                instance ?: init()
-            }
+        fun getInstance(): YoutubeOkHttpDownloader = instance ?: synchronized(this) {
+            instance ?: init()
+        }
     }
 }
 

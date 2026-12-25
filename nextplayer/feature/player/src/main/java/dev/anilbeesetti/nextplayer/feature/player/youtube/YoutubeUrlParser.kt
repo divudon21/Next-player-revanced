@@ -131,11 +131,11 @@ object YoutubeUrlParser {
         }
 
         val listId = queryParams["list"]?.takeIf { PLAYLIST_ID_REGEX.matches(it) }
-        if (listId != null && shouldTreatAsPlaylist(
-                host = host,
-                pathSegments = pathSegments,
-            )
-        ) {
+        val isPlaylist = shouldTreatAsPlaylist(
+            host = host,
+            pathSegments = pathSegments,
+        )
+        if (listId != null && isPlaylist) {
             return YoutubeTarget.Playlist(
                 listId = listId,
                 canonicalPlaylistUrl = canonicalPlaylistUrl(
@@ -177,11 +177,7 @@ object YoutubeUrlParser {
         return FALLBACK_STREAM_REGEX.find(text)?.value?.let(::cleanUrlCandidate)
     }
 
-    private fun parseVndYoutubeUri(
-        uri: URI,
-        rawUrl: String,
-        depth: Int,
-    ): YoutubeTarget? {
+    private fun parseVndYoutubeUri(uri: URI, rawUrl: String, depth: Int): YoutubeTarget? {
         val ssp = uri.rawSchemeSpecificPart.orEmpty()
         if (ssp.startsWith("//")) {
             val withoutSlashes = ssp.removePrefix("//")
@@ -261,10 +257,7 @@ object YoutubeUrlParser {
         }
     }
 
-    private fun shouldTreatAsPlaylist(
-        host: String,
-        pathSegments: List<String>,
-    ): Boolean {
+    private fun shouldTreatAsPlaylist(host: String, pathSegments: List<String>): Boolean {
         if (host in SHORT_HOSTS) return true
         val first = pathSegments.firstOrNull()?.lowercase(Locale.ROOT) ?: return true
         return first == "playlist" || first == "watch"
