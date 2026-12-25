@@ -52,8 +52,8 @@ class FfmpegMediaSourceFactory(private val dataSources: DataSource.Factory) {
     fun createMediaSource(
         item: MediaItem,
         subtitleRenderingMode: SubtitleRenderingMode,
-        sidecarSubtitleParserFactory: SubtitleParser.Factory,
-        transformAssSidecar: ((ByteArray) -> ByteArray)?,
+        sidecarSubtitleParserFactory: SubtitleParser.Factory = DefaultSubtitleParserFactory(),
+        transformAssSidecar: ((ByteArray) -> ByteArray)? = null,
         strictHdrExtraction: Boolean,
     ): MediaSource {
         require(item.localConfiguration?.drmConfiguration == null) { "FFmpeg extraction does not support DRM" }
