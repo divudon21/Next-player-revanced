@@ -101,7 +101,7 @@ class YoutubePlaybackIntegrationTest {
     @Test
     fun youtubeStreamHeadersDispatchesAndroidIosWebHeaders() {
         val androidHeaders = YoutubeStreamHeaders.headersForUrl(
-            "https://rr1---sn-4g5e6nsz.googlevideo.com/videoplayback?c=ANDROID&expire=1900000000",
+            "https://rr1---sn-4g5e6nsz.googlevideo.com/videoplayback?expire=1900000000&c=ANDROID",
         )
         assertTrue(
             androidHeaders["User-Agent"]?.contains(
@@ -110,8 +110,18 @@ class YoutubePlaybackIntegrationTest {
             ) == true,
         )
 
+        val iosHeaders = YoutubeStreamHeaders.headersForUrl(
+            "https://rr1---sn-4g5e6nsz.googlevideo.com/videoplayback?expire=1900000000&c=IOS",
+        )
+        assertTrue(
+            iosHeaders["User-Agent"]?.contains(
+                "iOS",
+                ignoreCase = true,
+            ) == true,
+        )
+
         val webHeaders = YoutubeStreamHeaders.headersForUrl(
-            "https://rr1---sn-4g5e6nsz.googlevideo.com/videoplayback?c=WEB&expire=1900000000",
+            "https://rr1---sn-4g5e6nsz.googlevideo.com/videoplayback?expire=1900000000&c=WEB",
         )
         assertEquals(
             "https://www.youtube.com",
