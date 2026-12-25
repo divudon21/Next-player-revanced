@@ -239,16 +239,15 @@ object YoutubeHdrCodecUtils {
                     2,
                     '0',
                 )
-            val tc = (
-                colorInfo?.cicpTransfer ?: when (dynamicRange) {
-                    YoutubeDynamicRange.HLG -> YoutubeColorInfo.CICP_TRANSFER_HLG
-                    YoutubeDynamicRange.HDR10,
-                    YoutubeDynamicRange.HDR10_PLUS,
-                    -> YoutubeColorInfo.CICP_TRANSFER_PQ
+            val transferCode = colorInfo?.cicpTransfer ?: when (dynamicRange) {
+                YoutubeDynamicRange.HLG -> YoutubeColorInfo.CICP_TRANSFER_HLG
+                YoutubeDynamicRange.HDR10,
+                YoutubeDynamicRange.HDR10_PLUS,
+                -> YoutubeColorInfo.CICP_TRANSFER_PQ
 
-                    else -> YoutubeColorInfo.CICP_TRANSFER_BT709
-                }
-                ).toString().padStart(
+                else -> YoutubeColorInfo.CICP_TRANSFER_BT709
+            }
+            val tc = transferCode.toString().padStart(
                 2,
                 '0',
             )

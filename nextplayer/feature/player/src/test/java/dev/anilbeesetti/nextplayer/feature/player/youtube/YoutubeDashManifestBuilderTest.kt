@@ -361,14 +361,13 @@ class YoutubeDashManifestBuilderTest {
 
             override fun getTrackType(): Int = C.TRACK_TYPE_VIDEO
 
-            override fun supportsFormat(format: Format): Int =
-                RendererCapabilities.create(
-                    C.FORMAT_HANDLED,
-                    RendererCapabilities.ADAPTIVE_SEAMLESS,
-                    RendererCapabilities.TUNNELING_NOT_SUPPORTED,
-                    RendererCapabilities.HARDWARE_ACCELERATION_SUPPORTED,
-                    RendererCapabilities.DECODER_SUPPORT_PRIMARY,
-                )
+            override fun supportsFormat(format: Format): Int = RendererCapabilities.create(
+                C.FORMAT_HANDLED,
+                RendererCapabilities.ADAPTIVE_SEAMLESS,
+                RendererCapabilities.TUNNELING_NOT_SUPPORTED,
+                RendererCapabilities.HARDWARE_ACCELERATION_SUPPORTED,
+                RendererCapabilities.DECODER_SUPPORT_PRIMARY,
+            )
 
             override fun supportsMixedMimeTypeAdaptation(): Int =
                 RendererCapabilities.ADAPTIVE_SEAMLESS

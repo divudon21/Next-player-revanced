@@ -217,14 +217,13 @@ class YoutubeOkHttpDownloader private constructor(builder: OkHttpClient.Builder)
             )
         }.toString().toByteArray(Charsets.UTF_8)
 
-        val targetUrl = playerEndpointUrl ?: (
-            "https://youtubei.googleapis.com/youtubei/v1/player?" +
-                "prettyPrint=false&t=${YoutubeParsingHelper.generateTParameter()}&id=$videoId"
-            )
-        val userAgent =
-            "com.google.visionos.youtube/$VISIONOS_CLIENT_VERSION" +
-                "($VISIONOS_DEVICE_MODEL; U; CPU visionOS $VISIONOS_USER_AGENT_VERSION " +
-                "like Mac OS X; $region)"
+        val tParam = YoutubeParsingHelper.generateTParameter()
+        val defaultPlayerUrl = "https://youtubei.googleapis.com/youtubei/v1/player?" +
+            "prettyPrint=false&t=$tParam&id=$videoId"
+        val targetUrl = playerEndpointUrl ?: defaultPlayerUrl
+        val userAgent = "com.google.visionos.youtube/$VISIONOS_CLIENT_VERSION" +
+            "($VISIONOS_DEVICE_MODEL; U; CPU visionOS $VISIONOS_USER_AGENT_VERSION " +
+            "like Mac OS X; $region)"
 
         val request = Request.Builder()
             .post(

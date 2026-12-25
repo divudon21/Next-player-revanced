@@ -316,13 +316,14 @@ private fun Format.formattedFrameRate(): String? {
 }
 
 @UnstableApi
-private fun Format.isHdrOrDolbyVision(): Boolean =
-    isHdrVideo(this) ||
-        sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
-        codecs?.startsWith(
-            "dv",
-            ignoreCase = true,
-        ) == true
+private fun Format.isHdrOrDolbyVision(): Boolean {
+    if (isHdrVideo(this)) return true
+    if (sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION) return true
+    return codecs?.startsWith(
+        "dv",
+        ignoreCase = true,
+    ) == true
+}
 
 @UnstableApi
 private fun Format.hdrQualityTag(): String? {

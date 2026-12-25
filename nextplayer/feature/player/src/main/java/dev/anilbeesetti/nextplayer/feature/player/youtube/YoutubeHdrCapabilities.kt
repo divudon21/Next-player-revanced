@@ -101,34 +101,34 @@ internal object AndroidHardwareHdrCodecInspector : HardwareHdrCodecInspector {
         height: Int,
         fps: Int,
     ): Boolean {
-        val isSupported = if (fps > 0) {
-            videoCaps.areSizeAndRateSupported(
-                width,
-                height,
-                fps.toDouble(),
-            ) ||
-                (
-                    width < height &&
-                        videoCaps.areSizeAndRateSupported(
-                            height,
-                            width,
-                            fps.toDouble(),
-                        )
-                    )
-        } else {
-            videoCaps.isSizeSupported(
-                width,
-                height,
-            ) ||
-                (
-                    width < height &&
-                        videoCaps.isSizeSupported(
-                            height,
-                            width,
-                        )
-                    )
+        if (fps > 0) {
+            if (videoCaps.areSizeAndRateSupported(
+                    width,
+                    height,
+                    fps.toDouble(),
+                )
+            ) {
+                return true
+            }
+            return width < height &&
+                videoCaps.areSizeAndRateSupported(
+                    height,
+                    width,
+                    fps.toDouble(),
+                )
         }
-        return isSupported
+        if (videoCaps.isSizeSupported(
+                width,
+                height,
+            )
+        ) {
+            return true
+        }
+        return width < height &&
+            videoCaps.isSizeSupported(
+                height,
+                width,
+            )
     }
 }
 
