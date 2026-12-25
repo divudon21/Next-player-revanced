@@ -21,8 +21,9 @@ class YoutubeStreamRepositoryTest {
         val epochNowMs = 1_700_000_000_000L
 
         val fakeResolver = object : YoutubeMediaResolver {
-            override suspend fun resolveStream(target: YoutubeTarget.Video):
-                ResolvedYoutubePlayback {
+            override suspend fun resolveStream(
+                target: YoutubeTarget.Video,
+            ): ResolvedYoutubePlayback {
                 calls.incrementAndGet()
                 delay(50)
                 return ResolvedYoutubePlayback(
@@ -39,8 +40,9 @@ class YoutubeStreamRepositoryTest {
                 )
             }
 
-            override suspend fun resolvePlaylist(target: YoutubeTarget.Playlist):
-                ResolvedYoutubePlaylist = error("unused")
+            override suspend fun resolvePlaylist(
+                target: YoutubeTarget.Playlist,
+            ): ResolvedYoutubePlaylist = error("unused")
         }
 
         val repository = YoutubeStreamRepository.createForTest(

@@ -78,12 +78,7 @@ data class YoutubeAudioTrack(
             mimeType.isNotBlank()
 }
 
-data class YoutubeMuxedTrack(
-    val url: String,
-    val height: Int,
-    val bitrate: Int,
-    val codec: String,
-)
+data class YoutubeMuxedTrack(val url: String, val height: Int, val bitrate: Int, val codec: String)
 
 data class YoutubeSubtitleTrack(
     val url: String,
