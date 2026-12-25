@@ -212,4 +212,44 @@ class LocalMediaRepositoryTest {
             dao.get(uri = uri)?.lastPlayedTime,
         )
     }
+
+    @Test
+    fun `audio delay persists through repository and maps into VideoState`() = runTest {
+        val file = temporaryFolder.newFile().apply {
+            writeText(text = """{}""")
+        }
+        val preferences = AppPreferencesDataSource(
+            DataStoreFactory.create(
+                serializer = ApplicationPreferencesSerializer,
+                scope = backgroundScope,
+                produceFile = { file },
+            ),
+        )
+        val mediaService = object : MediaService {
+            override fun observeFolders(folderPath: String?) =
+                flowOf(value = emptyList<MediaFolder>())
+            override fun observeVideos(folderPath: String?) =
+                flowOf(value = emptyList<MediaVideo>())
+            override fun observeTrashVideos() = observeVideos(folderPath = null)
+            override suspend fun fetchFolders(folderPath: String?) = emptyList<MediaFolder>()
+            override suspend fun fetchVideos(folderPath: String?) = emptyList<MediaVideo>()
+            override suspend fun findVideo(uri: Uri) = null
+            override suspend fun findFolder(path: String) = null
+        }
+        val repository = LocalMediaRepository(
+            mediumStateDao = dao,
+            mediaService = mediaService,
+            appPreferencesDataSource = preferences,
+            RuntimeEnvironment.getApplication(),
+        )
+        val uri = "content://audio-delay"
+        repository.updateAudioDelay(
+            uri = uri,
+            delay = -750L,
+        )
+        assertEquals(
+            -750L,
+            repository.getVideoState(uri = uri)?.audioDelayMilliseconds,
+        )
+    }
 }

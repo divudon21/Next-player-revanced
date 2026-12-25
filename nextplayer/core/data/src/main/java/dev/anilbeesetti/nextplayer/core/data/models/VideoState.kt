@@ -12,4 +12,5 @@ data class VideoState(
     val videoScale: Float,
     val subtitleDelayMilliseconds: Long,
     val subtitleSpeed: Float,
+    val audioDelayMilliseconds: Long = 0L,
 )

@@ -219,6 +219,9 @@ internal fun MediaPlayerControls(
                 },
                 onSelectSubtitleClick = { onAction(PlayerAction.SelectSubtitle) },
                 onSelectAudioClick = { onAction(PlayerAction.SelectAudio) },
+                onAudioOptionEvent = {
+                    onAction(PlayerAction.OnAudioOptionEvent(event = it))
+                },
                 onSubtitleOptionEvent = {
                     onAction(PlayerAction.OnSubtitleOptionEvent(event = it))
                 },

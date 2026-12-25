@@ -41,4 +41,9 @@ data class MediumStateEntity(
     val subtitleDelayMilliseconds: Long = 0,
     @ColumnInfo(name = "subtitle_speed")
     val subtitleSpeed: Float = 1f,
+    @ColumnInfo(
+        name = "audio_delay",
+        defaultValue = "0",
+    )
+    val audioDelayMilliseconds: Long = 0,
 )

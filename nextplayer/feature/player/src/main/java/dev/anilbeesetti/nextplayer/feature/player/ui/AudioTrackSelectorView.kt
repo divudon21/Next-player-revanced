@@ -30,7 +30,10 @@ import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.feature.player.extensions.externalAudio
 import dev.anilbeesetti.nextplayer.feature.player.extensions.externalAudioIndex
 import dev.anilbeesetti.nextplayer.feature.player.extensions.getName
+import dev.anilbeesetti.nextplayer.feature.player.state.AudioOptionsEvent
+import dev.anilbeesetti.nextplayer.feature.player.state.rememberAudioOptionsState
 import dev.anilbeesetti.nextplayer.feature.player.state.rememberTracksState
+import io.github.anilbeesetti.nextlib.media3ext.renderer.AudioDelayAudioProcessor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -41,11 +44,16 @@ fun BoxScope.AudioTrackSelectorView(
     show: Boolean,
     player: Player,
     onSelectAudioClick: () -> Unit,
+    onEvent: (AudioOptionsEvent) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val audioTracksState = rememberTracksState(
         player = player,
         C.TRACK_TYPE_AUDIO,
+    )
+    val audioOptionsState = rememberAudioOptionsState(
+        player = player,
+        onEvent = onEvent,
     )
     val context = LocalContext.current
     var audioNames by remember { mutableStateOf(value = emptyList<String>()) }
@@ -101,6 +109,14 @@ fun BoxScope.AudioTrackSelectorView(
                     onDismiss()
                 },
             ) { Text(text = stringResource(R.string.open_audio)) }
+            Spacer(modifier = Modifier.size(16.dp))
+            DelayInput(
+                value = audioOptionsState.delayMilliseconds,
+                onValueChange = { audioOptionsState.setDelay(delayMillis = it) },
+                minDelayMs = -AudioDelayAudioProcessor.MAX_DELAY_MS,
+                maxDelayMs = AudioDelayAudioProcessor.MAX_DELAY_MS,
+                showReset = true,
+            )
         }
     }
 }

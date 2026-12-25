@@ -69,6 +69,7 @@ class MediaItemTest {
                     .copy(
                         positionMs = 12_000,
                         subtitleTrackIndex = 2,
+                        audioDelayMilliseconds = -350L,
                     )
                 val restored = MediaItem.fromBundle(item.toBundle())
                 assertEquals(
@@ -79,6 +80,10 @@ class MediaItemTest {
                     audioMode,
                     restored.mediaMetadata.audioDecoderMode,
                 )
+                assertEquals(
+                    -350L,
+                    restored.mediaMetadata.audioDelayMilliseconds,
+                )
                 val fallback = restored.copy(audioDecoderMode = DecoderMode.HW_PLUS)
                 assertEquals(
                     videoMode,
@@ -88,6 +93,10 @@ class MediaItemTest {
                     DecoderMode.HW_PLUS,
                     fallback.mediaMetadata.audioDecoderMode,
                 )
+                assertEquals(
+                    -350L,
+                    fallback.mediaMetadata.audioDelayMilliseconds,
+                )
             }
         }
     }
@@ -96,6 +105,7 @@ class MediaItemTest {
     fun newItemsHaveNoDecoderChoiceAndInvalidNamesAreIgnored() {
         assertNull(MediaItem.EMPTY.mediaMetadata.videoDecoderMode)
         assertNull(MediaItem.EMPTY.mediaMetadata.audioDecoderMode)
+        assertNull(MediaItem.EMPTY.mediaMetadata.audioDelayMilliseconds)
         val metadata = MediaMetadata.Builder()
             .setExtras(
                 videoDecoderMode = DecoderMode.AUTO,

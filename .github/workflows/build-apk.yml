@@ -19,6 +19,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      SKIP_UNCHANGED_FFMPEG: "1"
     permissions:
       contents: write
     steps:
@@ -62,10 +64,26 @@ jobs:
         run: |
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platforms;android-37" "build-tools;37.0.0" "platform-tools" || true
-          sdkmanager --list_installed 2>/dev/null | head -20 || true
+          sdkmanager "ndk;25.2.9519653" "cmake;3.22.1"
+          sdkmanager --list_installed 2>/dev/null | head -25 || true
+
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build nasm gperf pkg-config python3-venv g++
+          python3 -m venv "$RUNNER_TEMP/native-build-tools"
+          "$RUNNER_TEMP/native-build-tools/bin/pip" install meson==1.12.0
+          echo "$RUNNER_TEMP/native-build-tools/bin" >> "$GITHUB_PATH"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache FFmpeg native outputs
+        id: ffmpeg-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: nextlib/ffmpeg/output
+          key: nextlib-ffmpeg-${{ runner.os }}-${{ hashFiles('nextlib/ffmpeg/setup.sh', 'nextlib/gradle/libs.versions.toml') }}
 
       - name: Cache Robolectric SDK jars
         uses: actions/cache@v4
@@ -148,17 +166,68 @@ jobs:
           }
           EOF
 
+      - name: Check FFmpeg setup & host C++ tests
+        run: |
+          set +e
+          {
+            echo "=== test_setup.py ===" &&
+            python3 nextlib/ffmpeg/test_setup.py &&
+            echo "=== run_host_tests.sh ===" &&
+            bash nextlib/media3ext/src/test/cpp/run_host_tests.sh
+          } > /tmp/native-check.log 2>&1
+          STATUS=$?
+          cat /tmp/native-check.log
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            tail -n 10 /tmp/native-check.log | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$STATUS"
+          fi
+
+      - name: Run nextlib unit tests & verify native AARs
+        working-directory: nextlib
+        run: |
+          chmod +x gradlew
+          set +e
+          ./gradlew test assembleRelease --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/nextlib.log 2>&1
+          STATUS=$?
+          cat /tmp/nextlib.log
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            (python3 -c 'import glob,xml.etree.ElementTree as E; [print(tc.get("classname","").split(".")[-1]+"."+tc.get("name","")+": "+" | ".join((el.get("message") or el.text or "").strip().splitlines()[:3])) for p in sorted(glob.glob("**/build/test-results/**/*.xml",recursive=True)) for tc in E.parse(p).findall(".//testcase") for el in list(tc.findall("failure"))+list(tc.findall("error"))]' | grep .; grep -E "^e: |error:|FAILED$|Task .* FAILED" /tmp/nextlib.log || tail -n 10 /tmp/nextlib.log) | head -n 10 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$STATUS"
+          fi
+          python3 ffmpeg/test_native_package.py
+
+      - name: Check FFmpeg build stamp
+        id: ffmpeg-ready
+        if: always() && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          if [ -s nextlib/ffmpeg/output/.build-hash ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save FFmpeg native outputs cache
+        if: always() && steps.ffmpeg-cache.outputs.cache-hit != 'true' && steps.ffmpeg-ready.outputs.ready == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: nextlib/ffmpeg/output
+          key: nextlib-ffmpeg-${{ runner.os }}-${{ hashFiles('nextlib/ffmpeg/setup.sh', 'nextlib/gradle/libs.versions.toml') }}
+
       - name: Run ktlintCheck
         working-directory: nextplayer
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew ktlintCheck --continue --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/ktlint.log 2>&1
+          ./gradlew ktlintCheck -PnextlibPath=../nextlib --continue --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/ktlint.log 2>&1
           STATUS=$?
           cat /tmp/ktlint.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            grep -v "^> Task " /tmp/ktlint.log | grep -E "(\.kt|\.kts):[0-9]+(:[0-9]+)?|\(.*:.*\)|Execution failed|FAILURE:|Could not|status code|429|Caused by:|> " | tail -n 60 | while IFS= read -r line; do
+            (grep -E "(\.kt|\.kts):[0-9]+(:[0-9]+)?|Task .* FAILED|FAILURE:|Could not" /tmp/ktlint.log || tail -n 10 /tmp/ktlint.log) | head -n 10 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
@@ -168,12 +237,12 @@ jobs:
         working-directory: nextplayer
         run: |
           set +e
-          ./gradlew test --continue --no-configuration-cache --no-parallel --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/test.log 2>&1
+          ./gradlew test -PnextlibPath=../nextlib --continue --no-configuration-cache --no-parallel --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/test.log 2>&1
           STATUS=$?
           cat /tmp/test.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            grep -E -A 6 " > .* FAILED$|^e: |^\* What went wrong:" /tmp/test.log | tail -n 80 | while IFS= read -r line; do
+            (python3 -c 'import glob,xml.etree.ElementTree as E; [print(tc.get("classname","").split(".")[-1]+"."+tc.get("name","")+": "+" | ".join((el.get("message") or el.text or "").strip().splitlines()[:3])) for p in sorted(glob.glob("**/build/test-results/**/*.xml",recursive=True)) for tc in E.parse(p).findall(".//testcase") for el in list(tc.findall("failure"))+list(tc.findall("error"))]' | grep .; grep -E "^e: | > .* FAILED$|error:|Task .* FAILED" /tmp/test.log || tail -n 10 /tmp/test.log) | head -n 10 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
@@ -182,12 +251,32 @@ jobs:
       - name: Compile androidTest sources
         working-directory: nextplayer
         run: |
-          ./gradlew :app:compileDebugAndroidTestKotlin --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+          set +e
+          ./gradlew :app:compileDebugAndroidTestKotlin :core:database:compileDebugAndroidTestKotlin -PnextlibPath=../nextlib --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/androidtest.log 2>&1
+          STATUS=$?
+          cat /tmp/androidtest.log
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            (grep -E "^e: |error:|Task .* FAILED" /tmp/androidtest.log || tail -n 10 /tmp/androidtest.log) | head -n 10 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$STATUS"
+          fi
 
       - name: Build APKs (arm64-v8a, armeabi-v7a, x86_64, universal)
         working-directory: nextplayer
         run: |
-          ./gradlew :app:assembleRelease-with-debug-signing --stacktrace --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+          set +e
+          ./gradlew :app:assembleRelease-with-debug-signing -PnextlibPath=../nextlib --stacktrace --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/assemble.log 2>&1
+          STATUS=$?
+          cat /tmp/assemble.log
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            (grep -E "^e: |error:|Task .* FAILED|Caused by:" /tmp/assemble.log || tail -n 10 /tmp/assemble.log) | head -n 10 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$STATUS"
+          fi
 
       - name: Collect APKs
         run: |
@@ -215,7 +304,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ] || [ "$RELEASE_TAG" = "v1.0.11" ] || [ "$RELEASE_TAG" = "v1.0.12-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.12" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ] || [ "$RELEASE_TAG" = "v1.0.11" ] || [ "$RELEASE_TAG" = "v1.0.12-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.12" ] || [ "$RELEASE_TAG" = "v1.0.13" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
               echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
@@ -230,9 +319,9 @@ jobs:
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
 
           ### Changelog
-          - Upgraded **Media3** to `1.12.0-rc01` and **nextlib** to `1.12.0-rc01-0.20.0`, bringing FFmpeg `9.0.1`, legacy codec support (H.263, MPEG-1/2, WMV2, WMAv2, DVD LPCM, big-endian PCM, TrueHD MKV lacing, MKV tail-attached ASS fonts), native `FFmpeg`/`libass` embedded subtitle style toggle, and Dolby Vision Profile 7 HDR10 base-layer extraction.
-          - Added defensive R8 `-keep` / `-keepclassmembers` rules for `nextlib` JNI extractors, decoders, output buffers, and `MediaInfoBuilder` so FFmpeg extraction and decoding work reliably in minified release builds.
-          - Hardened automatic FFmpeg fallback & decoder recovery: isolated sidecar subtitle and external audio errors (`SidecarMediaSource` + load URI tracking), skipped unreadable sibling subtitles, enabled FFmpeg fallback for container demuxer/EOF/malformed/0-track/AudioTrack errors and misnamed local progressive files while preserving HDR/Dolby Vision hardware decoding and exact playback/resume positions.
+          - Added persistent per-video **Audio Delay** synchronization (`-60s` to `+60s`, `0.1s` step + hold-to-repeat + one-tap reset) via `AudioDelayAudioProcessor` and `AudioDelayAudioSink`, preserving sync across playback speed / skip-silence changes, Room DB v15 (`audio_delay`), and decoder fallback source reloads.
+          - Expanded **FFmpeg extraction & codec coverage** in vendored `nextlib`: universal codec routing (`{video,audio}/x-ffmpeg-<decoder>`) with `FfmpegCodecMetadata` (`codec_tag`, `bits_per_coded_sample`, `block_align`), MPEG-1/2 audio layer fixes (`mp1`/`mp2`/`mp3`), H.263/DivX/VC-1 support, extreme PCM (`>8ch`, `>192kHz`, `<4kHz`) normalization with `SwrContext` reset cleanup, WebVTT mapping, `swscale` RGB/palette guard, and bounded decoder thread count.
+          - Hardened **HDR & silent-container decoder fallback**: relaxed strict HDR container extraction checks only during `FFMPEG` software fallback (keeping `HW+` HDR rejection intact without disabling FFmpeg extraction for software fallback), enforced video-first recovery when both video and audio tracks are unsupported, and enabled silent container mismatch recovery in `FFMPEG` software mode on standard MP4/WebM readers.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then

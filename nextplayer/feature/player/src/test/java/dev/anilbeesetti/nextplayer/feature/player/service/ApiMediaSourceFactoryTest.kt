@@ -12,8 +12,11 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlaybackException
+import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.drm.DrmSession.DrmSessionException
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaExtractor
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
 import androidx.media3.exoplayer.source.WrappingMediaSource
@@ -343,5 +346,59 @@ class ApiMediaSourceFactoryTest {
                 .setLicenseUri("https://example.test/license").build(),
         ).build()
         assertFalse(drmProtected.usesFfmpegExtractor)
+    }
+
+    @Test
+    fun apiMediaSourceFactoryRelaxesStrictHdrExtractionForSoftwareFallbackOnly() {
+        val factory = ApiMediaSourceFactory(
+            context = context,
+            dataSourceFactory = DefaultDataSource.Factory(context),
+        )
+        val baseItem = MediaItem.fromUri("file:///storage/emulated/0/Movies/hdr.mkv")
+
+        val hwPlusSource = factory.createMediaSource(
+            baseItem.copy(
+                videoDecoderMode = DecoderMode.HW_PLUS,
+                ffmpegExtraction = true,
+            ),
+        )
+        assertTrue(extractStrictHdrFlag(hwPlusSource))
+
+        val softwareSource = factory.createMediaSource(
+            baseItem.copy(
+                videoDecoderMode = DecoderMode.FFMPEG,
+                ffmpegExtraction = true,
+            ),
+        )
+        assertFalse(extractStrictHdrFlag(softwareSource))
+    }
+
+    private fun extractStrictHdrFlag(mediaSource: MediaSource): Boolean {
+        val progressive = unwrapProgressiveMediaSource(mediaSource)
+        val dataSourceFactory = ProgressiveMediaSource::class.java
+            .getDeclaredField("dataSourceFactory")
+            .apply { isAccessible = true }
+            .get(progressive) as DataSource.Factory
+        val extractorFactory = ProgressiveMediaSource::class.java
+            .getDeclaredField("progressiveMediaExtractorFactory")
+            .apply { isAccessible = true }
+            .get(progressive) as ProgressiveMediaExtractor.Factory
+        dataSourceFactory.createDataSource()
+        val extractor = extractorFactory.createProgressiveMediaExtractor(PlayerId.UNSET)
+        return extractor.javaClass
+            .getDeclaredField("strictHdrExtraction")
+            .apply { isAccessible = true }
+            .getBoolean(extractor)
+    }
+
+    private fun unwrapProgressiveMediaSource(source: MediaSource): ProgressiveMediaSource {
+        var current: MediaSource = source
+        while (current is WrappingMediaSource) {
+            current = WrappingMediaSource::class.java
+                .getDeclaredField("mediaSource")
+                .apply { isAccessible = true }
+                .get(current) as MediaSource
+        }
+        return current as ProgressiveMediaSource
     }
 }

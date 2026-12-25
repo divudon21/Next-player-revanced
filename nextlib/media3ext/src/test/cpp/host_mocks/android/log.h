@@ -1,0 +1,9 @@
+#ifndef MOCK_ANDROID_LOG_H
+#define MOCK_ANDROID_LOG_H
+
+#define ANDROID_LOG_ERROR 6
+#define ANDROID_LOG_DEBUG 3
+
+inline int __android_log_print(int, const char *, const char *, ...) { return 0; }
+
+#endif

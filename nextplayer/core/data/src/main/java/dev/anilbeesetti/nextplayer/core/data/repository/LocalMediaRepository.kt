@@ -197,6 +197,10 @@ class LocalMediaRepository(
         mediumStateDao.update(uri = uri) { it.copy(subtitleSpeed = speed) }
     }
 
+    override suspend fun updateAudioDelay(uri: String, delay: Long) {
+        mediumStateDao.update(uri = uri) { it.copy(audioDelayMilliseconds = delay) }
+    }
+
     private fun Uri.isVaultUri(): Boolean {
         if (scheme != "content" || authority != "${context.packageName}.fileprovider") return false
         val segments = pathSegments

@@ -14,6 +14,7 @@ import dev.anilbeesetti.nextplayer.core.model.VideoContentScale
 import dev.anilbeesetti.nextplayer.core.ui.base.MviViewModel
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderServiceState
+import dev.anilbeesetti.nextplayer.feature.player.state.AudioOptionsEvent
 import dev.anilbeesetti.nextplayer.feature.player.state.SubtitleOptionsEvent
 import dev.anilbeesetti.nextplayer.feature.player.state.VideoZoomEvent
 import kotlinx.coroutines.Job
@@ -94,6 +95,8 @@ class PlayerViewModel(
             is PlayerAction.ToggleTimeDisplay -> toggleTimeDisplay()
 
             is PlayerAction.OnVideoZoomEvent -> onVideoZoomEvent(action.event)
+
+            is PlayerAction.OnAudioOptionEvent -> onAudioOptionEvent(action.event)
 
             is PlayerAction.OnSubtitleOptionEvent -> onSubtitleOptionEvent(action.event)
 
@@ -180,6 +183,17 @@ class PlayerViewModel(
         }
     }
 
+    private fun onAudioOptionEvent(event: AudioOptionsEvent) {
+        when (event) {
+            is AudioOptionsEvent.DelayChanged -> {
+                updateAudioDelay(
+                    event.mediaItem.mediaId,
+                    event.delay,
+                )
+            }
+        }
+    }
+
     private fun onSubtitleOptionEvent(event: SubtitleOptionsEvent) {
         when (event) {
             is SubtitleOptionsEvent.DelayChanged -> {
@@ -195,6 +209,15 @@ class PlayerViewModel(
                     event.speed,
                 )
             }
+        }
+    }
+
+    private fun updateAudioDelay(uri: String, delay: Long) {
+        viewModelScope.launch {
+            mediaRepository.updateAudioDelay(
+                uri = uri,
+                delay = delay,
+            )
         }
     }
 
@@ -240,6 +263,7 @@ sealed interface PlayerAction {
     data class SetLoopMode(val loopMode: LoopMode) : PlayerAction
     data object ToggleTimeDisplay : PlayerAction
     data class OnVideoZoomEvent(val event: VideoZoomEvent) : PlayerAction
+    data class OnAudioOptionEvent(val event: AudioOptionsEvent) : PlayerAction
     data class OnSubtitleOptionEvent(val event: SubtitleOptionsEvent) : PlayerAction
     data class LoadMediaInfo(val uri: String) : PlayerAction
 }
