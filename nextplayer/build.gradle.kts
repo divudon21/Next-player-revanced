@@ -1,5 +1,6 @@
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
+import org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask
 
 plugins {
     alias(libs.plugins.aboutLibraries) apply false
@@ -26,6 +27,10 @@ allprojects {
         "ktlintRuleset",
         project(":ktlint-rules"),
     )
+
+    tasks.withType<BaseKtLintCheckTask>().configureEach {
+        workerMaxHeapSize.set("512m")
+    }
 }
 
 subprojects {

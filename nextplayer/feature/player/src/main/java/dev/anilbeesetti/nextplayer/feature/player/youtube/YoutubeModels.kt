@@ -241,6 +241,7 @@ object YoutubeHdrCodecUtils {
                 )
             val transferCode = colorInfo?.cicpTransfer ?: when (dynamicRange) {
                 YoutubeDynamicRange.HLG -> YoutubeColorInfo.CICP_TRANSFER_HLG
+
                 YoutubeDynamicRange.HDR10,
                 YoutubeDynamicRange.HDR10_PLUS,
                 -> YoutubeColorInfo.CICP_TRANSFER_PQ
@@ -264,10 +265,9 @@ object YoutubeHdrCodecUtils {
 
     private fun parseRfc6381Transfer(lowerCodec: String): Int? {
         val parts = lowerCodec.split('.')
+        // vp09.PP.LL.DD.CC.cp.tc.mc.rf (transfer at 6); av01.P.LLT.DD.M.CCC.cp.tc.mc.F (at 7)
         return when {
-            // vp09.PP.LL.DD.CC.cp.tc.mc.rf -> transfer is index 6
             lowerCodec.startsWith("vp09.") -> parts.getOrNull(6)?.toIntOrNull()
-            // av01.P.LLT.DD.M.CCC.cp.tc.mc.F -> transfer is index 7
             lowerCodec.startsWith("av01.") -> parts.getOrNull(7)?.toIntOrNull()
             else -> null
         }

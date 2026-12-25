@@ -230,7 +230,7 @@ jobs:
           cat /tmp/ktlint.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            (grep -E "(\.kt|\.kts):[0-9]+(:[0-9]+)?|Task .* FAILED|FAILURE:|Could not" /tmp/ktlint.log || tail -n 10 /tmp/ktlint.log) | head -n 10 | while IFS= read -r line; do
+            (grep -E "(\.kt|\.kts):[0-9]+(:[0-9]+)?|Task .* FAILED|FAILURE:|Could not|KtLint failed to parse file|Rule '.*' throws exception|Caused by:|OutOfMemoryError|Java heap space" /tmp/ktlint.log || tail -n 15 /tmp/ktlint.log) | head -n 20 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
@@ -310,7 +310,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ] || [ "$RELEASE_TAG" = "v1.0.11" ] || [ "$RELEASE_TAG" = "v1.0.12-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.12" ] || [ "$RELEASE_TAG" = "v1.0.13" ] || [ "$RELEASE_TAG" = "v1.0.14" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ] || [ "$RELEASE_TAG" = "v1.0.11" ] || [ "$RELEASE_TAG" = "v1.0.12-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.12" ] || [ "$RELEASE_TAG" = "v1.0.13" ] || [ "$RELEASE_TAG" = "v1.0.14" ] || [ "$RELEASE_TAG" = "v1.0.15" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
               echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
@@ -325,9 +325,9 @@ jobs:
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
 
           ### Changelog
-          - Added **Direct YouTube Video & Playlist Playback** powered by `NewPipeExtractor` (`v0.26.3`): play standard, Shorts, Live, Music, Embed, `youtu.be`, `vnd.youtube:`, and shared (`ACTION_SEND`) YouTube links directly via Network Stream or external intents without external extractors.
-          - Added in-memory multi-representation **MPEG-DASH MPD synthesis** for YouTube VOD with full resolution/codec switching (`VP9`, `H.264`, `AV1`), multi-language audio tracks, WebVTT/TTML subtitles, live HLS fallback, and client-matched `googlevideo.com` HTTP headers (`ANDROID`, `IOS`, `VISIONOS`, `WEB`).
-          - Added **YouTube playlist expansion**, `?t=` / `#t=` timestamp seeking, canonical resume history persistence, next-item prefetching, transparent HTTP `403`/`410` expired-URL re-extraction at playback position, and user-friendly YouTube extraction error reporting.
+          - Added **Native YouTube HDR Playback (`HDR10`, `HLG`, `HDR10+`, `Dolby Vision`)**: captures InnerTube `VISIONOS`/`ANDROID` `colorInfo` and raw HDR adaptive streams (`VP9.2` `330–337`, `AV1` `694–702`), normalizes DASH codecs, splits dynamic-range `AdaptationSet`s with MPEG-B CICP signaling, and prioritizes HDR over SDR when supported by both the display and hardware `MediaCodec` decoders.
+          - Added **Device-aware HDR capability gating & runtime HDR fallback**: safely falls back to the next supported HDR/SDR stream group or reloads YouTube in SDR mode if a hardware decoder fails on an HDR track instead of dropping into SDR software FFmpeg decoding.
+          - Updated the **Video Quality selector** and **active HDR session state** to label `HDR10` / `HLG` / `Dolby Vision` variants clearly and report active `SDR` vs `HDR` output accurately.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then

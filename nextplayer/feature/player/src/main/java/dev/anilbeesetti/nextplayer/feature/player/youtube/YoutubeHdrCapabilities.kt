@@ -213,6 +213,7 @@ internal class AndroidYoutubeHdrCapabilityChecker(
     private fun buildTrackColorInfo(track: YoutubeVideoTrack): ColorInfo {
         val transfer = when (track.dynamicRange) {
             YoutubeDynamicRange.HLG -> C.COLOR_TRANSFER_HLG
+
             YoutubeDynamicRange.HDR10,
             YoutubeDynamicRange.HDR10_PLUS,
             YoutubeDynamicRange.DOLBY_VISION,
@@ -222,6 +223,7 @@ internal class AndroidYoutubeHdrCapabilityChecker(
         }
         val colorSpace = when (track.colorInfo?.cicpPrimaries) {
             YoutubeColorInfo.CICP_PRIMARIES_BT709 -> C.COLOR_SPACE_BT709
+
             YoutubeColorInfo.CICP_PRIMARIES_BT601,
             YoutubeColorInfo.CICP_PRIMARIES_BT470BG,
             -> C.COLOR_SPACE_BT601

@@ -287,7 +287,7 @@ class YoutubeOkHttpDownloader private constructor(builder: OkHttpClient.Builder)
             instance ?: init()
         }
 
-        internal inline fun <T> withInnerTubeCapture(
+        internal fun <T> withInnerTubeCapture(
             block: () -> T,
         ): Pair<T, List<CapturedInnerTubeResponse>> {
             val previous = innerTubeCapture.get()

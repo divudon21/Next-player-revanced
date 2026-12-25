@@ -2268,6 +2268,13 @@ internal data class YoutubeVideoFallbackSelection(
 )
 
 @UnstableApi
+private data class YoutubeVideoFallbackCandidate(
+    val group: Tracks.Group,
+    val supportedTrackIndices: List<Int>,
+    val formats: List<Format>,
+)
+
+@UnstableApi
 internal fun selectYoutubeFallbackVideoGroup(
     tracks: Tracks,
     failedGroupIds: Set<String>,
@@ -2299,31 +2306,29 @@ internal fun selectYoutubeFallbackVideoGroup(
         val supportedIndices = (0 until group.length).filter { group.isTrackSupported(it) }
         if (supportedIndices.isEmpty()) return@mapNotNull null
         val formats = supportedIndices.map { group.getTrackFormat(it) }
-        Triple(
-            group,
-            supportedIndices,
-            formats,
+        YoutubeVideoFallbackCandidate(
+            group = group,
+            supportedTrackIndices = supportedIndices,
+            formats = formats,
         )
     }
 
     val bestCandidate = candidateGroups.maxWithOrNull(
-        compareBy<Triple<Tracks.Group, List<Int>, List<Format>>>(
-            { (_, _, formats) -> formats.any { isHdrVideo(it) } },
-            { (_, _, formats) ->
-                formats.maxOfOrNull { format ->
-                    format.width.coerceAtLeast(0) * format.height.coerceAtLeast(0)
-                } ?: 0
-            },
-            { (_, _, formats) ->
-                formats.maxOfOrNull { format -> format.bitrate.coerceAtLeast(0) } ?: 0
-            },
-        ),
+        compareBy<YoutubeVideoFallbackCandidate> { candidate ->
+            candidate.formats.any { isHdrVideo(it) }
+        }.thenBy { candidate ->
+            candidate.formats.maxOfOrNull { format ->
+                format.width.coerceAtLeast(0) * format.height.coerceAtLeast(0)
+            } ?: 0
+        }.thenBy { candidate ->
+            candidate.formats.maxOfOrNull { format -> format.bitrate.coerceAtLeast(0) } ?: 0
+        },
     ) ?: return null
 
     return YoutubeVideoFallbackSelection(
         failedGroupId = failedGroupId,
-        nextGroup = bestCandidate.first,
-        supportedTrackIndices = bestCandidate.second,
+        nextGroup = bestCandidate.group,
+        supportedTrackIndices = bestCandidate.supportedTrackIndices,
     )
 }
 

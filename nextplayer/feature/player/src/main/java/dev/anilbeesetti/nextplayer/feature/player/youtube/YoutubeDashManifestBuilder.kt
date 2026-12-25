@@ -129,16 +129,14 @@ object YoutubeDashManifestBuilder {
         return sb.toString()
     }
 
-    private fun appendHdrCicpProperties(
-        sb: StringBuilder,
-        group: VideoAdaptationGroup,
-    ) {
+    private fun appendHdrCicpProperties(sb: StringBuilder, group: VideoAdaptationGroup) {
         if (!group.dynamicRange.isHdr) return
 
         val sampleColorInfo = group.tracks.firstNotNullOfOrNull { it.colorInfo }
         val primaries = YoutubeColorInfo.CICP_PRIMARIES_BT2020
         val transfer = when (group.dynamicRange) {
             YoutubeDynamicRange.HLG -> YoutubeColorInfo.CICP_TRANSFER_HLG
+
             YoutubeDynamicRange.HDR10,
             YoutubeDynamicRange.HDR10_PLUS,
             YoutubeDynamicRange.DOLBY_VISION,
@@ -173,11 +171,7 @@ object YoutubeDashManifestBuilder {
         )
     }
 
-    private fun appendCicpProperty(
-        sb: StringBuilder,
-        scheme: String,
-        value: Int,
-    ) {
+    private fun appendCicpProperty(sb: StringBuilder, scheme: String, value: Int) {
         sb.append("      <SupplementalProperty schemeIdUri=\"")
         sb.append(scheme)
         sb.append("\" value=\"")

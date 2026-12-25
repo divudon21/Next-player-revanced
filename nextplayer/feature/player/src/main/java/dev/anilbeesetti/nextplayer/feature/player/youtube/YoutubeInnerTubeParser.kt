@@ -204,10 +204,7 @@ internal object YoutubeInnerTubeParser {
         )
     }
 
-    private fun unwrapPlayerResponse(
-        responseBody: String,
-        expectedVideoId: String,
-    ): JsonObject? {
+    private fun unwrapPlayerResponse(responseBody: String, expectedVideoId: String): JsonObject? {
         val root = runCatching {
             json.parseToJsonElement(responseBody) as? JsonObject
         }.getOrNull() ?: return null
@@ -252,11 +249,7 @@ internal object YoutubeInnerTubeParser {
             .takeIf { it.isNotEmpty() }
     }
 
-    internal fun finalizeStreamingUrl(
-        videoId: String,
-        rawUrl: String,
-        cpn: String?,
-    ): String? {
+    internal fun finalizeStreamingUrl(videoId: String, rawUrl: String, cpn: String?): String? {
         val deobfuscated = runCatching {
             YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(
                 videoId,
