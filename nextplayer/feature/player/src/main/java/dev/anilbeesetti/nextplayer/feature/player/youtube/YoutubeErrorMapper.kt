@@ -16,7 +16,7 @@ import org.schabi.newpipe.extractor.exceptions.ParsingException
 import org.schabi.newpipe.extractor.exceptions.PrivateContentException
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
-import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor.YoutubeMusicPremiumContentException
+import org.schabi.newpipe.extractor.exceptions.YoutubeMusicPremiumContentException
 
 class YoutubeExtractionException(
     val userMessage: String,
