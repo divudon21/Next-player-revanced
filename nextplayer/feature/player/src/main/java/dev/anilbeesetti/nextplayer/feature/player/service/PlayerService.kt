@@ -1829,7 +1829,7 @@ class PlayerService : MediaSessionService() {
                     positionOverrideMs = capturedPositionMs,
                 )
                 if (restartPlayer) player.prepare()
-            } else {
+            } else if (updatedItem != mediaItem) {
                 player.replaceMediaItem(
                     player.currentMediaItemIndex,
                     updatedItem,
@@ -1875,16 +1875,26 @@ class PlayerService : MediaSessionService() {
     }
 
     private fun restoreDecoderChoices(mediaItem: MediaItem?) {
-        val videoMode = mediaItem?.mediaMetadata?.videoDecoderMode ?: DecoderMode.AUTO
-        val audioMode = mediaItem?.mediaMetadata?.audioDecoderMode ?: DecoderMode.AUTO
-        selectDecoder(
-            DecoderTrackType.VIDEO,
-            mode = videoMode,
-        )
-        selectDecoder(
-            DecoderTrackType.AUDIO,
-            mode = audioMode,
-        )
+        val explicitVideoMode = mediaItem?.mediaMetadata?.videoDecoderMode
+        val explicitAudioMode = mediaItem?.mediaMetadata?.audioDecoderMode
+        if (explicitVideoMode != null) {
+            selectDecoder(
+                DecoderTrackType.VIDEO,
+                mode = explicitVideoMode,
+            )
+        } else {
+            decoderManager.selectVideoDecoder(mode = DecoderMode.HARDWARE.systemDecoderMode)
+            publishDecoderState()
+        }
+        if (explicitAudioMode != null) {
+            selectDecoder(
+                DecoderTrackType.AUDIO,
+                mode = explicitAudioMode,
+            )
+        } else {
+            decoderManager.selectAudioDecoder(mode = DecoderMode.AUTO.systemDecoderMode)
+            publishDecoderState()
+        }
     }
 
     private fun DefaultTrackSelector.unmappedTrackCount(trackType: Int): Int {

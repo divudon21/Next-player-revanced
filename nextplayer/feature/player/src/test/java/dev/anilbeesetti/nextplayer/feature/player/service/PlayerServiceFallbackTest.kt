@@ -498,9 +498,14 @@ class PlayerServiceFallbackTest {
             shadowOf(Looper.getMainLooper()).idle()
 
             playbackListener(service).onPlayerError(
-                PlaybackException(
-                    "hw init failed",
+                ExoPlaybackException.createForRenderer(
+                    Exception("hw init failed"),
+                    "MediaCodecVideoRenderer",
+                    0,
+                    Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H265).build(),
+                    C.FORMAT_HANDLED,
                     null,
+                    false,
                     PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
                 ),
             )
@@ -640,11 +645,15 @@ class PlayerServiceFallbackTest {
                 subtitleSpeed = 1f,
                 audioDelayMilliseconds = 450L,
             )
+            val item = MediaItem.Builder()
+                .setMediaId(uri)
+                .setUri(uri)
+                .build()
             val resolved = awaitFuture(
                 callback(service).onSetMediaItems(
                     session(service),
                     controllerInfo(),
-                    mutableListOf(MediaItem.fromUri(uri)),
+                    mutableListOf(item),
                     0,
                     0L,
                 ),
