@@ -11,9 +11,7 @@ import kotlinx.coroutines.withContext
 import org.koin.core.annotation.Single
 
 @Single
-class YoutubeStreamRepository(
-    private val resolver: YoutubeMediaResolver,
-) {
+class YoutubeStreamRepository(private val resolver: YoutubeMediaResolver) {
     private var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
     private var elapsedClockMs: () -> Long = SystemClock::elapsedRealtime
     private var epochClockMs: () -> Long = System::currentTimeMillis

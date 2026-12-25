@@ -17,21 +17,15 @@ import org.schabi.newpipe.extractor.stream.SubtitlesStream
 import org.schabi.newpipe.extractor.stream.VideoStream
 
 interface YoutubeMediaResolver {
-    suspend fun resolveStream(
-        target: YoutubeTarget.Video,
-    ): ResolvedYoutubePlayback
+    suspend fun resolveStream(target: YoutubeTarget.Video): ResolvedYoutubePlayback
 
-    suspend fun resolvePlaylist(
-        target: YoutubeTarget.Playlist,
-    ): ResolvedYoutubePlaylist
+    suspend fun resolvePlaylist(target: YoutubeTarget.Playlist): ResolvedYoutubePlaylist
 }
 
 @Single(binds = [YoutubeMediaResolver::class])
 class NewPipeYoutubeMediaResolver : YoutubeMediaResolver {
 
-    override suspend fun resolveStream(
-        target: YoutubeTarget.Video,
-    ): ResolvedYoutubePlayback {
+    override suspend fun resolveStream(target: YoutubeTarget.Video): ResolvedYoutubePlayback {
         YoutubeExtractorInitializer.ensureInitialized()
         val info = try {
             StreamInfo.getInfo(target.canonicalUrl)
@@ -84,9 +78,7 @@ class NewPipeYoutubeMediaResolver : YoutubeMediaResolver {
         )
     }
 
-    override suspend fun resolvePlaylist(
-        target: YoutubeTarget.Playlist,
-    ): ResolvedYoutubePlaylist {
+    override suspend fun resolvePlaylist(target: YoutubeTarget.Playlist): ResolvedYoutubePlaylist {
         YoutubeExtractorInitializer.ensureInitialized()
         val entries = mutableListOf<YoutubePlaylistEntry>()
         val seenVideoIds = hashSetOf<String>()

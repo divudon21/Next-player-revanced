@@ -97,12 +97,11 @@ private class YoutubeHeaderDataSource(
         return delegate.open(effectiveSpec)
     }
 
-    override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-        delegate.read(
-            buffer,
-            offset,
-            length,
-        )
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int = delegate.read(
+        buffer,
+        offset,
+        length,
+    )
 
     override fun getUri(): Uri? = delegate.uri
 

@@ -56,8 +56,7 @@ object YoutubeUrlParser {
         option = RegexOption.IGNORE_CASE,
     )
 
-    fun canonicalVideoUrl(videoId: String): String =
-        "https://www.youtube.com/watch?v=$videoId"
+    fun canonicalVideoUrl(videoId: String): String = "https://www.youtube.com/watch?v=$videoId"
 
     fun canonicalPlaylistUrl(listId: String, seedVideoId: String? = null): String =
         if (seedVideoId != null) {

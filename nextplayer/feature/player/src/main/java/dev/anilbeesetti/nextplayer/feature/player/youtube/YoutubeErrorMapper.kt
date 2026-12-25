@@ -90,121 +90,119 @@ object YoutubeErrorMapper {
     private fun classifySingle(
         cause: Throwable,
         stringResolver: ((Int) -> String)?,
-    ): YoutubeExtractionException? {
-        return when (cause) {
-            is YoutubeSourceIOException -> YoutubeExtractionException(
-                userMessage = cause.userMessage,
-                messageRes = cause.messageRes,
-                cause = cause,
-                isRetryable = false,
-            )
+    ): YoutubeExtractionException? = when (cause) {
+        is YoutubeSourceIOException -> YoutubeExtractionException(
+            userMessage = cause.userMessage,
+            messageRes = cause.messageRes,
+            cause = cause,
+            isRetryable = false,
+        )
 
-            is AgeRestrictedContentException -> YoutubeExtractionException(
-                userMessage = resolveString(
-                    resId = coreUiR.string.youtube_error_age_restricted,
-                    fallback = "This age-restricted YouTube video cannot be watched anonymously.",
-                    stringResolver = stringResolver,
-                ),
-                messageRes = coreUiR.string.youtube_error_age_restricted,
-                cause = cause,
-            )
+        is AgeRestrictedContentException -> YoutubeExtractionException(
+            userMessage = resolveString(
+                resId = coreUiR.string.youtube_error_age_restricted,
+                fallback = "This age-restricted YouTube video cannot be watched anonymously.",
+                stringResolver = stringResolver,
+            ),
+            messageRes = coreUiR.string.youtube_error_age_restricted,
+            cause = cause,
+        )
 
-            is PrivateContentException -> YoutubeExtractionException(
-                userMessage = resolveString(
-                    resId = coreUiR.string.youtube_error_private,
-                    fallback = "This YouTube video or playlist is private.",
-                    stringResolver = stringResolver,
-                ),
-                messageRes = coreUiR.string.youtube_error_private,
-                cause = cause,
-            )
+        is PrivateContentException -> YoutubeExtractionException(
+            userMessage = resolveString(
+                resId = coreUiR.string.youtube_error_private,
+                fallback = "This YouTube video or playlist is private.",
+                stringResolver = stringResolver,
+            ),
+            messageRes = coreUiR.string.youtube_error_private,
+            cause = cause,
+        )
 
-            is SignInConfirmNotBotException -> YoutubeExtractionException(
-                userMessage = resolveString(
-                    resId = coreUiR.string.youtube_error_bot_check,
-                    fallback = "YouTube requested sign-in or bot verification on this " +
-                        "connection. Try again later.",
-                    stringResolver = stringResolver,
-                ),
-                messageRes = coreUiR.string.youtube_error_bot_check,
-                cause = cause,
-                isRetryable = true,
-            )
+        is SignInConfirmNotBotException -> YoutubeExtractionException(
+            userMessage = resolveString(
+                resId = coreUiR.string.youtube_error_bot_check,
+                fallback = "YouTube requested sign-in or bot verification on this " +
+                    "connection. Try again later.",
+                stringResolver = stringResolver,
+            ),
+            messageRes = coreUiR.string.youtube_error_bot_check,
+            cause = cause,
+            isRetryable = true,
+        )
 
-            is ReCaptchaException -> YoutubeExtractionException(
-                userMessage = resolveString(
-                    resId = coreUiR.string.youtube_error_rate_limited,
-                    fallback = "YouTube rate-limited this connection (HTTP 429). Try again later.",
-                    stringResolver = stringResolver,
-                ),
-                messageRes = coreUiR.string.youtube_error_rate_limited,
-                cause = cause,
-                isRetryable = true,
-            )
+        is ReCaptchaException -> YoutubeExtractionException(
+            userMessage = resolveString(
+                resId = coreUiR.string.youtube_error_rate_limited,
+                fallback = "YouTube rate-limited this connection (HTTP 429). Try again later.",
+                stringResolver = stringResolver,
+            ),
+            messageRes = coreUiR.string.youtube_error_rate_limited,
+            cause = cause,
+            isRetryable = true,
+        )
 
-            is YoutubeMusicPremiumContentException,
-            is PaidContentException,
-            -> YoutubeExtractionException(
-                userMessage = resolveString(
-                    resId = coreUiR.string.youtube_error_premium_or_paid,
-                    fallback = "This YouTube video requires Paid, Members-only, or Music Premium " +
-                        "access.",
-                    stringResolver = stringResolver,
-                ),
-                messageRes = coreUiR.string.youtube_error_premium_or_paid,
-                cause = cause,
-            )
+        is YoutubeMusicPremiumContentException,
+        is PaidContentException,
+        -> YoutubeExtractionException(
+            userMessage = resolveString(
+                resId = coreUiR.string.youtube_error_premium_or_paid,
+                fallback = "This YouTube video requires Paid, Members-only, or Music Premium " +
+                    "access.",
+                stringResolver = stringResolver,
+            ),
+            messageRes = coreUiR.string.youtube_error_premium_or_paid,
+            cause = cause,
+        )
 
-            is GeographicRestrictionException -> YoutubeExtractionException(
-                userMessage = resolveString(
-                    resId = coreUiR.string.youtube_error_geo_blocked,
-                    fallback = "This YouTube video is not available in your region.",
-                    stringResolver = stringResolver,
-                ),
-                messageRes = coreUiR.string.youtube_error_geo_blocked,
-                cause = cause,
-            )
+        is GeographicRestrictionException -> YoutubeExtractionException(
+            userMessage = resolveString(
+                resId = coreUiR.string.youtube_error_geo_blocked,
+                fallback = "This YouTube video is not available in your region.",
+                stringResolver = stringResolver,
+            ),
+            messageRes = coreUiR.string.youtube_error_geo_blocked,
+            cause = cause,
+        )
 
-            is AccountTerminatedException,
-            is ContentNotAvailableException,
-            -> YoutubeExtractionException(
-                userMessage = resolveString(
-                    resId = coreUiR.string.youtube_error_unavailable,
-                    fallback = "This YouTube video or channel is unavailable.",
-                    stringResolver = stringResolver,
-                ),
-                messageRes = coreUiR.string.youtube_error_unavailable,
-                cause = cause,
-            )
+        is AccountTerminatedException,
+        is ContentNotAvailableException,
+        -> YoutubeExtractionException(
+            userMessage = resolveString(
+                resId = coreUiR.string.youtube_error_unavailable,
+                fallback = "This YouTube video or channel is unavailable.",
+                stringResolver = stringResolver,
+            ),
+            messageRes = coreUiR.string.youtube_error_unavailable,
+            cause = cause,
+        )
 
-            is UnknownHostException,
-            is SocketTimeoutException,
-            is SSLException,
-            is IOException,
-            -> YoutubeExtractionException(
-                userMessage = resolveString(
-                    resId = coreUiR.string.youtube_error_network,
-                    fallback = "Could not reach YouTube. Check your internet connection and try " +
-                        "again.",
-                    stringResolver = stringResolver,
-                ),
-                messageRes = coreUiR.string.youtube_error_network,
-                cause = cause,
-                isRetryable = true,
-            )
+        is UnknownHostException,
+        is SocketTimeoutException,
+        is SSLException,
+        is IOException,
+        -> YoutubeExtractionException(
+            userMessage = resolveString(
+                resId = coreUiR.string.youtube_error_network,
+                fallback = "Could not reach YouTube. Check your internet connection and try " +
+                    "again.",
+                stringResolver = stringResolver,
+            ),
+            messageRes = coreUiR.string.youtube_error_network,
+            cause = cause,
+            isRetryable = true,
+        )
 
-            is ParsingException -> YoutubeExtractionException(
-                userMessage = resolveString(
-                    resId = coreUiR.string.youtube_error_parsing,
-                    fallback = "Could not load playable YouTube streams from this link.",
-                    stringResolver = stringResolver,
-                ),
-                messageRes = coreUiR.string.youtube_error_parsing,
-                cause = cause,
-            )
+        is ParsingException -> YoutubeExtractionException(
+            userMessage = resolveString(
+                resId = coreUiR.string.youtube_error_parsing,
+                fallback = "Could not load playable YouTube streams from this link.",
+                stringResolver = stringResolver,
+            ),
+            messageRes = coreUiR.string.youtube_error_parsing,
+            cause = cause,
+        )
 
-            else -> null
-        }
+        else -> null
     }
 
     private fun resolveString(
