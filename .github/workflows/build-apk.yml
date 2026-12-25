@@ -195,7 +195,10 @@ jobs:
           cat /tmp/nextlib.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            (python3 -c 'import glob,xml.etree.ElementTree as E; [print(tc.get("classname","").split(".")[-1]+"."+tc.get("name","")+": "+" | ".join((el.get("message") or el.text or "").strip().splitlines()[:3])) for p in sorted(glob.glob("**/build/test-results/**/*.xml",recursive=True)) for tc in E.parse(p).findall(".//testcase") for el in list(tc.findall("failure"))+list(tc.findall("error"))]' | grep .; grep -E "^e: |error:|FAILED$|Task .* FAILED" /tmp/nextlib.log || tail -n 10 /tmp/nextlib.log) | head -n 10 | while IFS= read -r line; do
+            {
+              python3 -c 'import glob,xml.etree.ElementTree as E; [print(tc.get("classname","").split(".")[-1]+"."+tc.get("name","")+": "+" | ".join((el.get("message") or el.text or "").strip().splitlines()[:3])) for p in sorted(glob.glob("**/build/test-results/**/*.xml",recursive=True)) for tc in E.parse(p).findall(".//testcase") for el in list(tc.findall("failure"))+list(tc.findall("error"))]' || true
+              grep -E "^e: | > .* FAILED$|error:|Task .* FAILED|Caused by:|Could not" /tmp/nextlib.log || true
+            } | (grep . || tail -n 15 /tmp/nextlib.log) | head -n 15 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
@@ -242,7 +245,10 @@ jobs:
           cat /tmp/test.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            (python3 -c 'import glob,xml.etree.ElementTree as E; [print(tc.get("classname","").split(".")[-1]+"."+tc.get("name","")+": "+" | ".join((el.get("message") or el.text or "").strip().splitlines()[:3])) for p in sorted(glob.glob("**/build/test-results/**/*.xml",recursive=True)) for tc in E.parse(p).findall(".//testcase") for el in list(tc.findall("failure"))+list(tc.findall("error"))]' | grep .; grep -E "^e: | > .* FAILED$|error:|Task .* FAILED" /tmp/test.log || tail -n 10 /tmp/test.log) | head -n 10 | while IFS= read -r line; do
+            {
+              python3 -c 'import glob,xml.etree.ElementTree as E; [print(tc.get("classname","").split(".")[-1]+"."+tc.get("name","")+": "+" | ".join((el.get("message") or el.text or "").strip().splitlines()[:3])) for p in sorted(glob.glob("**/build/test-results/**/*.xml",recursive=True)) for tc in E.parse(p).findall(".//testcase") for el in list(tc.findall("failure"))+list(tc.findall("error"))]' || true
+              grep -E "^e: | > .* FAILED$|error:|Task .* FAILED|Caused by:|Could not" /tmp/test.log || true
+            } | (grep . || tail -n 15 /tmp/test.log) | head -n 15 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
