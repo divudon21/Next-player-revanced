@@ -16,6 +16,8 @@ object YoutubeStreamSelection {
         hlsUrl: String?,
         startTimestampMs: Long? = null,
         extractedAtElapsedMs: Long = 0L,
+        hdrCapabilityChecker: YoutubeHdrCapabilityChecker? = null,
+        allowHdr: Boolean = true,
     ): ResolvedYoutubePlayback {
         val cleanDashUrl = dashMpdUrl?.trim()?.takeIf { it.isNotEmpty() }
         val cleanHlsUrl = hlsUrl?.trim()?.takeIf { it.isNotEmpty() }
@@ -46,13 +48,20 @@ object YoutubeStreamSelection {
             }
         }
 
+        val effectiveVideoStreams = filterVideoTracksForCapabilities(
+            tracks = videoOnlyStreams,
+            hdrCapabilityChecker = hdrCapabilityChecker,
+            allowHdr = allowHdr,
+            hasMuxedFallback = muxedVideoStreams.isNotEmpty(),
+        )
+
         val syntheticDashXml = YoutubeDashManifestBuilder.build(
-            videoTracks = videoOnlyStreams,
+            videoTracks = effectiveVideoStreams,
             audioTracks = audioStreams,
             durationMs = metadata.durationMs,
         )
         if (syntheticDashXml != null) {
-            val usedUrls = videoOnlyStreams.filter { it.hasDashByteRanges }.map { it.url } +
+            val usedUrls = effectiveVideoStreams.filter { it.hasDashByteRanges }.map { it.url } +
                 audioStreams.filter { it.hasDashByteRanges }.map { it.url }
             return ResolvedYoutubePlayback(
                 metadata = metadata,
@@ -62,6 +71,8 @@ object YoutubeStreamSelection {
                 expiresAtEpochMs = extractEarliestExpirationEpochMs(usedUrls),
                 extractedAtElapsedMs = extractedAtElapsedMs,
                 startTimestampMs = startTimestampMs,
+                videoTracks = videoOnlyStreams,
+                adaptiveAudioTracks = audioStreams,
             )
         }
 
@@ -74,10 +85,12 @@ object YoutubeStreamSelection {
                 expiresAtEpochMs = extractEarliestExpirationEpochMs(listOf(cleanDashUrl)),
                 extractedAtElapsedMs = extractedAtElapsedMs,
                 startTimestampMs = startTimestampMs,
+                videoTracks = videoOnlyStreams,
+                adaptiveAudioTracks = audioStreams,
             )
         }
 
-        val bestAdaptiveVideo = pickBestVideoTrack(videoOnlyStreams)
+        val bestAdaptiveVideo = pickBestVideoTrack(effectiveVideoStreams)
         val bestAudios = selectPreferredAudioTracks(audioStreams)
         if (bestAdaptiveVideo != null && bestAudios.isNotEmpty()) {
             val urls = listOf(bestAdaptiveVideo.url) + bestAudios.map { it.url }
@@ -90,6 +103,8 @@ object YoutubeStreamSelection {
                 expiresAtEpochMs = extractEarliestExpirationEpochMs(urls),
                 extractedAtElapsedMs = extractedAtElapsedMs,
                 startTimestampMs = startTimestampMs,
+                videoTracks = videoOnlyStreams,
+                adaptiveAudioTracks = audioStreams,
             )
         }
 
@@ -138,6 +153,86 @@ object YoutubeStreamSelection {
         )
     }
 
+    fun selectForDevice(
+        resolved: ResolvedYoutubePlayback,
+        hdrCapabilityChecker: YoutubeHdrCapabilityChecker,
+        allowHdr: Boolean = true,
+    ): ResolvedYoutubePlayback {
+        if (resolved.videoTracks.isEmpty()) return resolved
+        if (resolved.mode != YoutubeStreamMode.SYNTHETIC_DASH &&
+            resolved.mode != YoutubeStreamMode.MERGING
+        ) {
+            return resolved
+        }
+
+        val effectiveVideos = filterVideoTracksForCapabilities(
+            tracks = resolved.videoTracks,
+            hdrCapabilityChecker = hdrCapabilityChecker,
+            allowHdr = allowHdr,
+        )
+        val audioPool = resolved.adaptiveAudioTracks.ifEmpty { resolved.audioTracks }
+
+        if (resolved.mode == YoutubeStreamMode.SYNTHETIC_DASH) {
+            val rebuiltXml = YoutubeDashManifestBuilder.build(
+                videoTracks = effectiveVideos,
+                audioTracks = audioPool,
+                durationMs = resolved.metadata.durationMs,
+            )
+            if (rebuiltXml != null) {
+                val usedUrls = effectiveVideos.filter { it.hasDashByteRanges }.map { it.url } +
+                    audioPool.filter { it.hasDashByteRanges }.map { it.url }
+                return resolved.copy(
+                    dashManifestXml = rebuiltXml,
+                    expiresAtEpochMs = extractEarliestExpirationEpochMs(usedUrls)
+                        ?: resolved.expiresAtEpochMs,
+                )
+            }
+        }
+
+        if (resolved.mode == YoutubeStreamMode.MERGING) {
+            val bestVideo = pickBestVideoTrack(effectiveVideos)
+            if (bestVideo != null) {
+                val urls = listOf(bestVideo.url) + resolved.audioTracks.map { it.url }
+                return resolved.copy(
+                    primaryVideoUrl = bestVideo.url,
+                    expiresAtEpochMs = extractEarliestExpirationEpochMs(urls)
+                        ?: resolved.expiresAtEpochMs,
+                )
+            }
+        }
+
+        return resolved
+    }
+
+    internal fun filterVideoTracksForCapabilities(
+        tracks: List<YoutubeVideoTrack>,
+        hdrCapabilityChecker: YoutubeHdrCapabilityChecker?,
+        allowHdr: Boolean,
+        hasMuxedFallback: Boolean = false,
+    ): List<YoutubeVideoTrack> {
+        if (tracks.isEmpty()) return tracks
+        val sdrTracks = tracks.filter { !it.isHdr }
+        if (!allowHdr) {
+            return if (sdrTracks.isNotEmpty() || hasMuxedFallback) {
+                sdrTracks
+            } else {
+                tracks
+            }
+        }
+        if (hdrCapabilityChecker == null) {
+            return tracks
+        }
+        val supportedHdrTracks = tracks.filter {
+            it.isHdr && hdrCapabilityChecker.isHdrTrackSupported(it)
+        }
+        val combined = supportedHdrTracks + sdrTracks
+        return if (combined.isNotEmpty() || hasMuxedFallback) {
+            combined
+        } else {
+            tracks
+        }
+    }
+
     internal fun extractEarliestExpirationEpochMs(urls: List<String>): Long? {
         val expirations = urls.mapNotNull(::extractUrlExpireEpochMs)
         return expirations.minOrNull()
@@ -158,7 +253,8 @@ object YoutubeStreamSelection {
     private fun pickBestVideoTrack(tracks: List<YoutubeVideoTrack>): YoutubeVideoTrack? =
         tracks.filter { it.isUrl && it.url.isNotBlank() }
             .sortedWith(
-                compareByDescending<YoutubeVideoTrack> { it.height }
+                compareByDescending<YoutubeVideoTrack> { it.isHdr }
+                    .thenByDescending { it.height }
                     .thenBy { codecPreferenceRank(it.codec) }
                     .thenByDescending { it.fps }
                     .thenByDescending { it.bitrate },
@@ -199,22 +295,27 @@ object YoutubeStreamSelection {
     ): List<YoutubeSubtitleTrack> = subtitles
         .filter { it.url.isNotBlank() }
         .groupBy {
-            listOf(
-                it.languageTag.orEmpty(),
-                it.isAutoGenerated.toString(),
+            Triple(
+                it.languageTag.orEmpty().lowercase(Locale.ROOT),
+                it.label.trim(),
+                it.isAutoGenerated,
             )
         }
         .values
-        .mapNotNull { candidates ->
-            candidates.minByOrNull { subtitleFormatRank(it.mimeType) }
+        .mapNotNull { group ->
+            group.minByOrNull { subtitleFormatPriority(it.mimeType) }
         }
+        .sortedWith(
+            compareBy<YoutubeSubtitleTrack> { it.isAutoGenerated }
+                .thenBy { it.label.lowercase(Locale.ROOT) },
+        )
 
     private fun codecPreferenceRank(codec: String): Int {
         val lower = codec.lowercase(Locale.ROOT)
         return when {
             lower.startsWith("vp9") || lower.startsWith("vp09") -> 0
-            lower.startsWith("avc1") || lower.startsWith("avc3") -> 1
-            lower.startsWith("hev1") || lower.startsWith("hvc1") -> 2
+            lower.startsWith("avc") -> 1
+            lower.startsWith("hev") || lower.startsWith("hvc") -> 2
             lower.startsWith("av01") -> 3
             else -> 4
         }
@@ -226,9 +327,11 @@ object YoutubeStreamSelection {
         else -> 2
     }
 
-    private fun subtitleFormatRank(mimeType: String): Int = when (mimeType.lowercase(Locale.ROOT)) {
-        "text/vtt" -> 0
-        "application/ttml+xml" -> 1
-        else -> 2
-    }
+    private fun subtitleFormatPriority(mimeType: String): Int =
+        when (mimeType.lowercase(Locale.ROOT)) {
+            "text/vtt" -> 0
+            "application/ttml+xml" -> 1
+            "application/x-subrip" -> 2
+            else -> 3
+        }
 }

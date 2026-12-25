@@ -25,11 +25,13 @@ import androidx.media3.common.Player.DISCONTINUITY_REASON_AUTO_TRANSITION
 import androidx.media3.common.Player.DISCONTINUITY_REASON_REMOVE
 import androidx.media3.common.Player.DISCONTINUITY_REASON_SEEK
 import androidx.media3.common.Timeline
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.DecoderCounters
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
@@ -186,6 +188,8 @@ class PlayerService : MediaSessionService() {
     private var silentFallbackAttempted = false
     private var lastFailedLoadError: Pair<IOException, Uri>? = null
     private var youtubeExpiryRefreshAttemptedForMediaId: String? = null
+    private val youtubeFailedVideoGroupIds = linkedSetOf<String>()
+    private val youtubeHdrDisabledMediaIds = hashSetOf<String>()
 
     private var shizukuAuthHandle: AutoCloseable? = null
     private var displayManager: DisplayManager? = null
@@ -229,6 +233,14 @@ class PlayerService : MediaSessionService() {
                 message = "Video decoder initialized with requested=${decoderManager.videoMode} " +
                     "as ${decoderManager.activeVideoMode}: $decoderName",
             )
+        }
+
+        override fun onVideoInputFormatChanged(
+            eventTime: AnalyticsListener.EventTime,
+            format: Format,
+            decoderReuseEvaluation: DecoderReuseEvaluation?,
+        ) {
+            frameOutputInfo = null
         }
 
         override fun onVideoDisabled(
@@ -343,6 +355,8 @@ class PlayerService : MediaSessionService() {
                 silentFallbackAttempted = false
                 lastFailedLoadError = null
                 youtubeExpiryRefreshAttemptedForMediaId = null
+                youtubeFailedVideoGroupIds.clear()
+                youtubeHdrDisabledMediaIds.clear()
                 activeVideoDecoderName = null
                 activeCodecInfo = null
                 frameOutputInfo = null
@@ -611,6 +625,18 @@ class PlayerService : MediaSessionService() {
             if (trackType == null) {
                 decoderRecoveryManager.onNonDecoderError()
                 publishDecoderState()
+                return
+            }
+            if (item != null &&
+                trackType == DecoderTrackType.VIDEO &&
+                error.isDecoderFailure &&
+                YoutubeUrlParser.isYoutubeUrl(item.mediaId) &&
+                tryFallbackYoutubeHdrVideo(
+                    player = player,
+                    item = item,
+                    error = error,
+                )
+            ) {
                 return
             }
             handleDecoderFailure(
@@ -1239,6 +1265,9 @@ class PlayerService : MediaSessionService() {
                         youtubeMediaSourceFactory = YoutubeMediaSourceFactory(
                             context = applicationContext,
                             repository = youtubeStreamRepository,
+                            allowHdrProvider = { item ->
+                                item.mediaId !in youtubeHdrDisabledMediaIds
+                            },
                             onResolvedMetadata = { _, resolved ->
                                 enrichYoutubeMediaItemMetadata(resolved)
                             },
@@ -1532,9 +1561,11 @@ class PlayerService : MediaSessionService() {
         val recoveryState = decoderRecoveryManager.state
         val exoPlayer = session.player as? ExoPlayer
         val activeStreamInfo = resolveActiveStreamInfo(session.player)
-        val hasHdrStream = activeStreamInfo.hdrFormat != null &&
-            activeStreamInfo.hdrFormat != ActiveHdrFormat.SDR
-        val hasActiveHdr = isHdrVideo(exoPlayer?.videoFormat) || hasHdrStream
+        val hasActiveHdr = when (activeStreamInfo.hdrFormat) {
+            null -> isHdrVideo(exoPlayer?.videoFormat)
+            ActiveHdrFormat.SDR -> false
+            else -> true
+        }
         session.sessionExtras = Bundle(session.sessionExtras).apply {
             putBoolean(
                 HDR_VIDEO_KEY,
@@ -1763,6 +1794,73 @@ class PlayerService : MediaSessionService() {
             )
         }
         return true
+    }
+
+    private fun tryFallbackYoutubeHdrVideo(
+        player: Player?,
+        item: MediaItem,
+        error: PlaybackException,
+    ): Boolean {
+        if (player == null || item.videoDecoderBackend != DecoderMode.HARDWARE) return false
+        val exoPlayer = player as? ExoPlayer
+        val rendererFormat = (error as? ExoPlaybackException)?.rendererFormat
+        val selectedFormat = player.selectedVideoTrackFormat()
+        val failedIsHdr = isHdrVideo(rendererFormat) ||
+            isHdrVideo(exoPlayer?.videoFormat) ||
+            isHdrVideo(selectedFormat)
+        if (!failedIsHdr) return false
+
+        val fallback = selectYoutubeFallbackVideoGroup(
+            tracks = player.currentTracks,
+            failedGroupIds = youtubeFailedVideoGroupIds,
+            failedFormat = rendererFormat ?: exoPlayer?.videoFormat ?: selectedFormat,
+        )
+        if (fallback != null) {
+            val (failedGroupId, nextGroup, supportedIndices) = fallback
+            if (failedGroupId != null) {
+                youtubeFailedVideoGroupIds += failedGroupId
+            }
+            val targetPositionMs = resolveFallbackPositionMs(
+                player = player,
+                item = item,
+            )
+            player.trackSelectionParameters = player.trackSelectionParameters
+                .buildUpon()
+                .setOverrideForType(
+                    TrackSelectionOverride(
+                        nextGroup.mediaTrackGroup,
+                        supportedIndices,
+                    ),
+                )
+                .build()
+            if (targetPositionMs > 0L) {
+                player.seekTo(targetPositionMs)
+            }
+            decoderRecoveryManager.onNonDecoderError()
+            publishDecoderState()
+            player.prepare()
+            return true
+        }
+
+        if (youtubeHdrDisabledMediaIds.add(item.mediaId)) {
+            val targetPositionMs = resolveFallbackPositionMs(
+                player = player,
+                item = item,
+            )
+            if (player.playbackState != Player.STATE_IDLE) {
+                player.stop()
+            }
+            decoderRecoveryManager.onNonDecoderError()
+            reloadSource(
+                item = item,
+                positionOverrideMs = targetPositionMs,
+            )
+            publishDecoderState()
+            player.prepare()
+            return true
+        }
+
+        return false
     }
 
     private fun isActiveHdrVideo(player: Player): Boolean {
@@ -2160,6 +2258,73 @@ internal fun createPlayerLoadControl(backBufferDurationSeconds: Int): DefaultLoa
             backBufferDurationMs > 0,
         )
         .build()
+}
+
+@UnstableApi
+internal data class YoutubeVideoFallbackSelection(
+    val failedGroupId: String?,
+    val nextGroup: Tracks.Group,
+    val supportedTrackIndices: List<Int>,
+)
+
+@UnstableApi
+internal fun selectYoutubeFallbackVideoGroup(
+    tracks: Tracks,
+    failedGroupIds: Set<String>,
+    failedFormat: Format?,
+): YoutubeVideoFallbackSelection? {
+    val videoGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+    if (videoGroups.isEmpty()) return null
+
+    val failedGroup = videoGroups.firstOrNull { it.isSelected }
+        ?: videoGroups.firstOrNull { group ->
+            failedFormat?.id != null &&
+                (0 until group.length).any { group.getTrackFormat(it).id == failedFormat.id }
+        }
+        ?: videoGroups.firstOrNull { group ->
+            failedFormat != null &&
+                (0 until group.length).any { index ->
+                    val candidate = group.getTrackFormat(index)
+                    candidate.sampleMimeType == failedFormat.sampleMimeType &&
+                        candidate.codecs == failedFormat.codecs &&
+                        isHdrVideo(candidate) == isHdrVideo(failedFormat)
+                }
+        }
+    val failedGroupId = failedGroup?.mediaTrackGroup?.id
+    val excludedIds = failedGroupIds + listOfNotNull(failedGroupId)
+
+    val candidateGroups = videoGroups.mapNotNull { group ->
+        if (group === failedGroup) return@mapNotNull null
+        if (group.mediaTrackGroup.id in excludedIds) return@mapNotNull null
+        val supportedIndices = (0 until group.length).filter { group.isTrackSupported(it) }
+        if (supportedIndices.isEmpty()) return@mapNotNull null
+        val formats = supportedIndices.map { group.getTrackFormat(it) }
+        Triple(
+            group,
+            supportedIndices,
+            formats,
+        )
+    }
+
+    val bestCandidate = candidateGroups.maxWithOrNull(
+        compareBy<Triple<Tracks.Group, List<Int>, List<Format>>>(
+            { (_, _, formats) -> formats.any { isHdrVideo(it) } },
+            { (_, _, formats) ->
+                formats.maxOfOrNull { format ->
+                    format.width.coerceAtLeast(0) * format.height.coerceAtLeast(0)
+                } ?: 0
+            },
+            { (_, _, formats) ->
+                formats.maxOfOrNull { format -> format.bitrate.coerceAtLeast(0) } ?: 0
+            },
+        ),
+    ) ?: return null
+
+    return YoutubeVideoFallbackSelection(
+        failedGroupId = failedGroupId,
+        nextGroup = bestCandidate.first,
+        supportedTrackIndices = bestCandidate.second,
+    )
 }
 
 private const val MILLIS_PER_SECOND = 1_000

@@ -282,4 +282,54 @@ class ActiveStreamInfoResolverTest {
         assertNull(result.codecName)
         assertNull(result.bitrateBps)
     }
+
+    @Test
+    fun youtubeVp9Profile2ResolvesHdr10UnderHardwareAndSdrUnderFfmpeg() {
+        val vp9HdrFormat = Format.Builder()
+            .setSampleMimeType(MimeTypes.VIDEO_VP9)
+            .setCodecs("vp09.02.51.10.01.09.16.09.00")
+            .setPeakBitrate(24_000_000)
+            .setColorInfo(
+                ColorInfo.Builder()
+                    .setColorSpace(C.COLOR_SPACE_BT2020)
+                    .setColorTransfer(C.COLOR_TRANSFER_ST2084)
+                    .setColorRange(C.COLOR_RANGE_LIMITED)
+                    .build(),
+            )
+            .build()
+
+        val hdrDisplay = DisplayHdrCapabilities(
+            setOf(Display.HdrCapabilities.HDR_TYPE_HDR10),
+        )
+
+        val hwResult = ActiveStreamInfoResolver.resolve(
+            ActiveStreamSignals(
+                activeVideoMode = DecoderMode.HARDWARE,
+                decoderName = "c2.qti.vp9.decoder",
+                playerVideoFormat = vp9HdrFormat,
+                displayHdrCapabilities = hdrDisplay,
+            ),
+        )
+        assertEquals(
+            ActiveHdrFormat.HDR10,
+            hwResult.hdrFormat,
+        )
+        assertEquals(
+            "VP9",
+            hwResult.codecName,
+        )
+
+        val ffmpegResult = ActiveStreamInfoResolver.resolve(
+            ActiveStreamSignals(
+                activeVideoMode = DecoderMode.FFMPEG,
+                decoderName = "ffmpeg0.19.0-vp9",
+                playerVideoFormat = vp9HdrFormat,
+                displayHdrCapabilities = hdrDisplay,
+            ),
+        )
+        assertEquals(
+            ActiveHdrFormat.SDR,
+            ffmpegResult.hdrFormat,
+        )
+    }
 }

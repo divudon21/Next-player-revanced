@@ -1,8 +1,17 @@
 package dev.anilbeesetti.nextplayer.feature.player.youtube
 
 import androidx.core.net.toUri
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.Timeline
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.util.CodecSpecificDataUtil
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.RendererCapabilities
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
+import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
+import androidx.media3.exoplayer.source.TrackGroupArray
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import java.io.ByteArrayInputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 @UnstableApi
@@ -192,6 +202,193 @@ class YoutubeDashManifestBuilderTest {
                 audioTracks = emptyList(),
                 durationMs = 0L,
             ),
+        )
+    }
+
+    @Test
+    fun emitsCicpSupplementalPropertiesAndPrefersHdrInDefaultTrackSelector() {
+        val sdr248 = YoutubeVideoTrack(
+            id = "248",
+            itag = 248,
+            url = "https://rr1.googlevideo.com/videoplayback?itag=248",
+            mimeType = "video/webm",
+            codec = "vp9",
+            width = 1920,
+            height = 1080,
+            fps = 60,
+            bitrate = 4_000_000,
+            initStart = 0,
+            initEnd = 500,
+            indexStart = 501,
+            indexEnd = 900,
+            approxDurationMs = 120_000L,
+            isUrl = true,
+            dynamicRange = YoutubeDynamicRange.SDR,
+        )
+        val sdr271 = sdr248.copy(
+            id = "271",
+            itag = 271,
+            width = 2560,
+            height = 1440,
+            bitrate = 10_000_000,
+        )
+        val hdr10Vp9 = YoutubeVideoTrack(
+            id = "337",
+            itag = 337,
+            url = "https://rr1.googlevideo.com/videoplayback?itag=337",
+            mimeType = "video/webm",
+            codec = "vp09.02.51.10.01.09.16.09.00",
+            width = 3840,
+            height = 2160,
+            fps = 60,
+            bitrate = 24_000_000,
+            initStart = 0,
+            initEnd = 700,
+            indexStart = 701,
+            indexEnd = 1400,
+            approxDurationMs = 120_000L,
+            isUrl = true,
+            dynamicRange = YoutubeDynamicRange.HDR10,
+            colorInfo = YoutubeColorInfo(
+                primaries = "COLOR_PRIMARIES_BT2020",
+                transferCharacteristics = "COLOR_TRANSFER_CHARACTERISTICS_SMPTEST2084",
+                matrixCoefficients = "COLOR_MATRIX_COEFFICIENTS_BT2020_NCL",
+            ),
+        )
+        val hlgAv1 = YoutubeVideoTrack(
+            id = "701",
+            itag = 701,
+            url = "https://rr1.googlevideo.com/videoplayback?itag=701",
+            mimeType = "video/mp4",
+            codec = "av01.0.13M.10.0.110.09.18.09.0",
+            width = 3840,
+            height = 2160,
+            fps = 60,
+            bitrate = 18_000_000,
+            initStart = 0,
+            initEnd = 700,
+            indexStart = 701,
+            indexEnd = 1400,
+            approxDurationMs = 120_000L,
+            isUrl = true,
+            dynamicRange = YoutubeDynamicRange.HLG,
+            colorInfo = YoutubeColorInfo(
+                primaries = "COLOR_PRIMARIES_BT2020",
+                transferCharacteristics = "COLOR_TRANSFER_CHARACTERISTICS_ARIB_STD_B67",
+                matrixCoefficients = "COLOR_MATRIX_COEFFICIENTS_BT2020_NCL",
+            ),
+        )
+
+        val xml = YoutubeDashManifestBuilder.build(
+            videoTracks = listOf(
+                sdr248,
+                sdr271,
+                hdr10Vp9,
+                hlgAv1,
+            ),
+            audioTracks = emptyList(),
+            durationMs = 120_000L,
+        )
+        assertNotNull(xml)
+        assertTrue(xml!!.contains("urn:mpeg:mpegB:cicp:TransferCharacteristics"))
+
+        val manifest = DashManifestParser().parse(
+            "https://www.youtube.com/watch?v=hdr12345678".toUri(),
+            ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)),
+        )
+        val adaptationSets = manifest.getPeriod(0).adaptationSets
+        assertEquals(
+            3,
+            adaptationSets.size,
+        )
+
+        val hdr10Format = adaptationSets
+            .flatMap { it.representations }
+            .first { it.format.id == "337" }
+            .format
+        assertEquals(
+            C.COLOR_SPACE_BT2020,
+            hdr10Format.colorInfo?.colorSpace,
+        )
+        assertEquals(
+            C.COLOR_TRANSFER_ST2084,
+            hdr10Format.colorInfo?.colorTransfer,
+        )
+        assertEquals(
+            C.COLOR_RANGE_LIMITED,
+            hdr10Format.colorInfo?.colorRange,
+        )
+        assertEquals(
+            "vp09.02.51.10.01.09.16.09.00",
+            hdr10Format.codecs,
+        )
+        assertNotNull(CodecSpecificDataUtil.getCodecProfileAndLevel(hdr10Format))
+        assertTrue((hdr10Format.roleFlags and C.ROLE_FLAG_MAIN) != 0)
+
+        val hlgFormat = adaptationSets
+            .flatMap { it.representations }
+            .first { it.format.id == "701" }
+            .format
+        assertEquals(
+            C.COLOR_SPACE_BT2020,
+            hlgFormat.colorInfo?.colorSpace,
+        )
+        assertEquals(
+            C.COLOR_TRANSFER_HLG,
+            hlgFormat.colorInfo?.colorTransfer,
+        )
+        assertTrue((hlgFormat.roleFlags and C.ROLE_FLAG_MAIN) != 0)
+
+        val sdrFormat = adaptationSets
+            .flatMap { it.representations }
+            .first { it.format.id == "248" }
+            .format
+        assertEquals(
+            0,
+            sdrFormat.roleFlags and C.ROLE_FLAG_MAIN,
+        )
+        assertTrue((sdrFormat.roleFlags and C.ROLE_FLAG_ALTERNATE) != 0)
+
+        // Feed parsed DASH AdaptationSets directly into Media3 DefaultTrackSelector
+        val trackSelector = DefaultTrackSelector(RuntimeEnvironment.getApplication())
+        val trackGroups = TrackGroupArray(
+            *adaptationSets.map { set ->
+                TrackGroup(*set.representations.map { it.format }.toTypedArray())
+            }.toTypedArray(),
+        )
+        val videoRendererCaps = object : RendererCapabilities {
+            override fun getName(): String = "TestHdrVideoRenderer"
+
+            override fun getTrackType(): Int = C.TRACK_TYPE_VIDEO
+
+            override fun supportsFormat(format: Format): Int =
+                RendererCapabilities.create(
+                    C.FORMAT_HANDLED,
+                    RendererCapabilities.ADAPTIVE_SEAMLESS,
+                    RendererCapabilities.TUNNELING_NOT_SUPPORTED,
+                    RendererCapabilities.HARDWARE_ACCELERATION_SUPPORTED,
+                    RendererCapabilities.DECODER_SUPPORT_PRIMARY,
+                )
+
+            override fun supportsMixedMimeTypeAdaptation(): Int =
+                RendererCapabilities.ADAPTIVE_SEAMLESS
+        }
+
+        val selectionResult = trackSelector.selectTracks(
+            arrayOf(videoRendererCaps),
+            trackGroups,
+            MediaPeriodId(Object()),
+            Timeline.EMPTY,
+        )
+        val selectedFormat = selectionResult.selections[0]?.selectedFormat
+        assertNotNull(selectedFormat)
+        assertEquals(
+            C.COLOR_TRANSFER_ST2084,
+            selectedFormat?.colorInfo?.colorTransfer,
+        )
+        assertEquals(
+            "337",
+            selectedFormat?.id,
         )
     }
 }

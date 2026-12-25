@@ -19,6 +19,7 @@ import androidx.media3.ui.compose.state.observeState
 import dev.anilbeesetti.nextplayer.feature.player.extensions.disableVideoTrack
 import dev.anilbeesetti.nextplayer.feature.player.extensions.selectAutoVideoQuality
 import dev.anilbeesetti.nextplayer.feature.player.extensions.selectVideoQuality
+import dev.anilbeesetti.nextplayer.feature.player.hdr.isHdrVideo
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -148,6 +149,10 @@ internal fun resolveVideoQualitySnapshot(
         Comparator { first, second ->
             val pixelComparison = second.format.pixelArea().compareTo(first.format.pixelArea())
             if (pixelComparison != 0) return@Comparator pixelComparison
+            val hdrComparison = second.format.isHdrOrDolbyVision().compareTo(
+                first.format.isHdrOrDolbyVision(),
+            )
+            if (hdrComparison != 0) return@Comparator hdrComparison
             val bitrateComparison =
                 second.format.effectiveBitrate().compareTo(first.format.effectiveBitrate())
             if (bitrateComparison != 0) return@Comparator bitrateComparison
@@ -193,9 +198,11 @@ internal fun formatVideoQualityBaseLabel(format: Format, fallbackIndex: Int): St
         null
     }
     val bitratePart = format.formattedBitrate()
+    val hdrTag = format.hdrQualityTag()
     val parts = listOfNotNull(
         resolutionPart,
         bitratePart,
+        hdrTag,
     )
     if (parts.isNotEmpty()) {
         return parts.joinToString(separator = ", ")
@@ -305,6 +312,32 @@ private fun Format.formattedFrameRate(): String? {
             "%.2f fps",
             frameRate,
         )
+    }
+}
+
+@UnstableApi
+private fun Format.isHdrOrDolbyVision(): Boolean =
+    isHdrVideo(this) ||
+        sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
+        codecs?.startsWith(
+            "dv",
+            ignoreCase = true,
+        ) == true
+
+@UnstableApi
+private fun Format.hdrQualityTag(): String? {
+    if (sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
+        codecs?.startsWith(
+            "dv",
+            ignoreCase = true,
+        ) == true
+    ) {
+        return "Dolby Vision"
+    }
+    return when (colorInfo?.colorTransfer) {
+        C.COLOR_TRANSFER_ST2084 -> "HDR10"
+        C.COLOR_TRANSFER_HLG -> "HLG"
+        else -> null
     }
 }
 
