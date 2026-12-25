@@ -241,6 +241,19 @@ printf '%s\\n' "$PKG_CONFIG" "$CFLAGS" "$LDFLAGS" > toolchain.env
     executable(root / 'bin/sdkmanager', 'printf "%s\\n" "$@" > "$SDKMANAGER_LOG"\nexit 23\n')
     env['SDKMANAGER_LOG'] = str(sdkmanager_log)
     env.pop('ANDROID_CLI')
+    clean_dirs = []
+    for entry in env['PATH'].split(os.pathsep):
+        p = Path(entry)
+        if p.is_dir() and (p / 'android').exists():
+            filtered = root / f'no-android-{len(clean_dirs)}'
+            filtered.mkdir()
+            for item in p.iterdir():
+                if item.name != 'android':
+                    (filtered / item.name).symlink_to(item)
+            clean_dirs.append(str(filtered))
+        else:
+            clean_dirs.append(entry)
+    env['PATH'] = os.pathsep.join(clean_dirs)
     result = run()
     assert result.returncode == 23 and sdkmanager_log.read_text().splitlines() == ['cmake;test-cmake'], result
     env.pop('ANDROID_HOME')
