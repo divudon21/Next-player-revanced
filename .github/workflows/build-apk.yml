@@ -167,8 +167,22 @@ jobs:
 
       - name: Check FFmpeg setup & host C++ tests
         run: |
-          python3 nextlib/ffmpeg/test_setup.py
-          bash nextlib/media3ext/src/test/cpp/run_host_tests.sh
+          set +e
+          {
+            echo "=== test_setup.py ===" &&
+            python3 nextlib/ffmpeg/test_setup.py &&
+            echo "=== run_host_tests.sh ===" &&
+            bash nextlib/media3ext/src/test/cpp/run_host_tests.sh
+          } > /tmp/native-check.log 2>&1
+          STATUS=$?
+          cat /tmp/native-check.log
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            tail -n 10 /tmp/native-check.log | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$STATUS"
+          fi
 
       - name: Run nextlib unit tests & verify native AARs
         working-directory: nextlib
