@@ -25,7 +25,8 @@ interface AudioDelayOwner {
  * - Negative values advance audio (drops leading audio frames so audio plays earlier).
  * - Clamped to [-60_000, +60_000] ms.
  */
-@UnstableApi
+@get:UnstableApi
+@set:UnstableApi
 var ExoPlayer.audioDelayMilliseconds: Long
     get() {
         for (i in 0 until rendererCount) {
