@@ -29,6 +29,9 @@ import dev.anilbeesetti.nextplayer.feature.player.extensions.videoDecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.utils.apiHeaders
 import dev.anilbeesetti.nextplayer.feature.player.utils.streamPlaybackSpec
+import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeMediaSourceFactory
+import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeSourceIOException
+import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeUrlParser
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegMediaSourceFactory
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.SubtitleRenderingMode
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.withFfmpegSubtitles
@@ -49,6 +52,7 @@ internal class ApiMediaSourceFactory(
     private val dataSourceFactory: DataSource.Factory,
     private val httpDataSourceFactoryProvider: (Map<String, String>) -> DataSource.Factory =
         StreamHttpClientFactory::createHttpDataSourceFactory,
+    private val youtubeMediaSourceFactory: YoutubeMediaSourceFactory? = null,
     private val applyEmbeddedStyles: () -> Boolean = { true },
 ) : MediaSource.Factory by DefaultMediaSourceFactory(
     context,
@@ -59,6 +63,14 @@ internal class ApiMediaSourceFactory(
             mediaItem.streamPlaybackSpec?.headers.orEmpty(),
             mediaItem.apiHeaders,
         )
+        val rawStreamUrl = mediaItem.localConfiguration?.uri?.toString() ?: mediaItem.mediaId
+        if (YoutubeUrlParser.parse(rawStreamUrl) != null && youtubeMediaSourceFactory != null) {
+            return youtubeMediaSourceFactory.createMediaSource(
+                mediaItem = mediaItem,
+                youtubeUrl = rawStreamUrl,
+                baseHeaders = mergedHeaders,
+            )
+        }
         val httpFactory = httpDataSourceFactoryProvider(mergedHeaders)
         val sources = SchemeDispatchingHttpDataSourceFactory(
             httpFactory = httpFactory,
@@ -131,6 +143,11 @@ internal class RequestHeadersDataSourceFactory(
 internal val MediaItem.usesFfmpegExtractor: Boolean
     get() {
         val config = localConfiguration ?: return false
+        if (YoutubeUrlParser.isYoutubeUrl(config.uri.toString()) ||
+            YoutubeUrlParser.isYoutubeUrl(mediaId)
+        ) {
+            return false
+        }
         if (!mediaMetadata.ffmpegExtraction || config.drmConfiguration != null) return false
         if (config.uri.scheme?.lowercase(Locale.ROOT) in NON_FILE_LIVE_SCHEMES) return false
         return mediaMetadata.forceFfmpegExtraction ||
@@ -191,10 +208,16 @@ internal fun MediaItem.hasPrimaryParserError(
 ): Boolean {
     val config = localConfiguration ?: return false
     if (config.drmConfiguration != null) return false
+    if (YoutubeUrlParser.isYoutubeUrl(config.uri.toString()) ||
+        YoutubeUrlParser.isYoutubeUrl(mediaId)
+    ) {
+        return false
+    }
 
     val causes = generateSequence(error) { it.cause }.toList()
     if (causes.any {
             it is SidecarSourceException ||
+                it is YoutubeSourceIOException ||
                 it is CancellationException ||
                 it is InterruptedIOException ||
                 it.isNonContainerIoOrDrmError()

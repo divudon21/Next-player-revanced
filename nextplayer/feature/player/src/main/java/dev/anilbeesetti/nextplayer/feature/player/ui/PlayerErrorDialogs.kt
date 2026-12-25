@@ -12,6 +12,12 @@ import dev.anilbeesetti.nextplayer.feature.player.model.DecoderRecoveryStatus
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderTrackType
 import dev.anilbeesetti.nextplayer.feature.player.model.labelRes
 
+import dev.anilbeesetti.nextplayer.feature.player.model.DecoderRecoveryState
+import dev.anilbeesetti.nextplayer.feature.player.model.DecoderRecoveryStatus
+import dev.anilbeesetti.nextplayer.feature.player.model.DecoderTrackType
+import dev.anilbeesetti.nextplayer.feature.player.model.labelRes
+import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeErrorMapper
+
 @Composable
 internal fun PlayerErrorDialogs(
     decoderRecoveryState: DecoderRecoveryState,
@@ -20,7 +26,27 @@ internal fun PlayerErrorDialogs(
     onTryDecoderFallback: () -> Unit,
     onPlayNextVideo: () -> Unit,
     onExit: () -> Unit,
+    youtubePlaylistErrorMessage: String? = null,
+    onRetryYoutubePlaylist: (() -> Unit)? = null,
 ) {
+    if (youtubePlaylistErrorMessage != null) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(text = stringResource(coreUiR.string.error_playing_video)) },
+            text = { Text(text = youtubePlaylistErrorMessage) },
+            confirmButton = {
+                if (onRetryYoutubePlaylist != null) {
+                    TextButton(onClick = onRetryYoutubePlaylist) {
+                        Text(text = stringResource(coreUiR.string.retry))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onExit) { Text(text = stringResource(coreUiR.string.exit)) }
+            },
+        )
+        return
+    }
     val unsupportedMode = decoderRecoveryState.unsupportedMode
     val recoveryTrackType = decoderRecoveryState.trackType
     if (
@@ -66,8 +92,10 @@ internal fun PlayerErrorDialogs(
             onDismissRequest = {},
             title = { Text(text = stringResource(coreUiR.string.error_playing_video)) },
             text = {
+                val resolvedErrorMessage =
+                    YoutubeErrorMapper.resolveUserFriendlyMessage(playbackError)
                 Text(
-                    text = playbackError?.message
+                    text = resolvedErrorMessage
                         ?: stringResource(
                             id = if (allDecoderModesFailed) {
                                 coreUiR.string.no_supported_decoder

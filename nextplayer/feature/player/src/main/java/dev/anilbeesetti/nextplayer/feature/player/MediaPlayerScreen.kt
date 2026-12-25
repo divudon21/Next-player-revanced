@@ -3,8 +3,14 @@ package dev.anilbeesetti.nextplayer.feature.player
 import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -12,13 +18,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,7 +94,13 @@ internal fun MediaPlayerContent(
         null
     }
     if (player == null) {
-        Box(Modifier.fillMaxSize().background(Color.Black))
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+        ) {
+            YoutubePlaylistLoadingOverlay(isVisible = state.isLoadingYoutubePlaylist)
+        }
         return
     }
     val context = LocalContext.current
@@ -254,6 +269,7 @@ internal fun MediaPlayerContent(
                 controlsStyle = playerPreferences.controlsStyle,
             )
         }
+        YoutubePlaylistLoadingOverlay(isVisible = state.isLoadingYoutubePlaylist)
     }
 
     if (api?.suppressErrorMessage != true) {
@@ -271,7 +287,33 @@ internal fun MediaPlayerContent(
                 errorState.dismiss()
                 onAction(PlayerAction.NavigateUp)
             },
+            youtubePlaylistErrorMessage = state.youtubePlaylistErrorMessage,
+            onRetryYoutubePlaylist = { onAction(PlayerAction.RetryYoutubePlaylistLoad) },
         )
+    }
+}
+
+@Composable
+private fun YoutubePlaylistLoadingOverlay(isVisible: Boolean) {
+    if (!isVisible) return
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.72f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            Text(
+                text = stringResource(R.string.loading_youtube_playlist),
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }
 

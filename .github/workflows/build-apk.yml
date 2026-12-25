@@ -304,7 +304,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ] || [ "$RELEASE_TAG" = "v1.0.11" ] || [ "$RELEASE_TAG" = "v1.0.12-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.12" ] || [ "$RELEASE_TAG" = "v1.0.13" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ] || [ "$RELEASE_TAG" = "v1.0.11" ] || [ "$RELEASE_TAG" = "v1.0.12-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.12" ] || [ "$RELEASE_TAG" = "v1.0.13" ] || [ "$RELEASE_TAG" = "v1.0.14" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
               echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
@@ -319,9 +319,9 @@ jobs:
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
 
           ### Changelog
-          - Added persistent per-video **Audio Delay** synchronization (`-60s` to `+60s`, `0.1s` step + hold-to-repeat + one-tap reset) via `AudioDelayAudioProcessor` and `AudioDelayAudioSink`, preserving sync across playback speed / skip-silence changes, Room DB v15 (`audio_delay`), and decoder fallback source reloads.
-          - Expanded **FFmpeg extraction & codec coverage** in vendored `nextlib`: universal codec routing (`{video,audio}/x-ffmpeg-<decoder>`) with `FfmpegCodecMetadata` (`codec_tag`, `bits_per_coded_sample`, `block_align`), MPEG-1/2 audio layer fixes (`mp1`/`mp2`/`mp3`), H.263/DivX/VC-1 support, extreme PCM (`>8ch`, `>192kHz`, `<4kHz`) normalization with `SwrContext` reset cleanup, WebVTT mapping, `swscale` RGB/palette guard, and bounded decoder thread count.
-          - Hardened **HDR & silent-container decoder fallback**: relaxed strict HDR container extraction checks only during `FFMPEG` software fallback (keeping `HW+` HDR rejection intact without disabling FFmpeg extraction for software fallback), enforced video-first recovery when both video and audio tracks are unsupported, and enabled silent container mismatch recovery in `FFMPEG` software mode on standard MP4/WebM readers.
+          - Added **Direct YouTube Video & Playlist Playback** powered by `NewPipeExtractor` (`v0.26.3`): play standard, Shorts, Live, Music, Embed, `youtu.be`, `vnd.youtube:`, and shared (`ACTION_SEND`) YouTube links directly via Network Stream or external intents without external extractors.
+          - Added in-memory multi-representation **MPEG-DASH MPD synthesis** for YouTube VOD with full resolution/codec switching (`VP9`, `H.264`, `AV1`), multi-language audio tracks, WebVTT/TTML subtitles, live HLS fallback, and client-matched `googlevideo.com` HTTP headers (`ANDROID`, `IOS`, `VISIONOS`, `WEB`).
+          - Added **YouTube playlist expansion**, `?t=` / `#t=` timestamp seeking, canonical resume history persistence, next-item prefetching, transparent HTTP `403`/`410` expired-URL re-extraction at playback position, and user-friendly YouTube extraction error reporting.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then

@@ -51,3 +51,18 @@
     private void onSubtitleStreamFound(int, java.lang.String, java.lang.String, java.lang.String, int);
     private void onChapterFound(int, java.lang.String, long, long);
 }
+
+# NewPipeExtractor + Rhino JS deobfuscation + nanojson + jsoup + protobuf-javalite under R8 full mode.
+-keep class org.schabi.newpipe.extractor.** { *; }
+-keep class org.mozilla.javascript.** { *; }
+-keep class com.grack.nanojson.** { *; }
+-keep class org.jsoup.** { *; }
+-keep class com.google.protobuf.** { *; }
+-dontwarn org.mozilla.javascript.**
+-dontwarn org.mozilla.classfile.**
+-dontwarn javax.annotation.**
+-dontwarn javax.naming.**
+-dontwarn java.beans.**
+-dontwarn java.awt.**
+-dontwarn javax.swing.**
+
