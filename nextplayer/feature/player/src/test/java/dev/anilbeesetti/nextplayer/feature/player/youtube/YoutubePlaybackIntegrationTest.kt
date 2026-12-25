@@ -8,7 +8,6 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import dev.anilbeesetti.nextplayer.core.ui.R as coreUiR
 import dev.anilbeesetti.nextplayer.feature.player.extensions.copy
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
@@ -231,6 +230,5 @@ class YoutubePlaybackIntegrationTest {
         wrapped.createDataSource()
         val mediaItem = MediaItem.fromUri("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
         assertFalse(mediaItem.usesFfmpegExtractor)
-        DefaultMediaSourceFactory(context)
     }
 }

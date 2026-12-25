@@ -210,10 +210,9 @@ object YoutubeDashManifestBuilder {
         fallbackDurationMs: Long,
     ): Long {
         if (fallbackDurationMs > 0L) return fallbackDurationMs
-        val fromTracks = (eligibleVideos.map { it.approxDurationMs } +
-            eligibleAudios.map { it.approxDurationMs })
-            .firstOrNull { it > 0L }
-        return fromTracks ?: 0L
+        val allDurations = eligibleVideos.map { it.approxDurationMs } +
+            eligibleAudios.map { it.approxDurationMs }
+        return allDurations.firstOrNull { it > 0L } ?: 0L
     }
 
     private fun codecFamily(codec: String): String {

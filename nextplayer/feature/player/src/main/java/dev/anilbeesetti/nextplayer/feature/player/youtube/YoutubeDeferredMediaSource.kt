@@ -164,10 +164,8 @@ internal class YoutubeDeferredMediaSource(
         }
     }
 
-    private class MediaItemPreservingTimeline(
-        timeline: Timeline,
-        private val item: MediaItem,
-    ) : ForwardingTimeline(timeline) {
+    private class MediaItemPreservingTimeline(timeline: Timeline, private val item: MediaItem) :
+        ForwardingTimeline(timeline) {
         override fun getWindow(
             windowIndex: Int,
             window: Window,
