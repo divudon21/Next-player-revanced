@@ -9,6 +9,8 @@ import dev.anilbeesetti.nextplayer.core.model.HttpHeaderSanitizer
 import dev.anilbeesetti.nextplayer.core.model.StreamDrmScheme
 import dev.anilbeesetti.nextplayer.core.model.StreamPlaybackSpec
 import dev.anilbeesetti.nextplayer.core.model.StreamUriParser
+import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeTarget
+import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeUrlParser
 import java.util.UUID
 
 internal const val API_HEADERS_KEY = "dev.anilbeesetti.nextplayer.api.HEADERS"
@@ -57,6 +59,13 @@ internal fun buildStreamMediaItem(
     isExplicitPlaylist: Boolean = false,
 ): MediaItem {
     val parsedSpec = StreamUriParser.parse(rawUri)
+    val canonicalYoutubeTarget =
+        YoutubeUrlParser.parse(parsedSpec.streamUri) as? YoutubeTarget.Video
+    val effectiveMediaId = if (mediaId == rawUri && canonicalYoutubeTarget != null) {
+        canonicalYoutubeTarget.canonicalUrl
+    } else {
+        mediaId
+    }
     val sanitizedExtra = HttpHeaderSanitizer.sanitizeHeaders(extraHeaders)
     val combinedHeaders = if (parsedSpec.headers.isNotEmpty() && sanitizedExtra.isNotEmpty()) {
         HttpHeaderSanitizer.mergeHeaders(
@@ -69,7 +78,12 @@ internal fun buildStreamMediaItem(
         sanitizedExtra
     }
     val effectiveSpec = parsedSpec.copy(headers = combinedHeaders)
-    val resolvedMimeType = effectiveSpec.manifestType?.mimeType ?: fallbackMimeType
+    val effectiveFallbackMimeType = if (canonicalYoutubeTarget != null) {
+        null
+    } else {
+        fallbackMimeType
+    }
+    val resolvedMimeType = effectiveSpec.manifestType?.mimeType ?: effectiveFallbackMimeType
     val drmConfiguration = effectiveSpec.toDrmConfiguration()
 
     val headersBundle = if (parsedSpec.headers.isEmpty() && rawHeadersBundle != null) {
@@ -116,7 +130,7 @@ internal fun buildStreamMediaItem(
 
     return MediaItem.Builder()
         .setUri(effectiveSpec.streamUri.toUri())
-        .setMediaId(mediaId)
+        .setMediaId(effectiveMediaId)
         .setMimeType(resolvedMimeType)
         .setDrmConfiguration(drmConfiguration)
         .setMediaMetadata(mediaMetadata)
@@ -134,8 +148,11 @@ internal fun buildStreamMediaItem(
 }
 
 internal fun MediaItem.withRestoredStreamConfiguration(): MediaItem {
-    val spec = streamPlaybackSpec ?: StreamUriParser.parse(mediaId).takeIf { it.hasPlaybackOptions }
     val currentConfig = localConfiguration
+    if (YoutubeUrlParser.isYoutubeUrl(currentConfig?.uri?.toString() ?: mediaId)) {
+        return this
+    }
+    val spec = streamPlaybackSpec ?: StreamUriParser.parse(mediaId).takeIf { it.hasPlaybackOptions }
     if (spec == null) {
         if (currentConfig != null) return this
         val fallbackUri = requestMetadata.mediaUri ?: mediaId.takeIf { it.isNotBlank() }?.toUri()

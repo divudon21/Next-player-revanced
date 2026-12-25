@@ -18,6 +18,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.toVersion(libs.versions.android.jvm.get().toInt())
         targetCompatibility = JavaVersion.toVersion(libs.versions.android.jvm.get().toInt())
+        isCoreLibraryDesugaringEnabled = true
     }
 
     buildFeatures {
@@ -38,6 +39,8 @@ kotlin {
 }
 
 dependencies {
+
+    coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
 
     implementation(libs.rikka.shizuku.api)
     implementation(libs.rikka.shizuku.provider)
@@ -79,6 +82,7 @@ dependencies {
     implementation(libs.androidx.media3.ui.compose)
     implementation(libs.androidx.media3.session)
     implementation(libs.okhttp)
+    implementation(libs.newpipeextractor)
     implementation(libs.github.anilbeesetti.nextlib.media3ext)
     implementation(libs.github.anilbeesetti.nextlib.mediainfo)
 

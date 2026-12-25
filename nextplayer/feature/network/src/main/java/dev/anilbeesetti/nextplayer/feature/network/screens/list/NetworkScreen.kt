@@ -369,6 +369,11 @@ private fun NetworkStreamCard(
             placeholder = { Text(text = stringResource(R.string.example_url)) },
             singleLine = true,
         )
+        Text(
+            text = stringResource(R.string.network_stream_youtube_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         Row(
             modifier = Modifier

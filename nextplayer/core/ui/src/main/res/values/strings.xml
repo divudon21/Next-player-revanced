@@ -726,4 +726,20 @@
     <string name="back_buffer_range_hint">Range: %1$d–%2$d seconds (0 = off, default: %3$d)</string>
     <string name="back_buffer_range_error">Enter a value between %1$d and %2$d seconds</string>
     <string name="reset_back_buffer">Reset back-buffer to default</string>
+
+    <!-- YouTube playback -->
+    <string name="network_stream_youtube_hint">Supports direct streams and YouTube video or playlist URLs.</string>
+    <string name="loading_youtube_stream">Loading YouTube stream…</string>
+    <string name="loading_youtube_playlist">Loading YouTube playlist…</string>
+    <string name="youtube_error_age_restricted">This age-restricted YouTube video cannot be watched anonymously.</string>
+    <string name="youtube_error_private">This YouTube video or playlist is private.</string>
+    <string name="youtube_error_bot_check">YouTube requested sign-in or bot verification on this connection. Try again later.</string>
+    <string name="youtube_error_rate_limited">YouTube rate-limited this connection (HTTP 429). Try again later.</string>
+    <string name="youtube_error_premium_or_paid">This YouTube video requires Paid, Members-only, or Music Premium access.</string>
+    <string name="youtube_error_geo_blocked">This YouTube video is not available in your region.</string>
+    <string name="youtube_error_unavailable">This YouTube video or channel is unavailable.</string>
+    <string name="youtube_error_network">Could not reach YouTube. Check your internet connection and try again.</string>
+    <string name="youtube_error_parsing">Could not load playable YouTube streams from this link.</string>
+    <string name="youtube_error_playlist_empty">This YouTube playlist contains no playable videos.</string>
+    <string name="youtube_error_no_playable_streams">No playable video or audio streams were found for this YouTube video.</string>
 </resources>

@@ -20,11 +20,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.core.net.toUri
 import androidx.core.util.Consumer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -37,11 +39,13 @@ import dev.anilbeesetti.nextplayer.core.common.extensions.getMediaContentUri
 import dev.anilbeesetti.nextplayer.core.common.service.registerForSuspendActivityResult
 import dev.anilbeesetti.nextplayer.core.data.repository.PlaylistRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
+import dev.anilbeesetti.nextplayer.core.model.HttpHeaderSanitizer
 import dev.anilbeesetti.nextplayer.core.model.StreamUriParser
 import dev.anilbeesetti.nextplayer.core.ui.R as coreUiR
 import dev.anilbeesetti.nextplayer.core.ui.display.ObserveAndApplyDisplayRefreshRate
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import dev.anilbeesetti.nextplayer.feature.player.extensions.OpenDocumentAtInitialUri
+import dev.anilbeesetti.nextplayer.feature.player.extensions.copy
 import dev.anilbeesetti.nextplayer.feature.player.extensions.uriToSubtitleConfiguration
 import dev.anilbeesetti.nextplayer.feature.player.hdr.HDR_VIDEO_KEY
 import dev.anilbeesetti.nextplayer.feature.player.hdr.ShizukuManager
@@ -60,8 +64,13 @@ import dev.anilbeesetti.nextplayer.feature.player.service.tryDecoderFallback
 import dev.anilbeesetti.nextplayer.feature.player.state.rememberMediaController
 import dev.anilbeesetti.nextplayer.feature.player.utils.PlayerApi
 import dev.anilbeesetti.nextplayer.feature.player.utils.PlaylistPlaybackContract
+import dev.anilbeesetti.nextplayer.feature.player.utils.apiHeaders
 import dev.anilbeesetti.nextplayer.feature.player.utils.buildStreamMediaItem
 import dev.anilbeesetti.nextplayer.feature.player.utils.toMediaQueue
+import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeErrorMapper
+import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeStreamRepository
+import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeTarget
+import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeUrlParser
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -73,6 +82,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.koin.android.ext.android.getKoin
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
@@ -90,6 +100,10 @@ class PlayerActivity : ComponentActivity() {
 
     private val playlistRepository: PlaylistRepository by inject()
     private val preferencesRepository: PreferencesRepository by inject()
+    private val youtubeStreamRepository: YoutubeStreamRepository by lazy {
+        runCatching { getKoin().getOrNull<YoutubeStreamRepository>() }.getOrNull()
+            ?: YoutubeStreamRepository.createDefault()
+    }
 
     private val viewModel: PlayerViewModel by viewModel { parametersOf(playerOutput()) }
     val playerPreferences get() = viewModel.state.value.playerPreferences
@@ -192,6 +206,9 @@ class PlayerActivity : ComponentActivity() {
         val request = PlayerApi(intent)
         if (request.launchInBackground) setTheme(R.style.NextPlayer_Background)
         super.onCreate(savedInstanceState)
+        if (!normalizePlayableIntent(intent) && intent.action == Intent.ACTION_SEND) {
+            return
+        }
         shizukuManager = ShizukuManager(applicationContext)
         activityCreated = true
         playerApi = request
@@ -341,6 +358,18 @@ class PlayerActivity : ComponentActivity() {
             lifecycleScope.launch { mediaController?.setAudioDecoderMode(mode = mode) }
         },
         tryDecoderFallback = { lifecycleScope.launch { mediaController?.tryDecoderFallback() } },
+        retryYoutubePlaylistLoad = {
+            val currentData = intent.data
+            if (currentData != null && mediaController != null) {
+                playbackRequestJob?.cancel()
+                playbackRequestJob = lifecycleScope.launch {
+                    playVideo(
+                        uri = currentData,
+                        playlistId = intent.playlistIdOrNull(),
+                    )
+                }
+            }
+        },
     )
 
     private suspend fun currentMediaDirectory(): Uri? {
@@ -450,11 +479,19 @@ class PlayerActivity : ComponentActivity() {
                 intent.hasExtra(PlaylistPlaybackContract.EXTRA_PLAYLIST_ID)
         isIntentNew = false
 
+        val strippedRequestUri = StreamUriParser.stripOptions(uri.toString())
+        val canonicalYoutubeUri =
+            (YoutubeUrlParser.parse(strippedRequestUri) as? YoutubeTarget.Video)?.canonicalUrl
+        val isRequestedUriCurrent = currentUri.toString() == strippedRequestUri ||
+            controller.currentMediaItem?.mediaId == uri.toString() ||
+            (
+                canonicalYoutubeUri != null &&
+                    controller.currentMediaItem?.mediaId == canonicalYoutubeUri
+                )
+
         if (shouldResumeExistingPlayback(
                 returningFromBackground = returningFromBackground,
-                isRequestedUriCurrent =
-                    currentUri.toString() == StreamUriParser.stripOptions(uri.toString()) ||
-                        controller.currentMediaItem?.mediaId == uri.toString(),
+                isRequestedUriCurrent = isRequestedUriCurrent,
                 hasExplicitPlaylist = hasExplicitPlaylist,
                 hasNextMediaItem = controller.hasNextMediaItem(),
             )
@@ -500,8 +537,136 @@ class PlayerActivity : ComponentActivity() {
             return@withContext
         }
 
+        val apiSubs = request.getSubs().map { subtitle ->
+            uriToSubtitleConfiguration(
+                uri = subtitle.uri,
+                subtitleEncoding = playerPreferences.subtitleTextEncoding,
+                isSelected = subtitle.isSelected,
+                label = subtitle.name,
+                filename = subtitle.filename,
+                useMediaSourceForNetwork = true,
+            )
+        }
+
         val mediaContentUri = if (request.isApiAccess) null else getMediaContentUri(uri)
         val explicitPlaylist = request.getPlaylist()
+        val youtubeTarget = if (explicitPlaylist.isEmpty()) {
+            YoutubeUrlParser.parse(uri.toString())
+        } else {
+            null
+        }
+
+        if (youtubeTarget is YoutubeTarget.Playlist) {
+            withContext(Dispatchers.Main) {
+                viewModel.onAction(
+                    PlayerAction.UpdateYoutubePlaylistLoadState(
+                        isLoading = true,
+                        errorMessage = null,
+                    ),
+                )
+            }
+            val resolvedPlaylist = try {
+                youtubeStreamRepository.resolvePlaylist(youtubeTarget)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                val mapped = YoutubeErrorMapper.map(error) { resId -> getString(resId) }
+                withContext(Dispatchers.Main) {
+                    viewModel.onAction(
+                        PlayerAction.UpdateYoutubePlaylistLoadState(
+                            isLoading = false,
+                            errorMessage = mapped.userMessage,
+                        ),
+                    )
+                }
+                return@withContext
+            }
+            withContext(Dispatchers.Main) {
+                viewModel.onAction(
+                    PlayerAction.UpdateYoutubePlaylistLoadState(
+                        isLoading = false,
+                        errorMessage = null,
+                    ),
+                )
+            }
+            val startEntry = resolvedPlaylist.entries.getOrNull(resolvedPlaylist.startIndex)
+            if (startEntry != null) {
+                youtubeStreamRepository.prefetch(startEntry.canonicalUrl)
+            }
+            val mediaItems = resolvedPlaylist.entries.mapIndexed { index, entry ->
+                buildStreamMediaItem(
+                    rawUri = entry.canonicalUrl,
+                    mediaId = entry.canonicalUrl,
+                    mediaMetadata = MediaMetadata.Builder()
+                        .setTitle(entry.title ?: resolvedPlaylist.title)
+                        .setArtworkUri(entry.thumbnailUrl?.toUri())
+                        .setDurationMs(entry.durationMs)
+                        .build(),
+                    subtitleConfigurations = apiSubs.takeIf {
+                        index == resolvedPlaylist.startIndex
+                    }.orEmpty(),
+                    hasApiPosition = index == resolvedPlaylist.startIndex &&
+                        (request.hasPosition || resolvedPlaylist.startPositionMs != null),
+                    isExplicitPlaylist = true,
+                )
+            }
+            val startPosition = request.position?.toLong()
+                ?: resolvedPlaylist.startPositionMs
+                ?: C.TIME_UNSET
+            ensureActive()
+            withContext(Dispatchers.Main) {
+                startQueue(
+                    request,
+                    mediaItems,
+                    resolvedPlaylist.startIndex,
+                    startPosition,
+                )
+            }
+            return@withContext
+        }
+
+        if (youtubeTarget is YoutubeTarget.Video) {
+            val baseSpecHeaders = StreamUriParser.parse(uri.toString()).headers
+            val startPosition = request.position?.toLong()
+                ?: youtubeTarget.startPositionMs
+                ?: C.TIME_UNSET
+            val baseItem = request.createMediaItems(
+                listOf(youtubeTarget.canonicalUrl),
+                0,
+                apiSubs,
+            ).first()
+            val itemWithPosition = if (startPosition != C.TIME_UNSET) {
+                baseItem.copy(positionMs = startPosition)
+            } else {
+                baseItem
+            }
+            val mergedHeaders = HttpHeaderSanitizer.mergeHeaders(
+                itemWithPosition.apiHeaders,
+                baseSpecHeaders,
+            )
+            val mediaItems = listOf(
+                buildStreamMediaItem(
+                    rawUri = youtubeTarget.canonicalUrl,
+                    mediaId = youtubeTarget.canonicalUrl,
+                    mediaMetadata = itemWithPosition.mediaMetadata,
+                    subtitleConfigurations = apiSubs,
+                    extraHeaders = mergedHeaders,
+                    hasApiPosition = request.hasPosition ||
+                        youtubeTarget.startPositionMs != null,
+                ),
+            )
+            ensureActive()
+            withContext(Dispatchers.Main) {
+                startQueue(
+                    request,
+                    mediaItems,
+                    0,
+                    startPosition,
+                )
+            }
+            return@withContext
+        }
+
         val playlist = explicitPlaylist.takeIf { it.isNotEmpty() }
             ?: mediaContentUri?.let { mediaUri ->
                 viewModel.getPlaylistFromUri(uri = mediaUri)
@@ -521,16 +686,6 @@ class PlayerActivity : ComponentActivity() {
             it == (mediaContentUri ?: uri).toString()
         }.takeIf { it >= 0 } ?: 0
 
-        val apiSubs = request.getSubs().map { subtitle ->
-            uriToSubtitleConfiguration(
-                uri = subtitle.uri,
-                subtitleEncoding = playerPreferences.subtitleTextEncoding,
-                isSelected = subtitle.isSelected,
-                label = subtitle.name,
-                filename = subtitle.filename,
-                useMediaSourceForNetwork = true,
-            )
-        }
         val mediaItems = request.createMediaItems(
             playlist,
             mediaItemIndexToPlay,
@@ -661,6 +816,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        normalizePlayableIntent(intent)
         if (intent.data != null) {
             val previousBackgroundMode = playerApi.launchInBackground
             playbackRequestJob?.cancel()
@@ -781,4 +937,34 @@ class PlayerActivity : ComponentActivity() {
     fun removeOnWindowAttributesChangedListener(listener: Consumer<WindowManager.LayoutParams?>) {
         onWindowAttributesChangedListener.remove(listener)
     }
+
+    private fun normalizePlayableIntent(targetIntent: Intent): Boolean {
+        if (targetIntent.data != null) return true
+        if (targetIntent.action == Intent.ACTION_SEND) {
+            val extracted = targetIntent.resolveSharedPlayableUri()
+            if (extracted != null) {
+                targetIntent.data = extracted
+                return true
+            }
+            Toast.makeText(
+                this,
+                coreUiR.string.youtube_error_parsing,
+                Toast.LENGTH_LONG,
+            ).show()
+            playbackFailed = true
+            finish()
+        }
+        return false
+    }
+}
+
+internal fun Intent.resolveSharedPlayableUri(): Uri? {
+    data?.let { return it }
+    if (action == Intent.ACTION_SEND) {
+        val sharedText = getStringExtra(Intent.EXTRA_TEXT)
+            ?: getStringExtra(Intent.EXTRA_SUBJECT)
+        val extracted = YoutubeUrlParser.extractPlayableUrlFromSharedText(sharedText)
+        if (extracted != null) return extracted.toUri()
+    }
+    return null
 }

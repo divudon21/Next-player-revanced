@@ -109,6 +109,11 @@ import dev.anilbeesetti.nextplayer.feature.player.model.playerMode
 import dev.anilbeesetti.nextplayer.feature.player.utils.hasApiPosition
 import dev.anilbeesetti.nextplayer.feature.player.utils.isExplicitPlaylistItem
 import dev.anilbeesetti.nextplayer.feature.player.utils.withRestoredStreamConfiguration
+import dev.anilbeesetti.nextplayer.feature.player.youtube.ResolvedYoutubePlayback
+import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeErrorMapper
+import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeMediaSourceFactory
+import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeStreamRepository
+import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeUrlParser
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderManager
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import io.github.anilbeesetti.nextlib.media3ext.renderer.audioDelayMilliseconds
@@ -130,6 +135,7 @@ import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
+import org.koin.android.ext.android.getKoin
 import org.koin.android.ext.android.inject
 import org.koin.core.qualifier.named
 
@@ -151,6 +157,11 @@ class PlayerService : MediaSessionService() {
     private val mediaRepository: MediaRepository by inject()
 
     private val imageLoader: ImageLoader by inject()
+
+    private val youtubeStreamRepository: YoutubeStreamRepository by lazy {
+        runCatching { getKoin().getOrNull<YoutubeStreamRepository>() }.getOrNull()
+            ?: YoutubeStreamRepository.createDefault()
+    }
 
     private val playerPreferences: PlayerPreferences
         get() = preferencesRepository.playerPreferences.value
@@ -174,6 +185,7 @@ class PlayerService : MediaSessionService() {
     private var ffmpegReaderFailed = false
     private var silentFallbackAttempted = false
     private var lastFailedLoadError: Pair<IOException, Uri>? = null
+    private var youtubeExpiryRefreshAttemptedForMediaId: String? = null
 
     private var shizukuAuthHandle: AutoCloseable? = null
     private var displayManager: DisplayManager? = null
@@ -330,11 +342,13 @@ class PlayerService : MediaSessionService() {
                 ffmpegReaderFailed = false
                 silentFallbackAttempted = false
                 lastFailedLoadError = null
+                youtubeExpiryRefreshAttemptedForMediaId = null
                 activeVideoDecoderName = null
                 activeCodecInfo = null
                 frameOutputInfo = null
                 mediaSession?.player?.resetVideoQualityToAutoIfNeeded()
             }
+            mediaSession?.player?.let(::prefetchNextYoutubeItem)
             if (mediaItem?.mediaId != currentProbedMediaId) {
                 probeStreamForMediaItem(mediaItem)
             }
@@ -501,6 +515,7 @@ class PlayerService : MediaSessionService() {
                     )
             if (playbackState == Player.STATE_READY) {
                 lastFailedLoadError = null
+                youtubeExpiryRefreshAttemptedForMediaId = null
                 val triggeredFallback = player?.currentTracks?.let { tracks ->
                     maybeFallbackOnSilentContainerFailure(tracks)
                 } == true
@@ -520,6 +535,28 @@ class PlayerService : MediaSessionService() {
         override fun onPlayerError(error: PlaybackException) {
             val player = mediaSession?.player
             val item = player?.currentMediaItem
+            if (player != null &&
+                item != null &&
+                YoutubeUrlParser.isYoutubeUrl(item.mediaId) &&
+                YoutubeErrorMapper.isExpiredStreamError(error) &&
+                youtubeExpiryRefreshAttemptedForMediaId != item.mediaId
+            ) {
+                youtubeExpiryRefreshAttemptedForMediaId = item.mediaId
+                youtubeStreamRepository.invalidate(item.mediaId)
+                val targetPositionMs = resolveFallbackPositionMs(
+                    player = player,
+                    item = item,
+                )
+                if (player.playbackState != Player.STATE_IDLE) {
+                    player.stop()
+                }
+                reloadSource(
+                    item = item,
+                    positionOverrideMs = targetPositionMs,
+                )
+                player.prepare()
+                return
+            }
             val causes = generateSequence<Throwable>(error) { it.cause }.toList()
             val failedLoadUri = lastFailedLoadError?.let { (loadError, uri) ->
                 uri.takeIf { causes.any { cause -> cause === loadError } }
@@ -1197,9 +1234,17 @@ class PlayerService : MediaSessionService() {
             .setMediaSourceFactory(
                 ExternalAudioMediaSourceFactory(
                     ApiMediaSourceFactory(
-                        applicationContext,
-                        dataSourceFactory,
-                    ) { playerPreferences.applyEmbeddedStyles },
+                        context = applicationContext,
+                        dataSourceFactory = dataSourceFactory,
+                        youtubeMediaSourceFactory = YoutubeMediaSourceFactory(
+                            context = applicationContext,
+                            repository = youtubeStreamRepository,
+                            onResolvedMetadata = { _, resolved ->
+                                enrichYoutubeMediaItemMetadata(resolved)
+                            },
+                        ),
+                        applyEmbeddedStyles = { playerPreferences.applyEmbeddedStyles },
+                    ),
                 ),
             )
             .setAudioAttributes(
@@ -1362,6 +1407,13 @@ class PlayerService : MediaSessionService() {
                 val mediaItem = rawMediaItem.withRestoredStreamConfiguration()
                 val uri = mediaItem.localConfiguration?.uri ?: mediaItem.mediaId.toUri()
                 val isNetwork = mediaItem.isNetworkMediaItem()
+                val isYoutube = YoutubeUrlParser.isYoutubeUrl(uri.toString()) ||
+                    YoutubeUrlParser.isYoutubeUrl(mediaItem.mediaId)
+                val cachedYoutube = if (isYoutube) {
+                    youtubeStreamRepository.getCached(mediaItem.mediaId)?.metadata
+                } else {
+                    null
+                }
 
                 val video = if (isNetwork) {
                     null
@@ -1407,15 +1459,26 @@ class PlayerService : MediaSessionService() {
 
                 // Local items get a placeholder now and their real artwork in the background;
                 // network items have no thumbnail to extract, so keep any supplied artwork.
-                val artworkUri = if (isNetwork) {
+                val artworkUri = if (isYoutube) {
+                    mediaItem.mediaMetadata.artworkUri
+                        ?: cachedYoutube?.thumbnailUrl?.toUri()
+                        ?: getDefaultArtworkUri()
+                } else if (isNetwork) {
                     mediaItem.mediaMetadata.artworkUri ?: getDefaultArtworkUri()
                 } else {
                     getDefaultArtworkUri()
                 }
 
-                val title =
+                val title = if (isYoutube) {
+                    mediaItem.mediaMetadata.title?.takeIf { it.isNotBlank() }
+                        ?: cachedYoutube?.title
+                } else {
                     mediaItem.mediaMetadata.title ?: video?.nameWithExtension
                         ?: getFilenameFromUri(uri = uri)
+                }
+                val artist = mediaItem.mediaMetadata.artist ?: cachedYoutube?.uploaderName
+                val durationMs = mediaItem.mediaMetadata.durationMs
+                    ?: cachedYoutube?.durationMs?.takeIf { it > 0L }
                 val positionMs = mediaItem.mediaMetadata.positionMs ?: videoState?.position
                 val videoScale = mediaItem.mediaMetadata.videoZoom ?: videoState?.videoScale
                 val audioTrackIndex =
@@ -1437,6 +1500,8 @@ class PlayerService : MediaSessionService() {
                     setMediaMetadata(
                         MediaMetadata.Builder().apply {
                             setTitle(title)
+                            setArtist(artist)
+                            setDurationMs(durationMs)
                             setArtworkUri(artworkUri)
                             setExtras(
                                 positionMs = positionMs,
@@ -1989,6 +2054,67 @@ class PlayerService : MediaSessionService() {
                 .build(),
         )
         .build()
+
+    private fun prefetchNextYoutubeItem(player: Player) {
+        val nextIndex = player.nextMediaItemIndex
+        if (nextIndex == C.INDEX_UNSET || nextIndex !in 0 until player.mediaItemCount) return
+        val nextItem = player.getMediaItemAt(nextIndex)
+        val nextUrl = nextItem.localConfiguration?.uri?.toString() ?: nextItem.mediaId
+        if (YoutubeUrlParser.isYoutubeUrl(nextUrl)) {
+            youtubeStreamRepository.prefetch(nextUrl)
+        }
+    }
+
+    private fun enrichYoutubeMediaItemMetadata(resolved: ResolvedYoutubePlayback) {
+        val player = mediaSession?.player ?: return
+        val targetMediaId = resolved.metadata.canonicalUrl
+        val defaultArtwork = getDefaultArtworkUri()
+        for (index in 0 until player.mediaItemCount) {
+            val existing = player.getMediaItemAt(index)
+            if (existing.mediaId != targetMediaId) continue
+
+            val currentMeta = existing.mediaMetadata
+            val newTitle = currentMeta.title?.takeIf { it.isNotBlank() }
+                ?: resolved.metadata.title
+            val newArtist = currentMeta.artist?.takeIf { it.isNotBlank() }
+                ?: resolved.metadata.uploaderName
+            val existingArtwork = currentMeta.artworkUri?.takeUnless { it == defaultArtwork }
+            val newArtwork = existingArtwork
+                ?: resolved.metadata.thumbnailUrl?.toUri()
+                ?: currentMeta.artworkUri
+            val newDuration = currentMeta.durationMs
+                ?: resolved.metadata.durationMs.takeIf { it > 0L }
+
+            if (newTitle == currentMeta.title &&
+                newArtist == currentMeta.artist &&
+                newArtwork == currentMeta.artworkUri &&
+                newDuration == currentMeta.durationMs
+            ) {
+                continue
+            }
+
+            val updated = existing.buildUpon()
+                .setMediaMetadata(
+                    currentMeta.buildUpon()
+                        .setTitle(newTitle)
+                        .setArtist(newArtist)
+                        .setArtworkUri(newArtwork)
+                        .setDurationMs(newDuration)
+                        .build(),
+                )
+                .build()
+            player.replaceMediaItem(
+                index,
+                updated,
+            )
+            if (index == player.currentMediaItemIndex &&
+                newArtwork != null &&
+                newArtwork != defaultArtwork
+            ) {
+                loadArtworkForCurrentMediaItem()
+            }
+        }
+    }
 }
 
 internal val PlaybackException.isAudioSinkFailure: Boolean
