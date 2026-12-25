@@ -79,7 +79,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Cache FFmpeg native outputs
-        uses: actions/cache@v4
+        id: ffmpeg-cache
+        uses: actions/cache/restore@v4
         with:
           path: nextlib/ffmpeg/output
           key: nextlib-ffmpeg-${{ runner.os }}-${{ hashFiles('nextlib/ffmpeg/setup.sh', 'nextlib/gradle/libs.versions.toml') }}
@@ -194,12 +195,27 @@ jobs:
           cat /tmp/nextlib.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            (grep -E "^e: |FAILED|ERROR:|FAILURE:|^\* What went wrong:|Caused by:|> " /tmp/nextlib.log || tail -n 20 /tmp/nextlib.log) | tail -n 10 | while IFS= read -r line; do
+            (grep -E "^e: |error:|FAILED$|Task .* FAILED" /tmp/nextlib.log || tail -n 10 /tmp/nextlib.log) | head -n 10 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
           fi
           python3 ffmpeg/test_native_package.py
+
+      - name: Check FFmpeg build stamp
+        id: ffmpeg-ready
+        if: always() && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          if [ -s nextlib/ffmpeg/output/.build-hash ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save FFmpeg native outputs cache
+        if: always() && steps.ffmpeg-cache.outputs.cache-hit != 'true' && steps.ffmpeg-ready.outputs.ready == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: nextlib/ffmpeg/output
+          key: nextlib-ffmpeg-${{ runner.os }}-${{ hashFiles('nextlib/ffmpeg/setup.sh', 'nextlib/gradle/libs.versions.toml') }}
 
       - name: Run ktlintCheck
         working-directory: nextplayer
@@ -211,7 +227,7 @@ jobs:
           cat /tmp/ktlint.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            grep -v "^> Task " /tmp/ktlint.log | grep -E "(\.kt|\.kts):[0-9]+(:[0-9]+)?|\(.*:.*\)|Execution failed|FAILURE:|Could not|status code|429|Caused by:|> " | tail -n 60 | while IFS= read -r line; do
+            (grep -E "(\.kt|\.kts):[0-9]+(:[0-9]+)?|Task .* FAILED|FAILURE:|Could not" /tmp/ktlint.log || tail -n 10 /tmp/ktlint.log) | head -n 10 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
@@ -226,7 +242,7 @@ jobs:
           cat /tmp/test.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            grep -E -A 6 " > .* FAILED$|^e: |^\* What went wrong:" /tmp/test.log | tail -n 80 | while IFS= read -r line; do
+            (grep -E "^e: | > .* FAILED$|error:|Task .* FAILED" /tmp/test.log || tail -n 10 /tmp/test.log) | head -n 10 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
@@ -241,7 +257,7 @@ jobs:
           cat /tmp/androidtest.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            (grep -E "^e: |FAILURE:|^\* What went wrong:|> " /tmp/androidtest.log || tail -n 20 /tmp/androidtest.log) | tail -n 10 | while IFS= read -r line; do
+            (grep -E "^e: |error:|Task .* FAILED" /tmp/androidtest.log || tail -n 10 /tmp/androidtest.log) | head -n 10 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
@@ -256,7 +272,7 @@ jobs:
           cat /tmp/assemble.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            (grep -E "^e: |FAILURE:|^\* What went wrong:|Caused by:|> " /tmp/assemble.log || tail -n 20 /tmp/assemble.log) | tail -n 10 | while IFS= read -r line; do
+            (grep -E "^e: |error:|Task .* FAILED|Caused by:" /tmp/assemble.log || tail -n 10 /tmp/assemble.log) | head -n 10 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"

@@ -10,6 +10,7 @@ import java.nio.ByteBuffer;
 @UnstableApi
 final class FfmpegCodecMetadata {
   static final String FRAME_ID = "NEXTLIB_FFMETA";
+  static final FfmpegCodecMetadata EMPTY = new FfmpegCodecMetadata(0, 0, 0);
 
   final int codecTag;
   final int bitsPerCodedSample;
@@ -30,9 +31,13 @@ final class FfmpegCodecMetadata {
     return new BinaryFrame(FRAME_ID, data);
   }
 
+  static FfmpegCodecMetadata read(@Nullable Format format) {
+    return fromFormat(format);
+  }
+
   static FfmpegCodecMetadata fromFormat(@Nullable Format format) {
     if (format == null || format.metadata == null) {
-      return new FfmpegCodecMetadata(0, 0, 0);
+      return EMPTY;
     }
     Metadata metadata = format.metadata;
     for (int i = 0; i < metadata.length(); i++) {
@@ -44,6 +49,6 @@ final class FfmpegCodecMetadata {
         return new FfmpegCodecMetadata(buf.getInt(), buf.getInt(), buf.getInt());
       }
     }
-    return new FfmpegCodecMetadata(0, 0, 0);
+    return EMPTY;
   }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -46,7 +47,7 @@ open class NextRenderersFactory(context: Context) : DefaultRenderersFactory(cont
         val delegate = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-            .setAudioProcessors(arrayOf(audioDelayProcessor))
+            .setAudioProcessors(arrayOf<AudioProcessor>(audioDelayProcessor))
             .build()
         return AudioDelayAudioSink(delegate, audioDelayProcessor)
     }
