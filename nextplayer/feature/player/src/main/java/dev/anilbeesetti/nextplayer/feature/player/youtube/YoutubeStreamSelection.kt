@@ -222,8 +222,18 @@ object YoutubeStreamSelection {
         if (hdrCapabilityChecker == null) {
             return tracks
         }
-        val supportedHdrTracks = tracks.filter {
+        val strictlySupportedHdr = tracks.filter {
             it.isHdr && hdrCapabilityChecker.isHdrTrackSupported(it)
+        }
+        val supportedHdrFamilies = strictlySupportedHdr
+            .mapTo(hashSetOf()) { hdrCodecFamilyKey(it) }
+        val supportedHdrTracks = tracks.filter { track ->
+            if (!track.isHdr) {
+                false
+            } else {
+                hdrCapabilityChecker.isHdrTrackSupported(track) ||
+                    hdrCodecFamilyKey(track) in supportedHdrFamilies
+            }
         }
         val combined = supportedHdrTracks + sdrTracks
         return if (combined.isNotEmpty() || hasMuxedFallback) {
@@ -231,6 +241,18 @@ object YoutubeStreamSelection {
         } else {
             tracks
         }
+    }
+
+    private fun hdrCodecFamilyKey(track: YoutubeVideoTrack): Pair<String, YoutubeDynamicRange> {
+        val lowerCodec = track.codec.lowercase(Locale.ROOT)
+        val family = when {
+            lowerCodec.startsWith("vp9") || lowerCodec.startsWith("vp09") -> "VP9"
+            lowerCodec.startsWith("av01") -> "AV1"
+            lowerCodec.startsWith("hev1") || lowerCodec.startsWith("hvc1") -> "HEVC"
+            lowerCodec.startsWith("avc") -> "H264"
+            else -> lowerCodec.substringBefore('.').uppercase(Locale.ROOT)
+        }
+        return family to track.dynamicRange
     }
 
     internal fun extractEarliestExpirationEpochMs(urls: List<String>): Long? {

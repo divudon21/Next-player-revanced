@@ -1,6 +1,8 @@
 package dev.anilbeesetti.nextplayer.feature.player.youtube
 
 import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
 import java.util.Locale
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -17,6 +19,27 @@ internal object YoutubeInnerTubeParser {
         pattern = "codecs\\s*=\\s*\"?([^\";]+)\"?",
         option = RegexOption.IGNORE_CASE,
     )
+
+    fun extractVisitorData(responses: List<CapturedInnerTubeResponse>): String? {
+        for (captured in responses.sortedBy { clientPriority(it.clientName) }) {
+            val root = runCatching {
+                json.parseToJsonElement(captured.responseBody) as? JsonObject
+            }.getOrNull() ?: continue
+            val player = (root["playerResponse"] as? JsonObject) ?: root
+            val responseContext = player["responseContext"] as? JsonObject ?: continue
+            val visitorData = responseContext.string("visitorData")
+            if (visitorData != null) return visitorData
+        }
+        return null
+    }
+
+    fun hasHighResolutionHdrTrack(tracks: List<YoutubeVideoTrack>): Boolean =
+        tracks.any { it.isHdr && it.height > 1080 }
+
+    fun needsHighResHdrSupplement(tracks: List<YoutubeVideoTrack>): Boolean {
+        val hasHdrOrUltraHd = tracks.any { it.isHdr } || tracks.any { it.height >= 1440 }
+        return !hasHighResolutionHdrTrack(tracks) && hasHdrOrUltraHd
+    }
 
     fun hasValidVisionOsStreamingData(
         expectedVideoId: String,
@@ -42,9 +65,10 @@ internal object YoutubeInnerTubeParser {
         expectedVideoId: String,
         responses: List<CapturedInnerTubeResponse>,
         urlFinalizer: (String, String, String?) -> String? = ::finalizeStreamingUrl,
+        signatureDeobfuscator: (String, String) -> String? = ::deobfuscateSignature,
     ): List<YoutubeVideoTrack> {
         val tracks = mutableListOf<YoutubeVideoTrack>()
-        for (captured in responses) {
+        for (captured in responses.sortedBy { clientPriority(it.clientName) }) {
             val player = unwrapPlayerResponse(
                 responseBody = captured.responseBody,
                 expectedVideoId = expectedVideoId,
@@ -59,6 +83,7 @@ internal object YoutubeInnerTubeParser {
                     formatObj = formatObj,
                     cpn = captured.cpn,
                     urlFinalizer = urlFinalizer,
+                    signatureDeobfuscator = signatureDeobfuscator,
                 )?.let(tracks::add)
             }
         }
@@ -120,6 +145,7 @@ internal object YoutubeInnerTubeParser {
         formatObj: JsonObject,
         cpn: String?,
         urlFinalizer: (String, String, String?) -> String?,
+        signatureDeobfuscator: (String, String) -> String?,
     ): YoutubeVideoTrack? {
         val rawMimeType = formatObj.string("mimeType")?.trim().orEmpty()
         if (!rawMimeType.lowercase(Locale.ROOT).startsWith("video/")) return null
@@ -136,7 +162,11 @@ internal object YoutubeInnerTubeParser {
         val drmFamilies = formatObj["drmFamilies"] as? JsonArray
         if (drmFamilies != null && drmFamilies.isNotEmpty()) return null
 
-        val rawUrl = formatObj.string("url")?.takeIf { it.isNotBlank() } ?: return null
+        val rawUrl = resolveRawStreamingUrl(
+            expectedVideoId = expectedVideoId,
+            formatObj = formatObj,
+            signatureDeobfuscator = signatureDeobfuscator,
+        ) ?: return null
         val itag = formatObj.int("itag") ?: return null
         if (itag <= 0) return null
 
@@ -203,6 +233,69 @@ internal object YoutubeInnerTubeParser {
         )
     }
 
+    private fun resolveRawStreamingUrl(
+        expectedVideoId: String,
+        formatObj: JsonObject,
+        signatureDeobfuscator: (String, String) -> String?,
+    ): String? {
+        val directUrl = formatObj.string("url")
+        if (directUrl != null) return directUrl
+
+        val cipherString = formatObj.string("signatureCipher")
+            ?: formatObj.string("cipher")
+            ?: return null
+
+        val params = linkedMapOf<String, String>()
+        for (pair in cipherString.split('&')) {
+            val idx = pair.indexOf('=')
+            if (idx <= 0) continue
+            val key = pair.substring(
+                0,
+                idx,
+            )
+            val rawValue = pair.substring(idx + 1)
+            val decodedValue = runCatching {
+                URLDecoder.decode(
+                    rawValue,
+                    Charsets.UTF_8.name(),
+                )
+            }.getOrNull() ?: continue
+            params[key] = decodedValue
+        }
+
+        val baseUrl = params["url"]?.takeIf { it.isNotBlank() } ?: return null
+        val encryptedSig = params["s"]?.takeIf { it.isNotBlank() } ?: return null
+        val sigParamName = params["sp"]?.takeIf { it.isNotBlank() } ?: "signature"
+
+        val deobfuscatedSig = signatureDeobfuscator(
+            expectedVideoId,
+            encryptedSig,
+        )?.takeIf { it.isNotBlank() } ?: return null
+
+        val encodedSig = URLEncoder.encode(
+            deobfuscatedSig,
+            Charsets.UTF_8.name(),
+        ).replace(
+            "+",
+            "%20",
+        )
+        val encodedParam = URLEncoder.encode(
+            sigParamName,
+            Charsets.UTF_8.name(),
+        )
+        val separator = if (baseUrl.contains('?')) '&' else '?'
+        return "$baseUrl$separator$encodedParam=$encodedSig"
+    }
+
+    private fun clientPriority(clientName: String?): Int =
+        when (clientName?.uppercase(Locale.ROOT)) {
+            "VISIONOS" -> 0
+            "TVHTML5" -> 1
+            "IOS" -> 2
+            "ANDROID" -> 3
+            else -> 4
+        }
+
     private fun unwrapPlayerResponse(responseBody: String, expectedVideoId: String): JsonObject? {
         val root = runCatching {
             json.parseToJsonElement(responseBody) as? JsonObject
@@ -247,6 +340,14 @@ internal object YoutubeInnerTubeParser {
             .trim()
             .takeIf { it.isNotEmpty() }
     }
+
+    internal fun deobfuscateSignature(videoId: String, obfuscatedSig: String): String? =
+        runCatching {
+            YoutubeJavaScriptPlayerManager.deobfuscateSignature(
+                videoId,
+                obfuscatedSig,
+            )
+        }.getOrNull()
 
     internal fun finalizeStreamingUrl(videoId: String, rawUrl: String, cpn: String?): String? {
         val deobfuscated = runCatching {

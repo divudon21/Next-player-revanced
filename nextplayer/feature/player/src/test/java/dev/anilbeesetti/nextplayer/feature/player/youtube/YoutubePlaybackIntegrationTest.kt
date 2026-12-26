@@ -139,6 +139,30 @@ class YoutubePlaybackIntegrationTest {
             "https://www.youtube.com",
             webHeaders["Referer"],
         )
+
+        val visionOsHeaders = YoutubeStreamHeaders.headersForUrl(
+            "https://rr1---sn-4g5e6nsz.googlevideo.com/videoplayback?expire=1900000000&c=VISIONOS",
+        )
+        assertTrue(
+            visionOsHeaders["User-Agent"]?.contains(
+                "visionOS",
+                ignoreCase = true,
+            ) == true,
+        )
+
+        val tvSamsungHeaders = YoutubeStreamHeaders.headersForUrl(
+            "https://rr1---sn-4g5e6nsz.googlevideo.com/videoplayback?expire=1900000000&c=TVHTML5",
+        )
+        assertTrue(
+            tvSamsungHeaders["User-Agent"]?.contains(
+                "Tizen",
+                ignoreCase = true,
+            ) == true,
+        )
+        assertEquals(
+            "https://www.youtube.com/tv",
+            tvSamsungHeaders["Referer"],
+        )
     }
 
     @Test
@@ -322,6 +346,76 @@ class YoutubePlaybackIntegrationTest {
                 1,
                 captured.size,
             )
+        }
+    }
+
+    @Test
+    fun fetchesVisionOsTvSamsungAndIosSupplementalResponsesWithVisitorData() {
+        MockWebServer().use { server ->
+            val okPayload = """
+                {
+                  "videoDetails": { "videoId": "dQw4w9WgXcQ" },
+                  "streamingData": { "adaptiveFormats": [] }
+                }
+            """.trimIndent()
+            repeat(3) {
+                server.enqueue(
+                    MockResponse()
+                        .setResponseCode(200)
+                        .setBody(okPayload),
+                )
+            }
+
+            val downloader = YoutubeOkHttpDownloader.init()
+            val endpoint = server.url("/youtubei/v1/player?prettyPrint=false").toString()
+
+            val visionOs = downloader.fetchVisionOsFallbackResponse(
+                videoId = "dQw4w9WgXcQ",
+                visitorData = "visitorVision123",
+                playerEndpointUrl = endpoint,
+            )
+            assertEquals(
+                "VISIONOS",
+                visionOs?.clientName,
+            )
+            val visionReq = server.takeRequest()
+            val visionBody = visionReq.body.readUtf8()
+            assertTrue(visionBody.contains("visitorVision123"))
+
+            val tvSamsung = downloader.fetchTvSamsungPlayerResponse(
+                videoId = "dQw4w9WgXcQ",
+                signatureTimestamp = 20500,
+                visitorData = "visitorTv123",
+                playerEndpointUrl = endpoint,
+            )
+            assertEquals(
+                "TVHTML5",
+                tvSamsung?.clientName,
+            )
+            val tvReq = server.takeRequest()
+            val tvBody = tvReq.body.readUtf8()
+            assertEquals(
+                "7",
+                tvReq.getHeader("X-YouTube-Client-Name"),
+            )
+            assertTrue(tvBody.contains("\"signatureTimestamp\":20500"))
+            assertTrue(tvBody.contains("visitorTv123"))
+
+            val ios = downloader.fetchIosPlayerResponse(
+                videoId = "dQw4w9WgXcQ",
+                visitorData = "visitorIos123",
+                playerEndpointUrl = endpoint,
+            )
+            assertEquals(
+                "IOS",
+                ios?.clientName,
+            )
+            val iosReq = server.takeRequest()
+            assertEquals(
+                "5",
+                iosReq.getHeader("X-YouTube-Client-Name"),
+            )
+            assertTrue(iosReq.body.readUtf8().contains("visitorIos123"))
         }
     }
 

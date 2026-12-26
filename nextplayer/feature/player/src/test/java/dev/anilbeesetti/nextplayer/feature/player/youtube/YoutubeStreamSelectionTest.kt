@@ -368,4 +368,92 @@ class YoutubeStreamSelectionTest {
             mergingFallback.primaryVideoUrl,
         )
     }
+
+    @Test
+    fun retainsHigherResolutionsInDashManifestWhenLowerResOfSameHdrCodecIsSupported() {
+        val hdr1080 = YoutubeVideoTrack(
+            id = "335",
+            itag = 335,
+            url = "https://rr1.googlevideo.com/v?itag=335",
+            mimeType = "video/webm",
+            codec = "vp09.02.41.10.01.09.16.09.00",
+            width = 1920,
+            height = 1080,
+            fps = 60,
+            bitrate = 8_000_000,
+            initStart = 0,
+            initEnd = 500,
+            indexStart = 501,
+            indexEnd = 1000,
+            approxDurationMs = 180_000L,
+            isUrl = true,
+            dynamicRange = YoutubeDynamicRange.HDR10,
+            colorInfo = YoutubeColorInfo(
+                primaries = "COLOR_PRIMARIES_BT2020",
+                transferCharacteristics = "COLOR_TRANSFER_CHARACTERISTICS_SMPTEST2084",
+                matrixCoefficients = "COLOR_MATRIX_COEFFICIENTS_BT2020_NCL",
+            ),
+        )
+        val hdr4k = hdr1080.copy(
+            id = "337",
+            itag = 337,
+            url = "https://rr1.googlevideo.com/v?itag=337",
+            codec = "vp09.02.51.10.01.09.16.09.00",
+            width = 3840,
+            height = 2160,
+            bitrate = 24_000_000,
+        )
+        val sdr1080 = hdr1080.copy(
+            id = "248",
+            itag = 248,
+            url = "https://rr1.googlevideo.com/v?itag=248",
+            codec = "vp9",
+            bitrate = 4_000_000,
+            dynamicRange = YoutubeDynamicRange.SDR,
+            colorInfo = null,
+        )
+        val audioTrack = YoutubeAudioTrack(
+            id = "140",
+            itag = 140,
+            url = "https://rr1.googlevideo.com/a",
+            mimeType = "audio/mp4",
+            codec = "mp4a.40.2",
+            bitrate = 128_000,
+            sampleRate = 44_100,
+            audioChannels = 2,
+            initStart = 0,
+            initEnd = 500,
+            indexStart = 501,
+            indexEnd = 800,
+            approxDurationMs = 180_000L,
+            isUrl = true,
+        )
+
+        val resolved = YoutubeStreamSelection.select(
+            metadata = vodMetadata,
+            videoOnlyStreams = listOf(
+                hdr4k,
+                hdr1080,
+                sdr1080,
+            ),
+            muxedVideoStreams = emptyList(),
+            audioStreams = listOf(audioTrack),
+            subtitles = emptyList(),
+            dashMpdUrl = null,
+            hlsUrl = null,
+        )
+
+        val upTo1080HdrChecker = YoutubeHdrCapabilityChecker { track ->
+            !track.isHdr || track.height <= 1080
+        }
+        val filtered = YoutubeStreamSelection.selectForDevice(
+            resolved = resolved,
+            hdrCapabilityChecker = upTo1080HdrChecker,
+            allowHdr = true,
+        )
+
+        assertTrue(filtered.dashManifestXml!!.contains("itag=335"))
+        assertTrue(filtered.dashManifestXml!!.contains("itag=337"))
+        assertTrue(filtered.dashManifestXml!!.contains("itag=248"))
+    }
 }

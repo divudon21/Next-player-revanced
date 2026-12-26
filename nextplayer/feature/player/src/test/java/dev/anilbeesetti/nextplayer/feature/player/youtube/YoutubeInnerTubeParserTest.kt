@@ -322,4 +322,137 @@ class YoutubeInnerTubeParserTest {
             av1PqRange,
         )
     }
+
+    @Test
+    fun parsesSignatureCipherTracksAndPrioritizesVisionOsBeforeTvSamsungAndIos() {
+        val visionOsCappedJson = """
+            {
+              "responseContext": {
+                "visitorData": "Cgt123Visitor"
+              },
+              "videoDetails": { "videoId": "hdr4kvideo01" },
+              "streamingData": {
+                "adaptiveFormats": [
+                  {
+                    "itag": 335,
+                    "url": "https://rr1.googlevideo.com/videoplayback?itag=335&source=visionos",
+                    "mimeType": "video/webm; codecs=\"vp9.2\"",
+                    "bitrate": 8000000,
+                    "width": 1920,
+                    "height": 1080,
+                    "fps": 60,
+                    "initRange": { "start": "0", "end": "500" },
+                    "indexRange": { "start": "501", "end": "1000" },
+                    "colorInfo": {
+                      "primaries": "COLOR_PRIMARIES_BT2020",
+                      "transferCharacteristics": "COLOR_TRANSFER_CHARACTERISTICS_SMPTEST2084",
+                      "matrixCoefficients": "COLOR_MATRIX_COEFFICIENTS_BT2020_NCL"
+                    }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val cipher1080 = "s=ENCRYPTED1080&sp=sig&url=" +
+            "https%3A%2F%2Frr1.googlevideo.com%2Fvideoplayback%3Fitag%3D335%26c%3DTVHTML5"
+        val cipher4k = "s=ENCRYPTED4K&sp=sig&url=" +
+            "https%3A%2F%2Frr1.googlevideo.com%2Fvideoplayback%3Fitag%3D337%26c%3DTVHTML5"
+
+        val tvSamsungJson = """
+            {
+              "videoDetails": { "videoId": "hdr4kvideo01" },
+              "streamingData": {
+                "adaptiveFormats": [
+                  {
+                    "itag": 335,
+                    "signatureCipher": "$cipher1080",
+                    "mimeType": "video/webm; codecs=\"vp9.2\"",
+                    "bitrate": 8000000,
+                    "width": 1920,
+                    "height": 1080,
+                    "fps": 60,
+                    "initRange": { "start": "0", "end": "500" },
+                    "indexRange": { "start": "501", "end": "1000" }
+                  },
+                  {
+                    "itag": 337,
+                    "signatureCipher": "$cipher4k",
+                    "mimeType": "video/webm; codecs=\"vp9.2\"",
+                    "bitrate": 24000000,
+                    "width": 3840,
+                    "height": 2160,
+                    "fps": 60,
+                    "initRange": { "start": "0", "end": "700" },
+                    "indexRange": { "start": "701", "end": "1400" },
+                    "colorInfo": {
+                      "primaries": "COLOR_PRIMARIES_BT2020",
+                      "transferCharacteristics": "COLOR_TRANSFER_CHARACTERISTICS_SMPTEST2084",
+                      "matrixCoefficients": "COLOR_MATRIX_COEFFICIENTS_BT2020_NCL"
+                    }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        // Intentionally list TVHTML5 first to verify VISIONOS client priority sorting
+        val responses = listOf(
+            CapturedInnerTubeResponse(
+                requestUrl = "https://www.youtube.com/youtubei/v1/player",
+                cpn = "tvCpn",
+                clientName = "TVHTML5",
+                responseBody = tvSamsungJson,
+            ),
+            CapturedInnerTubeResponse(
+                requestUrl = "https://youtubei.googleapis.com/youtubei/v1/player",
+                cpn = "visCpn",
+                clientName = "VISIONOS",
+                responseBody = visionOsCappedJson,
+            ),
+        )
+
+        assertEquals(
+            "Cgt123Visitor",
+            YoutubeInnerTubeParser.extractVisitorData(responses),
+        )
+
+        val rawTracks = YoutubeInnerTubeParser.parseVideoTracks(
+            expectedVideoId = "hdr4kvideo01",
+            responses = responses,
+            urlFinalizer = { _, rawUrl, cpn ->
+                if (cpn.isNullOrBlank()) rawUrl else "$rawUrl&cpn=$cpn"
+            },
+            signatureDeobfuscator = { _, encrypted -> "DEC_$encrypted" },
+        )
+        val merged = YoutubeInnerTubeParser.mergeVideoTracks(
+            extractorTracks = emptyList(),
+            rawTracks = rawTracks,
+        )
+
+        assertEquals(
+            2,
+            merged.size,
+        )
+        val hdr1080 = merged.first { it.itag == 335 }
+        assertTrue(hdr1080.url.contains("source=visionos"))
+
+        val hdr4k = merged.first { it.itag == 337 }
+        assertEquals(
+            2160,
+            hdr4k.height,
+        )
+        assertEquals(
+            YoutubeDynamicRange.HDR10,
+            hdr4k.dynamicRange,
+        )
+        assertTrue(hdr4k.url.contains("sig=DEC_ENCRYPTED4K"))
+        assertTrue(hdr4k.url.contains("cpn=tvCpn"))
+        assertFalse(YoutubeInnerTubeParser.needsHighResHdrSupplement(merged))
+        assertTrue(
+            YoutubeInnerTubeParser.needsHighResHdrSupplement(
+                listOf(hdr1080),
+            ),
+        )
+    }
 }

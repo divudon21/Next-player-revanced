@@ -6,37 +6,53 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import dev.anilbeesetti.nextplayer.core.model.HttpHeaderSanitizer
+import java.net.URI
 import java.util.Locale
 import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 
 object YoutubeStreamHeaders {
+
+    private const val ANDROID_USER_AGENT =
+        "com.google.android.youtube/21.03.36 " +
+            "(Linux; U; Android 16; en_US; Pixel 9 Pro; Build/BP1A.250305.019; Cronet/133.0.6876.3)"
+    private const val IOS_USER_AGENT =
+        "com.google.ios.youtube/21.03.2 " +
+            "(iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X; en_US)"
+    private const val TV_SAMSUNG_USER_AGENT =
+        "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) " +
+            "AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1"
 
     fun headersForUrl(
         url: String,
         baseHeaders: Map<String, String> = emptyMap(),
     ): Map<String, String> {
         val clientHeaders = linkedMapOf<String, String>()
+        val clientParam = extractClientParam(url)?.uppercase(Locale.ROOT)
         when {
-            YoutubeParsingHelper.isAndroidStreamingUrl(url) -> {
-                YoutubeParsingHelper.getAndroidUserAgent(null)
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { ua -> clientHeaders["User-Agent"] = ua }
+            clientParam == "ANDROID" -> {
+                clientHeaders["User-Agent"] = ANDROID_USER_AGENT
             }
 
-            YoutubeParsingHelper.isIosStreamingUrl(url) -> {
-                YoutubeParsingHelper.getIosUserAgent(null)
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { ua -> clientHeaders["User-Agent"] = ua }
+            clientParam == "IOS" -> {
+                clientHeaders["User-Agent"] = IOS_USER_AGENT
             }
 
-            YoutubeParsingHelper.isVisionOsStreamingUrl(url) -> {
+            YoutubeParsingHelper.isVisionOsStreamingUrl(url) || clientParam == "VISIONOS" -> {
                 YoutubeParsingHelper.getVisionOsUserAgent(null)
                     ?.takeIf { it.isNotBlank() }
                     ?.let { ua -> clientHeaders["User-Agent"] = ua }
             }
 
+            clientParam != null && clientParam.startsWith("TVHTML5") -> {
+                clientHeaders["User-Agent"] = TV_SAMSUNG_USER_AGENT
+                clientHeaders["Origin"] = "https://www.youtube.com"
+                clientHeaders["Referer"] = "https://www.youtube.com/tv"
+            }
+
             YoutubeParsingHelper.isWebStreamingUrl(url) ||
-                YoutubeParsingHelper.isWebEmbeddedPlayerStreamingUrl(url) -> {
+                clientParam == "WEB" ||
+                clientParam == "MWEB" ||
+                clientParam == "WEB_EMBEDDED_PLAYER" -> {
                 clientHeaders["User-Agent"] = YoutubeOkHttpDownloader.DEFAULT_USER_AGENT
                 YoutubeParsingHelper.getOriginReferrerHeaders("https://www.youtube.com")
                     .forEach { (key, values) ->
@@ -53,6 +69,19 @@ object YoutubeStreamHeaders {
             baseHeaders,
             clientHeaders,
         )
+    }
+
+    private fun extractClientParam(url: String): String? {
+        val rawQuery = runCatching { URI(url).rawQuery }.getOrNull() ?: return null
+        return rawQuery.split('&')
+            .firstOrNull { pair ->
+                pair.startsWith(
+                    prefix = "c=",
+                    ignoreCase = true,
+                )
+            }
+            ?.substringAfter('=')
+            ?.takeIf { it.isNotBlank() }
     }
 }
 

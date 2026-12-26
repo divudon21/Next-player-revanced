@@ -113,22 +113,15 @@ internal fun resolveVideoQualitySnapshot(
     val candidates = mutableListOf<VideoTrackCandidate>()
 
     videoGroups.forEachIndexed { groupIndex, group ->
-        val hasStrictlySupported = (0 until group.length).any { index ->
-            group.isTrackSupported(index) && !group.getTrackFormat(index).isTrickPlayOrImage()
-        }
         val activeOverride = trackSelectionParameters.overrides[group.mediaTrackGroup]
 
         for (trackIndex in 0 until group.length) {
             val format = group.getTrackFormat(trackIndex)
             if (format.isTrickPlayOrImage()) continue
-            val isPlayable = if (hasStrictlySupported) {
-                group.isTrackSupported(trackIndex)
-            } else {
-                group.isTrackSupported(
-                    trackIndex,
-                    true,
-                )
-            }
+            val isPlayable = group.isTrackSupported(
+                trackIndex,
+                true,
+            )
             if (!isPlayable) continue
 
             val isSelected = !isVideoDisabled &&

@@ -264,5 +264,27 @@ class YoutubeHdrCapabilitiesTest {
         )
         assertTrue(api29Checker.isHdrTrackSupported(av1Hdr))
         assertFalse(api29Checker.isHdrTrackSupported(unknownCodecHdr))
+
+        val av1Main10Inspector = HardwareHdrCodecInspector { mimeType ->
+            if (mimeType == MimeTypes.VIDEO_AV1) {
+                listOf(
+                    HardwareDecoderProfile(
+                        mimeType = MimeTypes.VIDEO_AV1,
+                        profileLevels = listOf(
+                            MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10 to
+                                MediaCodecInfo.CodecProfileLevel.AV1Level53,
+                        ),
+                    ),
+                )
+            } else {
+                emptyList()
+            }
+        }
+        val main10Checker = AndroidYoutubeHdrCapabilityChecker(
+            displayCapabilities = hdr10Caps,
+            codecInspector = av1Main10Inspector,
+            apiLevel = 34,
+        )
+        assertTrue(main10Checker.isHdrTrackSupported(av1Hdr))
     }
 }
