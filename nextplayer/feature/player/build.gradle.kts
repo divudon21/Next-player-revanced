@@ -29,6 +29,19 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            System.getProperties()
+                .stringPropertyNames()
+                .filter { it.startsWith("youtube.") }
+                .forEach { key ->
+                    System.getProperty(key)?.let { value ->
+                        test.systemProperty(
+                            key,
+                            value,
+                        )
+                    }
+                }
+        }
     }
 }
 

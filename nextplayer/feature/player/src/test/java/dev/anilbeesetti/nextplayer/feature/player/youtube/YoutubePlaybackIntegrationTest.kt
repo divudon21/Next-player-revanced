@@ -628,4 +628,75 @@ class YoutubePlaybackIntegrationTest {
             exhausted,
         )
     }
+
+    @Test
+    fun repositoryRecoversFromExpiredUrlByInvalidatingAndReextracting() {
+        val canonicalUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        var resolveCalls = 0
+        val fakeResolver = object : YoutubeMediaResolver {
+            override suspend fun resolveStream(
+                target: YoutubeTarget.Video,
+            ): ResolvedYoutubePlayback {
+                resolveCalls++
+                val token = if (resolveCalls == 1) "expired" else "fresh"
+                return ResolvedYoutubePlayback(
+                    metadata = YoutubeStreamMetadata(
+                        videoId = target.videoId,
+                        canonicalUrl = target.canonicalUrl,
+                        title = "Recovery Test",
+                        durationMs = 120_000L,
+                    ),
+                    mode = YoutubeStreamMode.PROGRESSIVE,
+                    primaryVideoUrl = "https://rr1.googlevideo.com/v?token=$token",
+                    expiresAtEpochMs = System.currentTimeMillis() + 3_600_000L,
+                )
+            }
+
+            override suspend fun resolvePlaylist(
+                target: YoutubeTarget.Playlist,
+            ): ResolvedYoutubePlaylist = error("unused")
+        }
+
+        val repo = YoutubeStreamRepository.createForTest(resolver = fakeResolver)
+        kotlinx.coroutines.runBlocking {
+            val first = repo.resolve(canonicalUrl)
+            assertTrue(first.primaryVideoUrl!!.contains("token=expired"))
+            assertEquals(
+                1,
+                resolveCalls,
+            )
+
+            // Cached hit avoids re-extraction before expiration
+            val cached = repo.resolve(canonicalUrl)
+            assertEquals(
+                1,
+                resolveCalls,
+            )
+            assertEquals(
+                first.primaryVideoUrl,
+                cached.primaryVideoUrl,
+            )
+
+            val expiredError = HttpDataSource.InvalidResponseCodeException(
+                403,
+                "Forbidden",
+                null,
+                emptyMap(),
+                DataSpec.Builder().setUri(first.primaryVideoUrl!!).build(),
+                ByteArray(0),
+            )
+            assertTrue(YoutubeErrorMapper.isExpiredStreamError(expiredError))
+
+            repo.invalidate(canonicalUrl)
+            val refreshed = repo.resolve(
+                rawUrl = canonicalUrl,
+                forceRefresh = true,
+            )
+            assertEquals(
+                2,
+                resolveCalls,
+            )
+            assertTrue(refreshed.primaryVideoUrl!!.contains("token=fresh"))
+        }
+    }
 }

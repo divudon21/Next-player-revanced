@@ -453,6 +453,67 @@ class VideoQualityStateTest {
     }
 
     @Test
+    fun orders8kBefore4kAndTagsHdr10Properly() {
+        val hdr8k = Format.Builder()
+            .setId("571")
+            .setSampleMimeType(MimeTypes.VIDEO_VP9)
+            .setCodecs("vp09.02.61.10.01.09.16.09.00")
+            .setWidth(7680)
+            .setHeight(4320)
+            .setPeakBitrate(48_000_000)
+            .setColorInfo(
+                ColorInfo.Builder()
+                    .setColorSpace(C.COLOR_SPACE_BT2020)
+                    .setColorTransfer(C.COLOR_TRANSFER_ST2084)
+                    .build(),
+            )
+            .build()
+        val sdr4k = videoFormat(
+            id = "315",
+            width = 3840,
+            height = 2160,
+            bitrate = 20_000_000,
+        )
+        val group8k = TrackGroup(
+            "hdr-8k",
+            hdr8k,
+        )
+        val group4k = TrackGroup(
+            "sdr-4k",
+            sdr4k,
+        )
+        val tracks = Tracks(
+            listOf(
+                Tracks.Group(
+                    group8k,
+                    false,
+                    intArrayOf(C.FORMAT_EXCEEDS_CAPABILITIES),
+                    booleanArrayOf(false),
+                ),
+                Tracks.Group(
+                    group4k,
+                    false,
+                    intArrayOf(C.FORMAT_HANDLED),
+                    booleanArrayOf(true),
+                ),
+            ),
+        )
+
+        val snapshot = resolveVideoQualitySnapshot(
+            tracks = tracks,
+            trackSelectionParameters = TrackSelectionParameters.DEFAULT,
+        )
+
+        assertEquals(
+            listOf(
+                "7680 x 4320, 48.00 Mbps, HDR10",
+                "3840 x 2160, 20.00 Mbps",
+            ),
+            snapshot.qualities.map { it.label },
+        )
+    }
+
+    @Test
     fun playerExtensionsSwitchBetweenQualityNoneAndAutoWhilePreservingAudioPreferences() {
         val context = RuntimeEnvironment.getApplication()
         val player = ExoPlayer.Builder(context).build()

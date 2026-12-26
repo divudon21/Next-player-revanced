@@ -1,0 +1,396 @@
+name: Autonomous YouTube Self-Heal & Release
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Execution mode
+        required: false
+        default: monitor_and_heal
+        type: choice
+        options:
+          - monitor_and_heal
+          - probe_only
+  push:
+    branches:
+      - arena/2f9ab787-next-player-revanced
+    paths:
+      - '.github/workflows/youtube-self-heal.yml'
+      - '.github/scripts/youtube_*.py'
+      - '.github/scripts/test_youtube_self_heal.py'
+      - '.github/youtube-self-heal/**'
+      - 'nextplayer/feature/player/**/youtube/**'
+
+concurrency:
+  group: youtube-self-heal-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  monitor-and-heal:
+    runs-on: ubuntu-latest
+    env:
+      SKIP_UNCHANGED_FFMPEG: "1"
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run self-heal unit test suite
+        run: python3 .github/scripts/test_youtube_self_heal.py
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install required SDK components
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-37" "build-tools;37.0.0" "platform-tools" || true
+          sdkmanager "ndk;25.2.9519653" "cmake;3.22.1"
+
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build nasm gperf pkg-config python3-venv g++
+          python3 -m venv "$RUNNER_TEMP/native-build-tools"
+          "$RUNNER_TEMP/native-build-tools/bin/pip" install meson==1.12.0
+          echo "$RUNNER_TEMP/native-build-tools/bin" >> "$GITHUB_PATH"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache FFmpeg native outputs
+        id: ffmpeg-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: nextlib/ffmpeg/output
+          key: nextlib-ffmpeg-${{ runner.os }}-${{ hashFiles('nextlib/ffmpeg/setup.sh', 'nextlib/gradle/libs.versions.toml') }}
+
+      - name: Cache Robolectric SDK jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-m2-${{ runner.os }}-${{ hashFiles('nextplayer/gradle/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-m2-${{ runner.os }}-
+
+      - name: Pre-fetch Robolectric SDK jars
+        run: |
+          set -e
+          M2_DIR="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
+          VERSIONS="
+            7.0.0_r1-robolectric-r1-i7
+            9-robolectric-4913185-2-i7
+            10-robolectric-5803371-i7
+            11-robolectric-6757853-i7
+            14-robolectric-10818077-i7
+            15-robolectric-13954326-i7
+            16-robolectric-13921718-i7
+          "
+          REPOS="
+            https://maven-central.storage-download.googleapis.com/maven2
+            https://repo.maven.apache.org/maven2
+            https://repo1.maven.org/maven2
+          "
+          for ver in $VERSIONS; do
+            dir="$M2_DIR/$ver"
+            jar="$dir/android-all-instrumented-$ver.jar"
+            if [ -s "$jar" ]; then
+              continue
+            fi
+            mkdir -p "$dir"
+            tmp_jar="$(mktemp)"
+            tmp_sha="$(mktemp)"
+            fetched=false
+            for repo in $REPOS; do
+              base_url="$repo/org/robolectric/android-all-instrumented/$ver/android-all-instrumented-$ver.jar"
+              hash_algo=""
+              if curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 -A "Mozilla/5.0" "$base_url.sha512" -o "$tmp_sha"; then
+                hash_algo="sha512"
+              elif curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 -A "Mozilla/5.0" "$base_url.sha1" -o "$tmp_sha"; then
+                hash_algo="sha1"
+              fi
+              if [ -n "$hash_algo" ] &&
+                 curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 -A "Mozilla/5.0" "$base_url" -o "$tmp_jar"; then
+                expected="$(tr -d '[:space:]' < "$tmp_sha")"
+                actual="$("${hash_algo}sum" "$tmp_jar" | awk '{print $1}')"
+                if [ -n "$expected" ] && [ "$expected" = "$actual" ]; then
+                  mv "$tmp_jar" "$jar"
+                  mv "$tmp_sha" "$jar.$hash_algo"
+                  fetched=true
+                  break
+                fi
+              fi
+            done
+            rm -f "$tmp_jar" "$tmp_sha"
+            if [ "$fetched" != "true" ]; then
+              echo "Failed to pre-fetch Robolectric SDK $ver"
+              exit 1
+            fi
+          done
+
+      - name: Configure Gradle mirror
+        run: |
+          cat <<'EOF' > /tmp/gradle-maven-mirror.gradle
+          gradle.beforeSettings { settings ->
+              def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+              settings.pluginManagement.repositories.maven {
+                  name = "MavenCentralGcsMirror"
+                  url = mirrorUrl
+              }
+              settings.dependencyResolutionManagement.repositories.maven {
+                  name = "MavenCentralGcsMirror"
+                  url = mirrorUrl
+              }
+          }
+          EOF
+
+      - name: Build nextlib AAR dependencies
+        working-directory: nextlib
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+
+      - name: Save FFmpeg native outputs cache
+        if: always() && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: nextlib/ffmpeg/output
+          key: nextlib-ffmpeg-${{ runner.os }}-${{ hashFiles('nextlib/ffmpeg/setup.sh', 'nextlib/gradle/libs.versions.toml') }}
+
+      - name: Run Live YouTube Compatibility Probe
+        id: probe
+        working-directory: nextplayer
+        env:
+          YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
+          YOUTUBE_LIVE_PROBE: "true"
+          YOUTUBE_PROBE_CONFIG: "../.github/youtube-self-heal/probe-config.json"
+          YOUTUBE_PROBE_OUTPUT: "/tmp/youtube-probe-report.json"
+        run: |
+          chmod +x gradlew
+          rm -f /tmp/youtube-probe-report.json
+          set +e
+          ./gradlew :feature:player:testDebugUnitTest \
+            --tests dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeLiveCompatibilityProbeTest \
+            -Dyoutube.live.probe=true \
+            -Dyoutube.probe.config=../.github/youtube-self-heal/probe-config.json \
+            -Dyoutube.probe.output=/tmp/youtube-probe-report.json \
+            -PnextlibPath=../nextlib --rerun-tasks --no-configuration-cache \
+            --init-script /tmp/gradle-maven-mirror.gradle > /tmp/youtube-probe.log 2>&1
+          EXIT_CODE=$?
+          set -e
+          tail -n 60 /tmp/youtube-probe.log || true
+          if [ ! -s /tmp/youtube-probe-report.json ]; then
+            echo "::error::Live YouTube compatibility probe did not generate /tmp/youtube-probe-report.json (exit=$EXIT_CODE)"
+            (grep -E "^e: |error:|Task .* FAILED|Caused by:" /tmp/youtube-probe.log || tail -n 15 /tmp/youtube-probe.log) | head -n 10 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+          echo "probe_exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+
+      - name: Diagnose Probe Result
+        id: diagnose
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PROBE_EXIT: ${{ steps.probe.outputs.probe_exit_code }}
+        run: |
+          python3 .github/scripts/youtube_monitor_probe.py \
+            --probe-json /tmp/youtube-probe-report.json \
+            --probe-log /tmp/youtube-probe.log \
+            --probe-exit-code "$PROBE_EXIT" \
+            --output-json /tmp/youtube-diagnosis.json
+          python3 - <<'PY'
+          import json, os
+
+          d = json.load(open("/tmp/youtube-diagnosis.json"))
+          report = d.get("probe_report") or {}
+          cats = report.get("categories") or {}
+          results = report.get("results") or []
+          summary_line = (
+              f"classification={d['classification']} probe_exit={os.environ.get('PROBE_EXIT')} "
+              f"categories={json.dumps(cats)} expired_recovery_ok={report.get('expired_recovery_ok')} "
+              f"videos={[(r.get('category'), r.get('video_id'), r.get('max_height'), r.get('max_hdr_height'), r.get('video_range_status'), r.get('audio_range_status'), r.get('error_class'), (r.get('error_message') or '')[:120]) for r in results]} "
+              f"reason={d.get('reason')}"
+          )
+          print(f"::notice title=YouTube Live Probe Diagnosis::{summary_line}")
+          gh_out = os.environ.get("GITHUB_OUTPUT")
+          if gh_out:
+              with open(gh_out, "a", encoding="utf-8") as fh:
+                  fh.write(f"classification={d['classification']}\n")
+                  fh.write(f"requires_repair={str(d['requires_code_repair']).lower()}\n")
+          gh_sum = os.environ.get("GITHUB_STEP_SUMMARY")
+          if gh_sum:
+              with open(gh_sum, "a", encoding="utf-8") as fh:
+                  fh.write(f"## YouTube Live Probe: `{d['classification']}`\n\n{summary_line}\n")
+          PY
+          cat /tmp/youtube-diagnosis.json
+
+      - name: Autonomous Research & AI Repair
+        id: heal
+        if: >
+          steps.diagnose.outputs.requires_repair == 'true' &&
+          github.ref == 'refs/heads/main' &&
+          inputs.mode != 'probe_only'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YOUTUBE_HEAL_MODEL: ${{ vars.YOUTUBE_HEAL_MODEL }}
+          YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
+        run: |
+          python3 .github/scripts/youtube_ai_healer.py \
+            --repo-root . \
+            --diagnosis /tmp/youtube-diagnosis.json \
+            --config .github/youtube-self-heal/probe-config.json \
+            --state .github/youtube-self-heal/repair-state.json \
+            --lkg .github/youtube-self-heal/last-known-good.json \
+            --release-notes /tmp/RELEASE_NOTES.md
+
+      - name: Full Regression Verification Before Release
+        if: steps.heal.outputs.release_ready == 'true'
+        working-directory: nextplayer
+        env:
+          YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
+          YOUTUBE_LIVE_PROBE: "true"
+          YOUTUBE_PROBE_CONFIG: "../.github/youtube-self-heal/probe-config.json"
+          YOUTUBE_PROBE_OUTPUT: "/tmp/youtube-probe-final.json"
+        run: |
+          rm -f /tmp/youtube-probe-final.json
+          ./gradlew ktlintCheck test :app:compileDebugAndroidTestKotlin :core:database:compileDebugAndroidTestKotlin \
+            -PnextlibPath=../nextlib --continue --no-configuration-cache --no-parallel \
+            --init-script /tmp/gradle-maven-mirror.gradle
+          ./gradlew :feature:player:testDebugUnitTest \
+            --tests dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeLiveCompatibilityProbeTest \
+            -Dyoutube.live.probe=true \
+            -Dyoutube.probe.config=../.github/youtube-self-heal/probe-config.json \
+            -Dyoutube.probe.output=/tmp/youtube-probe-final.json \
+            -PnextlibPath=../nextlib --rerun-tasks --no-configuration-cache \
+            --init-script /tmp/gradle-maven-mirror.gradle
+          test -s /tmp/youtube-probe-final.json
+
+      - name: Build & Verify Signed Release APKs
+        if: steps.heal.outputs.release_ready == 'true'
+        working-directory: nextplayer
+        run: |
+          ./gradlew :app:assembleRelease-with-debug-signing \
+            -PnextlibPath=../nextlib --stacktrace --no-configuration-cache \
+            --init-script /tmp/gradle-maven-mirror.gradle
+          APK_DIR="app/build/outputs/apk/release-with-debug-signing"
+          TAG="${{ steps.heal.outputs.new_tag }}"
+          mkdir -p ../release-apks
+          cp "$APK_DIR"/app-arm64-v8a-*.apk "../release-apks/NextPlayer-${TAG}-arm64-v8a.apk"
+          cp "$APK_DIR"/app-armeabi-v7a-*.apk "../release-apks/NextPlayer-${TAG}-armeabi-v7a.apk"
+          cp "$APK_DIR"/app-x86_64-*.apk "../release-apks/NextPlayer-${TAG}-x86_64.apk"
+          cp "$APK_DIR"/app-universal-*.apk "../release-apks/NextPlayer-${TAG}-universal.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | head -n 1)"
+          for apk in ../release-apks/*.apk; do
+            "$APKSIGNER" verify --verbose "$apk" >/dev/null
+            echo "Verified APK signature: $apk"
+          done
+
+      - name: Commit Repair, Tag & Publish GitHub Release
+        if: steps.heal.outputs.release_ready == 'true' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          NEW_TAG="${{ steps.heal.outputs.new_tag }}"
+          if git ls-remote origin "refs/tags/$NEW_TAG" | grep -q .; then
+            echo "Refusing to overwrite existing release tag $NEW_TAG"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add nextplayer/app/build.gradle.kts nextplayer/gradle/libs.versions.toml \
+            nextplayer/feature/player/src/ \
+            .github/youtube-self-heal/last-known-good.json \
+            .github/youtube-self-heal/repair-state.json
+          git commit -m "fix(youtube): autonomous compatibility repair (${NEW_TAG})"
+          if git push origin HEAD:main; then
+            git tag "$NEW_TAG" HEAD
+            git push origin "refs/tags/$NEW_TAG"
+            gh release create "$NEW_TAG" release-apks/*.apk \
+              --title "NextPlayer ${NEW_TAG}" \
+              --target "$(git rev-parse HEAD)" \
+              --notes-file /tmp/RELEASE_NOTES.md
+          else
+            FALLBACK_BRANCH="auto/youtube-heal-${NEW_TAG}"
+            git checkout -b "$FALLBACK_BRANCH"
+            git push -f origin "$FALLBACK_BRANCH"
+            gh pr create \
+              --title "fix(youtube): autonomous compatibility repair (${NEW_TAG})" \
+              --body-file /tmp/RELEASE_NOTES.md \
+              --base main \
+              --head "$FALLBACK_BRANCH"
+          fi
+
+      - name: Report Unresolved Failure or Datacenter Challenge Issue
+        if: >
+          github.ref == 'refs/heads/main' &&
+          inputs.mode != 'probe_only' &&
+          (
+            steps.diagnose.outputs.classification == 'BOT_CHALLENGE_DATACENTER' ||
+            (steps.diagnose.outputs.requires_repair == 'true' && steps.heal.outputs.release_ready != 'true')
+          )
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAL_STATUS: ${{ steps.heal.outputs.repair_status }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+
+          diag = json.load(open("/tmp/youtube-diagnosis.json"))
+          cls = diag["classification"]
+          fp = diag.get("fingerprint", "unknown")
+          heal_status = os.environ.get("HEAL_STATUS", "")
+          title = f"[YouTube Monitor] {cls} ({fp})"
+
+          existing = subprocess.check_output(
+              ["gh", "issue", "list", "--state", "open", "--search", title, "--json", "number,title"],
+              text=True,
+          )
+          items = json.loads(existing)
+          body = (
+              f"### Classification\n`{cls}` (fingerprint `{fp}`, repair status `{heal_status or 'N/A'}`)\n\n"
+              f"### Reason\n{diag.get('reason')}\n\n"
+              f"### Observed Errors\n" + "\n".join(f"- {e}" for e in diag.get("errors", [])[:10]) + "\n\n"
+              f"### External Requirements\n"
+              "- If `BOT_CHALLENGE_DATACENTER`: YouTube challenged the GitHub Actions datacenter IP; configure optional `YOUTUBE_COOKIES` secret or residential runner.\n"
+              "- If `NEEDS_LLM_API_KEY`: configure one of `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, or `GEMINI_API_KEY` in GitHub Repository Secrets for autonomous AI code synthesis.\n"
+          )
+          if items:
+              num = str(items[0]["number"])
+              subprocess.run(["gh", "issue", "comment", num, "--body", body], check=True)
+          else:
+              subprocess.run(["gh", "issue", "create", "--title", title, "--body", body], check=True)
+          PY
+
+      - name: Upload Monitoring Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtube-self-heal-diagnostics
+          path: |
+            /tmp/youtube-probe-report.json
+            /tmp/youtube-probe-verify.json
+            /tmp/youtube-probe-final.json
+            /tmp/youtube-diagnosis.json
+            /tmp/youtube-probe.log
+            /tmp/RELEASE_NOTES.md
+          if-no-files-found: ignore

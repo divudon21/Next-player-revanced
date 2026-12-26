@@ -101,6 +101,23 @@ class YoutubeOkHttpDownloader private constructor(builder: OkHttpClient.Builder)
             }
         }
 
+        val hasExplicitCookie = headers.keys.any {
+            it.equals(
+                "Cookie",
+                ignoreCase = true,
+            )
+        }
+        val testCookie = probeCookieHeader
+        if (!hasExplicitCookie &&
+            !testCookie.isNullOrBlank() &&
+            isYoutubeHostUrl(url)
+        ) {
+            requestBuilder.header(
+                "Cookie",
+                testCookie,
+            )
+        }
+
         client.newCall(requestBuilder.build()).execute().use { response ->
             if (response.code == HTTP_TOO_MANY_REQUESTS) {
                 throw ReCaptchaException(
@@ -626,6 +643,9 @@ class YoutubeOkHttpDownloader private constructor(builder: OkHttpClient.Builder)
         private val innerTubeCapture = ThreadLocal<MutableList<CapturedInnerTubeResponse>?>()
 
         @Volatile
+        internal var probeCookieHeader: String? = null
+
+        @Volatile
         private var instance: YoutubeOkHttpDownloader? = null
 
         fun init(builder: OkHttpClient.Builder? = null): YoutubeOkHttpDownloader =
@@ -652,6 +672,13 @@ class YoutubeOkHttpDownloader private constructor(builder: OkHttpClient.Builder)
                     innerTubeCapture.remove()
                 }
             }
+        }
+
+        private fun isYoutubeHostUrl(url: String): Boolean {
+            val lower = url.lowercase(Locale.ROOT)
+            return lower.contains(".youtube.com/") ||
+                lower.contains("//youtube.com/") ||
+                lower.contains("youtubei.googleapis.com/")
         }
 
         private fun isPlayerEndpointUrl(url: String): Boolean =
