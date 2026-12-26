@@ -1,5 +1,6 @@
 package dev.anilbeesetti.nextplayer.feature.player.youtube
 
+import android.os.Handler
 import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -7,11 +8,14 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.util.CodecSpecificDataUtil
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.RendererCapabilities
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
 import androidx.media3.exoplayer.source.TrackGroupArray
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.trackselection.TrackSelector
+import androidx.media3.exoplayer.upstream.BandwidthMeter
 import java.io.ByteArrayInputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -381,7 +385,32 @@ class YoutubeDashManifestBuilderTest {
         assertTrue((sdrFormat.roleFlags and C.ROLE_FLAG_ALTERNATE) != 0)
 
         // Feed parsed DASH AdaptationSets directly into Media3 DefaultTrackSelector
-        val trackSelector = DefaultTrackSelector(RuntimeEnvironment.getApplication())
+        val bandwidthMeter = object : BandwidthMeter {
+            override fun getBitrateEstimate(): Long = 50_000_000L
+
+            override fun getTransferListener(): TransferListener? = null
+
+            override fun addEventListener(
+                eventHandler: Handler,
+                eventListener: BandwidthMeter.EventListener,
+            ) {
+            }
+
+            override fun removeEventListener(eventListener: BandwidthMeter.EventListener) {
+            }
+        }
+        val invalidationListener = TrackSelector.InvalidationListener { }
+        val trackSelector = DefaultTrackSelector(
+            RuntimeEnvironment.getApplication(),
+            DefaultTrackSelector.Parameters.Builder()
+                .setConstrainAudioChannelCountToDeviceCapabilities(false)
+                .build(),
+        ).apply {
+            init(
+                invalidationListener,
+                bandwidthMeter,
+            )
+        }
         val trackGroups = TrackGroupArray(
             *adaptationSets.map { set ->
                 TrackGroup(*set.representations.map { it.format }.toTypedArray())
