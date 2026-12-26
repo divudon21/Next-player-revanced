@@ -164,13 +164,15 @@ class YoutubeLiveCompatibilityProbeTest {
             )
         } catch (error: Throwable) {
             val mapped = error as? YoutubeExtractionException
+            val rootCause = generateSequence(error) { it.cause }.last()
             return VideoProbeResult(
                 category = category,
                 videoId = target.videoId,
                 label = target.label,
                 extracted = false,
-                errorClass = error::class.java.simpleName,
-                errorMessage = error.message,
+                errorClass = rootCause::class.java.simpleName,
+                errorMessage = "${error.message} | cause=${rootCause::class.java.simpleName}: " +
+                    "${rootCause.message}",
                 errorResName = mapped?.messageRes?.toString(),
             )
         }

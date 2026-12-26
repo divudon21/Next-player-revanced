@@ -58,28 +58,35 @@ class YoutubeSelfHealTests(unittest.TestCase):
         self.assertFalse(diag["requires_code_repair"])
 
     def test_datacenter_bot_challenge_is_distinguished_from_extractor_bug(self) -> None:
-        report = {
-            "overall_passed": False,
-            "expired_recovery_ok": False,
-            "categories": {"standard_4k": False, "hdr10_4k": False, "uhd_8k": False},
-            "results": [
-                {
-                    "category": "standard_4k",
-                    "video_id": "aqz-KE-bpKQ",
-                    "extracted": False,
-                    "error_class": "ReCaptchaException",
-                    "error_message": "Sign in to confirm you're not a bot",
-                }
-            ],
-        }
-        diag = monitor.classify_probe_outcome(
-            report=report,
-            gradle_exit_code=1,
-            gradle_log="Sign in to confirm you're not a bot",
-            reachability={"youtube_reachable": True},
-        )
-        self.assertEqual(diag["classification"], "BOT_CHALLENGE_DATACENTER")
-        self.assertFalse(diag["requires_code_repair"])
+        for err_cls, err_msg in (
+            ("ReCaptchaException", "Sign in to confirm you're not a bot"),
+            (
+                "SignInConfirmNotBotException",
+                "YouTube requested sign-in or bot verification on this connection. Try again later.",
+            ),
+        ):
+            report = {
+                "overall_passed": False,
+                "expired_recovery_ok": False,
+                "categories": {"standard_4k": False, "hdr10_4k": False, "uhd_8k": False},
+                "results": [
+                    {
+                        "category": "standard_4k",
+                        "video_id": "aqz-KE-bpKQ",
+                        "extracted": False,
+                        "error_class": err_cls,
+                        "error_message": err_msg,
+                    }
+                ],
+            }
+            diag = monitor.classify_probe_outcome(
+                report=report,
+                gradle_exit_code=1,
+                gradle_log=err_msg,
+                reachability={"youtube_reachable": True},
+            )
+            self.assertEqual(diag["classification"], "BOT_CHALLENGE_DATACENTER")
+            self.assertFalse(diag["requires_code_repair"])
 
     def test_genuine_signature_or_403_triggers_extractor_failure(self) -> None:
         report = {

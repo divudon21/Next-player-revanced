@@ -29,6 +29,10 @@ OUTAGE_HINTS = (
 BOT_CHALLENGE_HINTS = (
     "sign in to confirm you're not a bot",
     "sign in to confirm you’re not a bot",
+    "signinconfirmnotbotexception",
+    "sign-in or bot verification",
+    "youtube requested sign-in",
+    "rate-limited this connection",
     "recaptcha",
     "confirm you are not a bot",
     "http 429",

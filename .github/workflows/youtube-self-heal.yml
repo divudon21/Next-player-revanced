@@ -220,7 +220,7 @@ jobs:
           summary_line = (
               f"classification={d['classification']} probe_exit={os.environ.get('PROBE_EXIT')} "
               f"categories={json.dumps(cats)} expired_recovery_ok={report.get('expired_recovery_ok')} "
-              f"videos={[(r.get('category'), r.get('video_id'), r.get('max_height'), r.get('max_hdr_height'), r.get('video_range_status'), r.get('audio_range_status'), r.get('error_class')) for r in results]} "
+              f"videos={[(r.get('category'), r.get('video_id'), r.get('max_height'), r.get('max_hdr_height'), r.get('video_range_status'), r.get('audio_range_status'), r.get('error_class'), (r.get('error_message') or '')[:120]) for r in results]} "
               f"reason={d.get('reason')}"
           )
           print(f"::notice title=YouTube Live Probe Diagnosis::{summary_line}")
