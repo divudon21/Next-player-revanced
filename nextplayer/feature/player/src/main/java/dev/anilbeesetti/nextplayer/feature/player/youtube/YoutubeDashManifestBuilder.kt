@@ -31,7 +31,9 @@ object YoutubeDashManifestBuilder {
         val audioGroups = groupAudioTracks(eligibleAudios)
         if (videoGroups.isEmpty() && audioGroups.isEmpty()) return null
 
-        val hasHdrGroups = videoGroups.any { it.dynamicRange.isHdr }
+        val maxDynamicRangePriority = videoGroups.maxOfOrNull {
+            dynamicRangePriority(it.dynamicRange)
+        } ?: 0
 
         val sb = StringBuilder(4096)
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
@@ -49,7 +51,9 @@ object YoutubeDashManifestBuilder {
 
         videoGroups.forEach { group ->
             val setId = adaptationSetId++
-            val roleValue = if (group.dynamicRange.isHdr || !hasHdrGroups) {
+            val isPreferredDynamicRange =
+                dynamicRangePriority(group.dynamicRange) == maxDynamicRangePriority
+            val roleValue = if (isPreferredDynamicRange) {
                 "main"
             } else {
                 "alternate"
@@ -229,10 +233,18 @@ object YoutubeDashManifestBuilder {
             }
 
         return deduplicated.sortedWith(
-            compareByDescending<VideoAdaptationGroup> { it.dynamicRange.isHdr }
+            compareByDescending<VideoAdaptationGroup> { dynamicRangePriority(it.dynamicRange) }
                 .thenByDescending { group -> group.tracks.maxOfOrNull { it.height } ?: 0 }
                 .thenBy { videoCodecPriority(it.codecFamily) },
         )
+    }
+
+    private fun dynamicRangePriority(range: YoutubeDynamicRange): Int = when (range) {
+        YoutubeDynamicRange.DOLBY_VISION -> 4
+        YoutubeDynamicRange.HDR10_PLUS -> 3
+        YoutubeDynamicRange.HDR10 -> 2
+        YoutubeDynamicRange.HLG -> 1
+        YoutubeDynamicRange.SDR -> 0
     }
 
     private fun groupAudioTracks(tracks: List<YoutubeAudioTrack>): List<AudioAdaptationGroup> {

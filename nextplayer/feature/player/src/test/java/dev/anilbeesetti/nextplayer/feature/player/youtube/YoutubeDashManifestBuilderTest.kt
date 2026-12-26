@@ -372,7 +372,7 @@ class YoutubeDashManifestBuilderTest {
             C.COLOR_TRANSFER_HLG,
             hlgFormat.colorInfo?.colorTransfer,
         )
-        assertTrue((hlgFormat.roleFlags and C.ROLE_FLAG_MAIN) != 0)
+        assertTrue((hlgFormat.roleFlags and C.ROLE_FLAG_ALTERNATE) != 0)
 
         val sdrFormat = adaptationSets
             .flatMap { it.representations }
@@ -446,5 +446,38 @@ class YoutubeDashManifestBuilderTest {
             selectedFormat?.colorInfo?.colorTransfer,
         )
         assertTrue(selectedFormat?.id?.startsWith("337_") == true)
+
+        // When only HLG and SDR are present, HLG promotes to ROLE_FLAG_MAIN and wins over SDR
+        val hlgOnlyXml = YoutubeDashManifestBuilder.build(
+            videoTracks = listOf(
+                sdr248,
+                sdr271,
+                hlgAv1,
+            ),
+            audioTracks = emptyList(),
+            durationMs = 120_000L,
+        )!!
+        val hlgOnlyManifest = DashManifestParser().parse(
+            "https://www.youtube.com/watch?v=hlg12345678".toUri(),
+            ByteArrayInputStream(hlgOnlyXml.toByteArray(Charsets.UTF_8)),
+        )
+        val hlgOnlySets = hlgOnlyManifest.getPeriod(0).adaptationSets
+        val hlgOnlyGroups = TrackGroupArray(
+            *hlgOnlySets.map { set ->
+                TrackGroup(*set.representations.map { it.format }.toTypedArray())
+            }.toTypedArray(),
+        )
+        val hlgSelection = trackSelector.selectTracks(
+            arrayOf(videoRendererCaps),
+            hlgOnlyGroups,
+            MediaPeriodId(Object()),
+            Timeline.EMPTY,
+        ).selections[0]?.selectedFormat
+        assertEquals(
+            C.COLOR_TRANSFER_HLG,
+            hlgSelection?.colorInfo?.colorTransfer,
+        )
+        assertTrue((hlgSelection?.roleFlags ?: 0) and C.ROLE_FLAG_MAIN != 0)
+        trackSelector.release()
     }
 }
