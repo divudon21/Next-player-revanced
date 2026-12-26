@@ -528,9 +528,9 @@ class YoutubeOkHttpDownloader private constructor(builder: OkHttpClient.Builder)
         }.toString().toByteArray(Charsets.UTF_8)
 
         val tParam = YoutubeParsingHelper.generateTParameter()
-        val targetUrl = playerEndpointUrl
-            ?: ("https://youtubei.googleapis.com/youtubei/v1/player?" +
-                "prettyPrint=false&t=$tParam&id=$videoId")
+        val defaultUrl = "https://youtubei.googleapis.com/youtubei/v1/player?" +
+            "prettyPrint=false&t=$tParam&id=$videoId"
+        val targetUrl = playerEndpointUrl ?: defaultUrl
         val userAgent = "com.google.ios.youtube/$IOS_CLIENT_VERSION " +
             "($IOS_DEVICE_MODEL; U; CPU iOS $IOS_USER_AGENT_VERSION like Mac OS X; $region)"
         val headers = buildMap {
