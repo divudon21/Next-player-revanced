@@ -34,8 +34,8 @@ internal object YoutubeInnerTubeParser {
             expectedVideoId = expectedVideoId,
         ) ?: return@any false
         val streamingData = player["streamingData"] as? JsonObject ?: return@any false
-        val adaptiveFormats = streamingData["adaptiveFormats"] as? JsonArray
-        !adaptiveFormats.isNullOrEmpty()
+        val adaptiveFormats = streamingData["adaptiveFormats"] as? JsonArray ?: return@any false
+        adaptiveFormats.isNotEmpty()
     }
 
     fun parseVideoTracks(
