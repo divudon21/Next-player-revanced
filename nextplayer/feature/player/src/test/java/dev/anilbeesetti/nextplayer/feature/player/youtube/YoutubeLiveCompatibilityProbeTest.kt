@@ -75,6 +75,18 @@ class YoutubeLiveCompatibilityProbeTest {
             probeFlag == "true",
         )
 
+        YoutubeOkHttpDownloader.probeCookieHeader = normalizeYoutubeCookies(
+            System.getenv("YOUTUBE_COOKIES"),
+        )
+        try {
+            runCompatibilitySuite()
+        } finally {
+            YoutubeOkHttpDownloader.probeCookieHeader = null
+        }
+    }
+
+    private suspend fun runCompatibilitySuite() {
+
         val config = loadProbeTargets()
         val resolver = NewPipeYoutubeMediaResolver()
         val httpClient = OkHttpClient.Builder()

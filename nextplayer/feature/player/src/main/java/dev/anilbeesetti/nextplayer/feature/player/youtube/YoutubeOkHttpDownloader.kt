@@ -654,6 +654,13 @@ class YoutubeOkHttpDownloader private constructor(builder: OkHttpClient.Builder)
             }
         }
 
+        private fun isYoutubeHostUrl(url: String): Boolean {
+            val lower = url.lowercase(Locale.ROOT)
+            return lower.contains(".youtube.com/") ||
+                lower.contains("//youtube.com/") ||
+                lower.contains("youtubei.googleapis.com/")
+        }
+
         private fun isPlayerEndpointUrl(url: String): Boolean =
             url.contains("/youtubei/v1/player") || url.contains("/youtubei/v1/reel/reel_item_watch")
 
