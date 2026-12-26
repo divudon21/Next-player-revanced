@@ -361,8 +361,8 @@ jobs:
           set -e
           EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
           if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
-            echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
-            exit 1
+            echo "::notice::Preserved release tag $RELEASE_TAG already exists at $EXISTING_SHA; skipping release overwrite for non-version-bumped commit $GITHUB_SHA."
+            exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

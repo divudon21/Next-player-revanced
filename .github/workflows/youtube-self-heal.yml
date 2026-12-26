@@ -195,16 +195,37 @@ jobs:
         id: diagnose
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PROBE_EXIT: ${{ steps.probe.outputs.probe_exit_code }}
         run: |
           python3 .github/scripts/youtube_monitor_probe.py \
             --probe-json /tmp/youtube-probe-report.json \
             --probe-log /tmp/youtube-probe.log \
-            --probe-exit-code "${{ steps.probe.outputs.probe_exit_code }}" \
+            --probe-exit-code "$PROBE_EXIT" \
             --output-json /tmp/youtube-diagnosis.json
-          CLASSIFICATION=$(python3 -c "import json; print(json.load(open('/tmp/youtube-diagnosis.json'))['classification'])")
-          REQUIRES_REPAIR=$(python3 -c "import json; print(str(json.load(open('/tmp/youtube-diagnosis.json'))['requires_code_repair']).lower())")
-          echo "classification=$CLASSIFICATION" >> "$GITHUB_OUTPUT"
-          echo "requires_repair=$REQUIRES_REPAIR" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import json, os
+
+          d = json.load(open("/tmp/youtube-diagnosis.json"))
+          report = d.get("probe_report") or {}
+          cats = report.get("categories") or {}
+          results = report.get("results") or []
+          summary_line = (
+              f"classification={d['classification']} probe_exit={os.environ.get('PROBE_EXIT')} "
+              f"categories={json.dumps(cats)} expired_recovery_ok={report.get('expired_recovery_ok')} "
+              f"videos={[(r.get('category'), r.get('video_id'), r.get('max_height'), r.get('max_hdr_height'), r.get('video_range_status'), r.get('audio_range_status'), r.get('error_class')) for r in results]} "
+              f"reason={d.get('reason')}"
+          )
+          print(f"::notice title=YouTube Live Probe Diagnosis::{summary_line}")
+          gh_out = os.environ.get("GITHUB_OUTPUT")
+          if gh_out:
+              with open(gh_out, "a", encoding="utf-8") as fh:
+                  fh.write(f"classification={d['classification']}\n")
+                  fh.write(f"requires_repair={str(d['requires_code_repair']).lower()}\n")
+          gh_sum = os.environ.get("GITHUB_STEP_SUMMARY")
+          if gh_sum:
+              with open(gh_sum, "a", encoding="utf-8") as fh:
+                  fh.write(f"## YouTube Live Probe: `{d['classification']}`\n\n{summary_line}\n")
+          PY
           cat /tmp/youtube-diagnosis.json
 
       - name: Autonomous Research & AI Repair
