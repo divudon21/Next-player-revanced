@@ -1,6 +1,7 @@
 package dev.anilbeesetti.nextplayer.feature.player.state
 
 import androidx.media3.common.C
+import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.TrackGroup
@@ -425,6 +426,92 @@ class VideoQualityStateTest {
         } finally {
             player.release()
         }
+    }
+
+    @Test
+    fun tagsHdrTracksAndSortsHdrBeforeSdrAtEqualResolution() {
+        val hdr10Format = Format.Builder()
+            .setId("337")
+            .setSampleMimeType(MimeTypes.VIDEO_VP9)
+            .setCodecs("vp09.02.51.10.01.09.16.09.00")
+            .setWidth(3840)
+            .setHeight(2160)
+            .setPeakBitrate(18_000_000)
+            .setColorInfo(
+                ColorInfo.Builder()
+                    .setColorSpace(C.COLOR_SPACE_BT2020)
+                    .setColorTransfer(C.COLOR_TRANSFER_ST2084)
+                    .build(),
+            )
+            .build()
+        val sdrHighBitrateFormat = Format.Builder()
+            .setId("315")
+            .setSampleMimeType(MimeTypes.VIDEO_VP9)
+            .setCodecs("vp9")
+            .setWidth(3840)
+            .setHeight(2160)
+            .setPeakBitrate(22_000_000)
+            .build()
+        val hlgFormat = Format.Builder()
+            .setId("700")
+            .setSampleMimeType(MimeTypes.VIDEO_AV1)
+            .setCodecs("av01.0.12M.10")
+            .setWidth(1920)
+            .setHeight(1080)
+            .setPeakBitrate(6_500_000)
+            .setColorInfo(
+                ColorInfo.Builder()
+                    .setColorSpace(C.COLOR_SPACE_BT2020)
+                    .setColorTransfer(C.COLOR_TRANSFER_HLG)
+                    .build(),
+            )
+            .build()
+
+        val tracks = Tracks(
+            listOf(
+                Tracks.Group(
+                    TrackGroup(
+                        "sdr",
+                        sdrHighBitrateFormat,
+                    ),
+                    true,
+                    intArrayOf(C.FORMAT_HANDLED),
+                    booleanArrayOf(false),
+                ),
+                Tracks.Group(
+                    TrackGroup(
+                        "hdr",
+                        hdr10Format,
+                    ),
+                    true,
+                    intArrayOf(C.FORMAT_HANDLED),
+                    booleanArrayOf(true),
+                ),
+                Tracks.Group(
+                    TrackGroup(
+                        "hlg",
+                        hlgFormat,
+                    ),
+                    true,
+                    intArrayOf(C.FORMAT_HANDLED),
+                    booleanArrayOf(false),
+                ),
+            ),
+        )
+
+        val snapshot = resolveVideoQualitySnapshot(
+            tracks = tracks,
+            trackSelectionParameters = TrackSelectionParameters.DEFAULT,
+        )
+
+        assertEquals(
+            listOf(
+                "3840 x 2160, 18.00 Mbps, HDR10",
+                "3840 x 2160, 22.00 Mbps",
+                "1920 x 1080, 6.50 Mbps, HLG",
+            ),
+            snapshot.qualities.map { it.label },
+        )
     }
 
     private fun videoFormat(id: String, width: Int, height: Int, bitrate: Int): Format =

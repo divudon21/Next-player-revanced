@@ -11,6 +11,7 @@ object YoutubeDashManifestBuilder {
     ): String? {
         val eligibleVideos = videoTracks.filter { it.hasDashByteRanges }
         val eligibleAudios = audioTracks.filter { it.hasDashByteRanges }
+        if (videoTracks.isNotEmpty() && eligibleVideos.isEmpty()) return null
         if (eligibleVideos.isEmpty() && eligibleAudios.isEmpty()) return null
 
         val effectiveDurationMs = resolveDurationMs(
@@ -30,6 +31,10 @@ object YoutubeDashManifestBuilder {
         val audioGroups = groupAudioTracks(eligibleAudios)
         if (videoGroups.isEmpty() && audioGroups.isEmpty()) return null
 
+        val maxDynamicRangePriority = videoGroups.maxOfOrNull {
+            dynamicRangePriority(it.dynamicRange)
+        } ?: 0
+
         val sb = StringBuilder(4096)
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         sb.append("<MPD xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" ")
@@ -46,11 +51,21 @@ object YoutubeDashManifestBuilder {
 
         videoGroups.forEach { group ->
             val setId = adaptationSetId++
+            val isPreferredDynamicRange =
+                dynamicRangePriority(group.dynamicRange) == maxDynamicRangePriority
+            val roleValue = if (isPreferredDynamicRange) {
+                "main"
+            } else {
+                "alternate"
+            }
             sb.append("    <AdaptationSet id=\"").append(setId).append("\" ")
             sb.append("mimeType=\"").append(escapeXml(group.mimeType)).append("\" ")
             sb.append("subsegmentAlignment=\"true\">\n")
-            sb.append(
-                "      <Role schemeIdUri=\"urn:mpeg:DASH:role:2011\" value=\"main\"/>\n",
+            sb.append("      <Role schemeIdUri=\"urn:mpeg:DASH:role:2011\" value=\"")
+            sb.append(roleValue).append("\"/>\n")
+            appendHdrCicpProperties(
+                sb = sb,
+                group = group,
             )
             group.tracks.forEach { track ->
                 val repId = "${track.itag}_v${representationCounter++}"
@@ -119,9 +134,60 @@ object YoutubeDashManifestBuilder {
         return sb.toString()
     }
 
+    private fun appendHdrCicpProperties(sb: StringBuilder, group: VideoAdaptationGroup) {
+        if (!group.dynamicRange.isHdr) return
+
+        val sampleColorInfo = group.tracks.firstNotNullOfOrNull { it.colorInfo }
+        val primaries = YoutubeColorInfo.CICP_PRIMARIES_BT2020
+        val transfer = when (group.dynamicRange) {
+            YoutubeDynamicRange.HLG -> YoutubeColorInfo.CICP_TRANSFER_HLG
+
+            YoutubeDynamicRange.HDR10,
+            YoutubeDynamicRange.HDR10_PLUS,
+            YoutubeDynamicRange.DOLBY_VISION,
+            -> YoutubeColorInfo.CICP_TRANSFER_PQ
+
+            YoutubeDynamicRange.SDR -> return
+        }
+        val matrix = when (sampleColorInfo?.cicpMatrix) {
+            YoutubeColorInfo.CICP_MATRIX_BT2020_CL -> YoutubeColorInfo.CICP_MATRIX_BT2020_CL
+            else -> YoutubeColorInfo.CICP_MATRIX_BT2020_NCL
+        }
+
+        appendCicpProperty(
+            sb = sb,
+            scheme = "urn:mpeg:mpegB:cicp:ColourPrimaries",
+            value = primaries,
+        )
+        appendCicpProperty(
+            sb = sb,
+            scheme = "urn:mpeg:mpegB:cicp:TransferCharacteristics",
+            value = transfer,
+        )
+        appendCicpProperty(
+            sb = sb,
+            scheme = "urn:mpeg:mpegB:cicp:MatrixCoefficients",
+            value = matrix,
+        )
+        appendCicpProperty(
+            sb = sb,
+            scheme = "urn:mpeg:mpegB:cicp:VideoFullRangeFlag",
+            value = YoutubeColorInfo.CICP_RANGE_LIMITED,
+        )
+    }
+
+    private fun appendCicpProperty(sb: StringBuilder, scheme: String, value: Int) {
+        sb.append("      <SupplementalProperty schemeIdUri=\"")
+        sb.append(scheme)
+        sb.append("\" value=\"")
+        sb.append(value)
+        sb.append("\"/>\n")
+    }
+
     private data class VideoAdaptationGroup(
         val mimeType: String,
         val codecFamily: String,
+        val dynamicRange: YoutubeDynamicRange,
         val tracks: List<YoutubeVideoTrack>,
     )
 
@@ -138,13 +204,20 @@ object YoutubeDashManifestBuilder {
             .distinctBy {
                 listOf(
                     it.itag,
+                    it.dynamicRange,
                     it.width,
                     it.height,
                     it.fps,
                     it.codec,
                 )
             }
-            .groupBy { it.mimeType to codecFamily(it.codec) }
+            .groupBy {
+                Triple(
+                    it.mimeType,
+                    codecFamily(it.codec),
+                    it.dynamicRange,
+                )
+            }
             .map { (key, groupTracks) ->
                 val sortedTracks = groupTracks.sortedWith(
                     compareByDescending<YoutubeVideoTrack> { it.height }
@@ -154,15 +227,24 @@ object YoutubeDashManifestBuilder {
                 VideoAdaptationGroup(
                     mimeType = key.first,
                     codecFamily = key.second,
+                    dynamicRange = key.third,
                     tracks = sortedTracks,
                 )
             }
 
         return deduplicated.sortedWith(
-            compareByDescending<VideoAdaptationGroup> { group ->
-                group.tracks.maxOfOrNull { it.height } ?: 0
-            }.thenBy { videoCodecPriority(it.codecFamily) },
+            compareByDescending<VideoAdaptationGroup> { dynamicRangePriority(it.dynamicRange) }
+                .thenByDescending { group -> group.tracks.maxOfOrNull { it.height } ?: 0 }
+                .thenBy { videoCodecPriority(it.codecFamily) },
         )
+    }
+
+    private fun dynamicRangePriority(range: YoutubeDynamicRange): Int = when (range) {
+        YoutubeDynamicRange.DOLBY_VISION -> 4
+        YoutubeDynamicRange.HDR10_PLUS -> 3
+        YoutubeDynamicRange.HDR10 -> 2
+        YoutubeDynamicRange.HLG -> 1
+        YoutubeDynamicRange.SDR -> 0
     }
 
     private fun groupAudioTracks(tracks: List<YoutubeAudioTrack>): List<AudioAdaptationGroup> {

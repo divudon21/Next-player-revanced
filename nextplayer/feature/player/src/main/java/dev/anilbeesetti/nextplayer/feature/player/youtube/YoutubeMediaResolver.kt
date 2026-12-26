@@ -7,6 +7,8 @@ import org.koin.core.annotation.Single
 import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.localization.ContentCountry
+import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.AudioTrackType
@@ -27,8 +29,10 @@ class NewPipeYoutubeMediaResolver : YoutubeMediaResolver {
 
     override suspend fun resolveStream(target: YoutubeTarget.Video): ResolvedYoutubePlayback {
         YoutubeExtractorInitializer.ensureInitialized()
-        val info = try {
-            StreamInfo.getInfo(target.canonicalUrl)
+        val (info, initialCaptured) = try {
+            YoutubeOkHttpDownloader.withInnerTubeCapture {
+                StreamInfo.getInfo(target.canonicalUrl)
+            }
         } catch (error: Throwable) {
             throw YoutubeErrorMapper.map(error)
         }
@@ -41,6 +45,30 @@ class NewPipeYoutubeMediaResolver : YoutubeMediaResolver {
             -> true
 
             else -> false
+        }
+
+        val capturedResponses = if (
+            !isLive &&
+            !YoutubeInnerTubeParser.hasValidVisionOsStreamingData(
+                expectedVideoId = target.videoId,
+                responses = initialCaptured,
+            )
+        ) {
+            val locale = Locale.getDefault()
+            val countryCode = locale.country.takeIf { it.isNotBlank() } ?: "US"
+            val fallbackVisionOs = YoutubeOkHttpDownloader.getInstance()
+                .fetchVisionOsFallbackResponse(
+                    videoId = target.videoId,
+                    localization = Localization.fromLocale(locale),
+                    contentCountry = ContentCountry(countryCode),
+                )
+            if (fallbackVisionOs != null) {
+                initialCaptured + fallbackVisionOs
+            } else {
+                initialCaptured
+            }
+        } else {
+            initialCaptured
         }
 
         val durationMs = if (!isLive && info.duration > 0L) {
@@ -58,7 +86,15 @@ class NewPipeYoutubeMediaResolver : YoutubeMediaResolver {
             isLive = isLive,
         )
 
-        val videoOnly = info.videoOnlyStreams.mapNotNull(::toYoutubeVideoTrack)
+        val extractorVideoOnly = info.videoOnlyStreams.mapNotNull(::toYoutubeVideoTrack)
+        val rawVideoOnly = YoutubeInnerTubeParser.parseVideoTracks(
+            expectedVideoId = target.videoId,
+            responses = capturedResponses,
+        )
+        val videoOnly = YoutubeInnerTubeParser.mergeVideoTracks(
+            extractorTracks = extractorVideoOnly,
+            rawTracks = rawVideoOnly,
+        )
         val muxedVideos = info.videoStreams.mapNotNull(::toYoutubeMuxedTrack)
         val audioTracks = info.audioStreams.mapNotNull(::toYoutubeAudioTrack)
         val subtitles = info.subtitles.mapNotNull(::toYoutubeSubtitleTrack)
