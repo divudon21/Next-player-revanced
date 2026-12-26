@@ -14,7 +14,7 @@ internal object YoutubeInnerTubeParser {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val codecsRegex = Regex(
-        pattern = """codecs\s*=\s*"?([^";]+)"?""",
+        pattern = "codecs\\s*=\\s*\"?([^\";]+)\"?",
         option = RegexOption.IGNORE_CASE,
     )
 
@@ -41,8 +41,7 @@ internal object YoutubeInnerTubeParser {
     fun parseVideoTracks(
         expectedVideoId: String,
         responses: List<CapturedInnerTubeResponse>,
-        urlFinalizer: (videoId: String, rawUrl: String, cpn: String?) -> String? =
-            ::finalizeStreamingUrl,
+        urlFinalizer: (String, String, String?) -> String? = ::finalizeStreamingUrl,
     ): List<YoutubeVideoTrack> {
         val tracks = mutableListOf<YoutubeVideoTrack>()
         for (captured in responses) {
@@ -120,7 +119,7 @@ internal object YoutubeInnerTubeParser {
         expectedVideoId: String,
         formatObj: JsonObject,
         cpn: String?,
-        urlFinalizer: (videoId: String, rawUrl: String, cpn: String?) -> String?,
+        urlFinalizer: (String, String, String?) -> String?,
     ): YoutubeVideoTrack? {
         val rawMimeType = formatObj.string("mimeType")?.trim().orEmpty()
         if (!rawMimeType.lowercase(Locale.ROOT).startsWith("video/")) return null
@@ -265,7 +264,7 @@ internal object YoutubeInnerTubeParser {
         ) {
             return deobfuscated
         }
-        val separator = if ('?' in deobfuscated) '&' else '?'
+        val separator = if (deobfuscated.contains('?')) '&' else '?'
         return "$deobfuscated${separator}cpn=$cleanCpn"
     }
 
@@ -308,15 +307,15 @@ internal object YoutubeInnerTubeParser {
     }
 
     private fun JsonObject.string(key: String): String? =
-        (this[key] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+        (get(key) as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
 
     private fun JsonObject.int(key: String): Int? {
-        val primitive = this[key] as? JsonPrimitive ?: return null
+        val primitive = get(key) as? JsonPrimitive ?: return null
         return primitive.intOrNull ?: primitive.content.toIntOrNull()
     }
 
     private fun JsonObject.long(key: String): Long? {
-        val primitive = this[key] as? JsonPrimitive ?: return null
+        val primitive = get(key) as? JsonPrimitive ?: return null
         return primitive.longOrNull ?: primitive.content.toLongOrNull()
     }
 }

@@ -225,14 +225,61 @@ jobs:
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew ktlintCheck -PnextlibPath=../nextlib --continue --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/ktlint.log 2>&1
+          ./gradlew ktlintCheck -PnextlibPath=../nextlib --continue --stacktrace --no-configuration-cache --init-script /tmp/gradle-maven-mirror.gradle -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000 > /tmp/ktlint.log 2>&1
           STATUS=$?
           cat /tmp/ktlint.log
           set -e
           if [ "$STATUS" -ne 0 ]; then
-            (grep -E "(\.kt|\.kts):[0-9]+(:[0-9]+)?|Task .* FAILED|FAILURE:|Could not|KtLint failed to parse file|Rule '.*' throws exception|Caused by:|OutOfMemoryError|Java heap space" /tmp/ktlint.log || tail -n 15 /tmp/ktlint.log) | head -n 20 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
+            python3 - <<'PY'
+          import pathlib, re
+
+          lines = pathlib.Path("/tmp/ktlint.log").read_text(errors="replace").splitlines()
+          pat = re.compile(
+              r"(\.kt|\.kts):[0-9]+(:[0-9]+)?|Task .* FAILED|FAILURE:|Could not|KtLint failed to parse file|Rule '.*' throws exception|Caused by:|OutOfMemoryError|Java heap space"
+          )
+          selected = []
+          seen = set()
+
+          def add(idx):
+              if 0 <= idx < len(lines) and idx not in seen:
+                  line = lines[idx].strip()
+                  if line and not line.startswith(("* ", "> Try", "Run with")):
+                      seen.add(idx)
+                      selected.append(line)
+
+          for i, line in enumerate(lines):
+              if "KtLint failed to parse file" in line:
+                  for j in range(i - 2, i + 2):
+                      add(j)
+              elif "Caused by:" in line:
+                  add(i)
+                  add(i + 1)
+                  add(i + 2)
+              elif pat.search(line):
+                  add(i)
+
+          # Also include the 3 lines right before Task :...:runKtlintCheck... FAILED (e.g. logger.error)
+          for i, line in enumerate(lines):
+              if "runKtlintCheck" in line and "FAILED" in line:
+                  for j in range(i - 4, i):
+                      add(j)
+
+          if not selected:
+              for line in lines[-15:]:
+                  if line.strip():
+                      selected.append(line.strip())
+
+          # Put the root-cause lines first so GitHub's 10-annotation cap never truncates them.
+          priority = []
+          rest = []
+          for line in selected:
+              if any(k in line for k in ("Caused by:", "Rule '", "KtLint failed to parse file", "Stack should be empty", "Error", "Exception")) or re.search(r"(\.kt|\.kts):[0-9]+", line):
+                  priority.append(line)
+              else:
+                  rest.append(line)
+          for line in (priority + rest)[:9]:
+              print(f"::error::{line}")
+          PY
             exit "$STATUS"
           fi
 
