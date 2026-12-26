@@ -351,6 +351,108 @@ class VideoQualityStateTest {
     }
 
     @Test
+    fun keepsHigherResolutionExceedingTracksAlongsideHandledTracksInSameAdaptiveGroup() {
+        val hdr1080 = Format.Builder()
+            .setId("335")
+            .setSampleMimeType(MimeTypes.VIDEO_VP9)
+            .setCodecs("vp09.02.41.10.01.09.16.09.00")
+            .setWidth(1920)
+            .setHeight(1080)
+            .setPeakBitrate(8_000_000)
+            .setColorInfo(
+                ColorInfo.Builder()
+                    .setColorSpace(C.COLOR_SPACE_BT2020)
+                    .setColorTransfer(C.COLOR_TRANSFER_ST2084)
+                    .build(),
+            )
+            .build()
+        val hdr1440 = Format.Builder()
+            .setId("336")
+            .setSampleMimeType(MimeTypes.VIDEO_VP9)
+            .setCodecs("vp09.02.50.10.01.09.16.09.00")
+            .setWidth(2560)
+            .setHeight(1440)
+            .setPeakBitrate(15_000_000)
+            .setColorInfo(
+                ColorInfo.Builder()
+                    .setColorSpace(C.COLOR_SPACE_BT2020)
+                    .setColorTransfer(C.COLOR_TRANSFER_ST2084)
+                    .build(),
+            )
+            .build()
+        val hdr2160 = Format.Builder()
+            .setId("337")
+            .setSampleMimeType(MimeTypes.VIDEO_VP9)
+            .setCodecs("vp09.02.51.10.01.09.16.09.00")
+            .setWidth(3840)
+            .setHeight(2160)
+            .setPeakBitrate(24_000_000)
+            .setColorInfo(
+                ColorInfo.Builder()
+                    .setColorSpace(C.COLOR_SPACE_BT2020)
+                    .setColorTransfer(C.COLOR_TRANSFER_ST2084)
+                    .build(),
+            )
+            .build()
+        val unsupportedCodecTrack = Format.Builder()
+            .setId("999")
+            .setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+            .setWidth(3840)
+            .setHeight(2160)
+            .setPeakBitrate(20_000_000)
+            .build()
+
+        val hdrGroup = TrackGroup(
+            "vp9-hdr",
+            hdr2160,
+            hdr1440,
+            hdr1080,
+        )
+        val dvGroup = TrackGroup(
+            "dv",
+            unsupportedCodecTrack,
+        )
+        val tracks = Tracks(
+            listOf(
+                Tracks.Group(
+                    hdrGroup,
+                    true,
+                    intArrayOf(
+                        C.FORMAT_EXCEEDS_CAPABILITIES,
+                        C.FORMAT_EXCEEDS_CAPABILITIES,
+                        C.FORMAT_HANDLED,
+                    ),
+                    booleanArrayOf(
+                        false,
+                        false,
+                        true,
+                    ),
+                ),
+                Tracks.Group(
+                    dvGroup,
+                    false,
+                    intArrayOf(C.FORMAT_UNSUPPORTED_SUBTYPE),
+                    booleanArrayOf(false),
+                ),
+            ),
+        )
+
+        val snapshot = resolveVideoQualitySnapshot(
+            tracks = tracks,
+            trackSelectionParameters = TrackSelectionParameters.DEFAULT,
+        )
+
+        assertEquals(
+            listOf(
+                "3840 x 2160, 24.00 Mbps, HDR10",
+                "2560 x 1440, 15.00 Mbps, HDR10",
+                "1920 x 1080, 8.00 Mbps, HDR10",
+            ),
+            snapshot.qualities.map { it.label },
+        )
+    }
+
+    @Test
     fun playerExtensionsSwitchBetweenQualityNoneAndAutoWhilePreservingAudioPreferences() {
         val context = RuntimeEnvironment.getApplication()
         val player = ExoPlayer.Builder(context).build()

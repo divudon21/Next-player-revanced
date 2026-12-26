@@ -19,6 +19,7 @@ import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.services.youtube.InnertubeClientRequestInfo
 import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 
 data class CapturedInnerTubeResponse(
@@ -153,15 +154,46 @@ class YoutubeOkHttpDownloader private constructor(builder: OkHttpClient.Builder)
         )
     }
 
+    internal fun resolveVisitorData(
+        localization: Localization = Localization.DEFAULT,
+        contentCountry: ContentCountry = ContentCountry.DEFAULT,
+    ): String? {
+        val headers = mapOf(
+            "User-Agent" to listOf(
+                YoutubeParsingHelper.getVisionOsUserAgent(localization)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: visionOsUserAgent(contentCountry),
+            ),
+            "X-Goog-Api-Format-Version" to listOf("2"),
+        )
+        return runCatching {
+            YoutubeParsingHelper.getVisitorDataFromInnertube(
+                InnertubeClientRequestInfo.ofVisionOsClient(),
+                localization,
+                contentCountry,
+                headers,
+                YoutubeParsingHelper.YOUTUBEI_V1_URL,
+                null,
+                false,
+            )?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
     internal fun fetchVisionOsFallbackResponse(
         videoId: String,
         localization: Localization = Localization.DEFAULT,
         contentCountry: ContentCountry = ContentCountry.DEFAULT,
+        visitorData: String? = null,
         playerEndpointUrl: String? = null,
     ): CapturedInnerTubeResponse? {
         val cpn = YoutubeParsingHelper.generateContentPlaybackNonce()
         val lang = localization.languageCode.ifBlank { "en" }
         val region = contentCountry.countryCode.ifBlank { "US" }
+        val effectiveVisitorData = visitorData?.takeIf { it.isNotBlank() }
+            ?: resolveVisitorData(
+                localization = localization,
+                contentCountry = contentCountry,
+            )
         val payload = buildJsonObject {
             putJsonObject("context") {
                 putJsonObject("client") {
@@ -197,6 +229,12 @@ class YoutubeOkHttpDownloader private constructor(builder: OkHttpClient.Builder)
                         "utcOffsetMinutes",
                         0,
                     )
+                    if (effectiveVisitorData != null) {
+                        put(
+                            "visitorData",
+                            effectiveVisitorData,
+                        )
+                    }
                 }
             }
             put(
@@ -221,9 +259,7 @@ class YoutubeOkHttpDownloader private constructor(builder: OkHttpClient.Builder)
         val defaultPlayerUrl = "https://youtubei.googleapis.com/youtubei/v1/player?" +
             "prettyPrint=false&t=$tParam&id=$videoId"
         val targetUrl = playerEndpointUrl ?: defaultPlayerUrl
-        val userAgent = "com.google.visionos.youtube/$VISIONOS_CLIENT_VERSION" +
-            "($VISIONOS_DEVICE_MODEL; U; CPU visionOS $VISIONOS_USER_AGENT_VERSION " +
-            "like Mac OS X; $region)"
+        val userAgent = visionOsUserAgent(contentCountry)
 
         val request = Request.Builder()
             .post(
@@ -256,6 +292,306 @@ class YoutubeOkHttpDownloader private constructor(builder: OkHttpClient.Builder)
         }.getOrNull()
     }
 
+    internal fun fetchTvSamsungPlayerResponse(
+        videoId: String,
+        localization: Localization = Localization.DEFAULT,
+        contentCountry: ContentCountry = ContentCountry.DEFAULT,
+        signatureTimestamp: Int? = null,
+        visitorData: String? = null,
+        playerEndpointUrl: String? = null,
+    ): CapturedInnerTubeResponse? {
+        val cpn = YoutubeParsingHelper.generateContentPlaybackNonce()
+        val lang = localization.languageCode.ifBlank { "en" }
+        val region = contentCountry.countryCode.ifBlank { "US" }
+        val payload = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put(
+                        "clientName",
+                        TV_SAMSUNG_CLIENT_NAME,
+                    )
+                    put(
+                        "clientVersion",
+                        TV_SAMSUNG_CLIENT_VERSION,
+                    )
+                    put(
+                        "deviceMake",
+                        "Samsung",
+                    )
+                    put(
+                        "deviceModel",
+                        "UKS9800",
+                    )
+                    put(
+                        "platform",
+                        "TV",
+                    )
+                    put(
+                        "osName",
+                        "Tizen",
+                    )
+                    put(
+                        "osVersion",
+                        "2.4.0",
+                    )
+                    put(
+                        "userAgent",
+                        TV_SAMSUNG_USER_AGENT,
+                    )
+                    put(
+                        "hl",
+                        lang,
+                    )
+                    put(
+                        "gl",
+                        region,
+                    )
+                    put(
+                        "utcOffsetMinutes",
+                        0,
+                    )
+                    if (!visitorData.isNullOrBlank()) {
+                        put(
+                            "visitorData",
+                            visitorData,
+                        )
+                    }
+                }
+            }
+            put(
+                "videoId",
+                videoId,
+            )
+            put(
+                "cpn",
+                cpn,
+            )
+            put(
+                "contentCheckOk",
+                true,
+            )
+            put(
+                "racyCheckOk",
+                true,
+            )
+            putJsonObject("playbackContext") {
+                putJsonObject("contentPlaybackContext") {
+                    put(
+                        "html5Preference",
+                        "HTML5_PREF_WANTS",
+                    )
+                    if (signatureTimestamp != null && signatureTimestamp > 0) {
+                        put(
+                            "signatureTimestamp",
+                            signatureTimestamp,
+                        )
+                    }
+                }
+            }
+        }.toString().toByteArray(Charsets.UTF_8)
+
+        val targetUrl = playerEndpointUrl
+            ?: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
+        val headers = buildMap {
+            put(
+                "User-Agent",
+                listOf(TV_SAMSUNG_USER_AGENT),
+            )
+            put(
+                "Content-Type",
+                listOf("application/json"),
+            )
+            put(
+                "Origin",
+                listOf("https://www.youtube.com"),
+            )
+            put(
+                "Referer",
+                listOf("https://www.youtube.com/tv"),
+            )
+            put(
+                "X-YouTube-Client-Name",
+                listOf(TV_SAMSUNG_CLIENT_ID),
+            )
+            put(
+                "X-YouTube-Client-Version",
+                listOf(TV_SAMSUNG_CLIENT_VERSION),
+            )
+            if (!visitorData.isNullOrBlank()) {
+                put(
+                    "X-Goog-Visitor-Id",
+                    listOf(visitorData),
+                )
+            }
+        }
+
+        val request = Request.Builder()
+            .post(
+                targetUrl,
+                payload,
+            )
+            .headers(headers)
+            .build()
+
+        return runCatching {
+            val response = execute(request)
+            if (response.responseCode() in 200..299 && response.responseBody().isNotBlank()) {
+                CapturedInnerTubeResponse(
+                    requestUrl = targetUrl,
+                    cpn = cpn,
+                    clientName = TV_SAMSUNG_CLIENT_NAME,
+                    responseBody = response.responseBody(),
+                )
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
+    internal fun fetchIosPlayerResponse(
+        videoId: String,
+        localization: Localization = Localization.DEFAULT,
+        contentCountry: ContentCountry = ContentCountry.DEFAULT,
+        visitorData: String? = null,
+        playerEndpointUrl: String? = null,
+    ): CapturedInnerTubeResponse? {
+        val cpn = YoutubeParsingHelper.generateContentPlaybackNonce()
+        val lang = localization.languageCode.ifBlank { "en" }
+        val region = contentCountry.countryCode.ifBlank { "US" }
+        val payload = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put(
+                        "clientName",
+                        IOS_CLIENT_NAME,
+                    )
+                    put(
+                        "clientVersion",
+                        IOS_CLIENT_VERSION,
+                    )
+                    put(
+                        "deviceMake",
+                        "Apple",
+                    )
+                    put(
+                        "deviceModel",
+                        IOS_DEVICE_MODEL,
+                    )
+                    put(
+                        "platform",
+                        "MOBILE",
+                    )
+                    put(
+                        "osName",
+                        "iPhone",
+                    )
+                    put(
+                        "osVersion",
+                        IOS_OS_VERSION,
+                    )
+                    put(
+                        "hl",
+                        lang,
+                    )
+                    put(
+                        "gl",
+                        region,
+                    )
+                    put(
+                        "utcOffsetMinutes",
+                        0,
+                    )
+                    if (!visitorData.isNullOrBlank()) {
+                        put(
+                            "visitorData",
+                            visitorData,
+                        )
+                    }
+                }
+            }
+            put(
+                "videoId",
+                videoId,
+            )
+            put(
+                "cpn",
+                cpn,
+            )
+            put(
+                "contentCheckOk",
+                true,
+            )
+            put(
+                "racyCheckOk",
+                true,
+            )
+        }.toString().toByteArray(Charsets.UTF_8)
+
+        val tParam = YoutubeParsingHelper.generateTParameter()
+        val targetUrl = playerEndpointUrl
+            ?: ("https://youtubei.googleapis.com/youtubei/v1/player?" +
+                "prettyPrint=false&t=$tParam&id=$videoId")
+        val userAgent = "com.google.ios.youtube/$IOS_CLIENT_VERSION " +
+            "($IOS_DEVICE_MODEL; U; CPU iOS $IOS_USER_AGENT_VERSION like Mac OS X; $region)"
+        val headers = buildMap {
+            put(
+                "User-Agent",
+                listOf(userAgent),
+            )
+            put(
+                "Content-Type",
+                listOf("application/json"),
+            )
+            put(
+                "X-YouTube-Client-Name",
+                listOf(IOS_CLIENT_ID),
+            )
+            put(
+                "X-YouTube-Client-Version",
+                listOf(IOS_CLIENT_VERSION),
+            )
+            put(
+                "X-Goog-Api-Format-Version",
+                listOf("2"),
+            )
+            if (!visitorData.isNullOrBlank()) {
+                put(
+                    "X-Goog-Visitor-Id",
+                    listOf(visitorData),
+                )
+            }
+        }
+
+        val request = Request.Builder()
+            .post(
+                targetUrl,
+                payload,
+            )
+            .headers(headers)
+            .build()
+
+        return runCatching {
+            val response = execute(request)
+            if (response.responseCode() in 200..299 && response.responseBody().isNotBlank()) {
+                CapturedInnerTubeResponse(
+                    requestUrl = targetUrl,
+                    cpn = cpn,
+                    clientName = IOS_CLIENT_NAME,
+                    responseBody = response.responseBody(),
+                )
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
+    private fun visionOsUserAgent(contentCountry: ContentCountry): String {
+        val region = contentCountry.countryCode.ifBlank { "US" }
+        return "com.google.visionos.youtube/$VISIONOS_CLIENT_VERSION" +
+            "($VISIONOS_DEVICE_MODEL; U; CPU visionOS $VISIONOS_USER_AGENT_VERSION " +
+            "like Mac OS X; $region)"
+    }
+
     companion object {
         private const val CONNECT_TIMEOUT_SECONDS = 15L
         private const val READ_TIMEOUT_SECONDS = 30L
@@ -267,6 +603,20 @@ class YoutubeOkHttpDownloader private constructor(builder: OkHttpClient.Builder)
         private const val VISIONOS_DEVICE_MODEL = "RealityDevice17,1"
         private const val VISIONOS_OS_VERSION = "26.6.0.23O770"
         private const val VISIONOS_USER_AGENT_VERSION = "26_6_0"
+
+        private const val TV_SAMSUNG_CLIENT_ID = "7"
+        private const val TV_SAMSUNG_CLIENT_NAME = "TVHTML5"
+        private const val TV_SAMSUNG_CLIENT_VERSION = "5.20260707"
+        private const val TV_SAMSUNG_USER_AGENT =
+            "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) " +
+                "AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1"
+
+        private const val IOS_CLIENT_ID = "5"
+        private const val IOS_CLIENT_NAME = "IOS"
+        private const val IOS_CLIENT_VERSION = "21.03.2"
+        private const val IOS_DEVICE_MODEL = "iPhone16,2"
+        private const val IOS_OS_VERSION = "18.3.2.22D82"
+        private const val IOS_USER_AGENT_VERSION = "18_3_2"
 
         const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +

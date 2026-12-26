@@ -51,7 +51,7 @@ okhttp = "4.12.0"
 commonsNet = "3.13.0"
 sardineAndroid = "0.9"
 desugar-jdk-libs-nio = "2.1.5"
-newpipeextractor = "v0.26.3"
+newpipeextractor = "v0.27.1"
 
 
 [libraries]

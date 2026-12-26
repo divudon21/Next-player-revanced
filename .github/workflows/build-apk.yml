@@ -357,7 +357,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ] || [ "$RELEASE_TAG" = "v1.0.11" ] || [ "$RELEASE_TAG" = "v1.0.12-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.12" ] || [ "$RELEASE_TAG" = "v1.0.13" ] || [ "$RELEASE_TAG" = "v1.0.14" ] || [ "$RELEASE_TAG" = "v1.0.15" ]; then
+          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ] || [ "$RELEASE_TAG" = "v1.0.11" ] || [ "$RELEASE_TAG" = "v1.0.12-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.12" ] || [ "$RELEASE_TAG" = "v1.0.13" ] || [ "$RELEASE_TAG" = "v1.0.14" ] || [ "$RELEASE_TAG" = "v1.0.15" ] || [ "$RELEASE_TAG" = "v1.0.16" ]; then
             EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
             if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
               echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
@@ -372,9 +372,10 @@ jobs:
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
 
           ### Changelog
-          - Added **Native YouTube HDR Playback (`HDR10`, `HLG`, `HDR10+`, `Dolby Vision`)**: captures InnerTube `VISIONOS`/`ANDROID` `colorInfo` and raw HDR adaptive streams (`VP9.2` `330–337`, `AV1` `694–702`), normalizes DASH codecs, splits dynamic-range `AdaptationSet`s with MPEG-B CICP signaling, and prioritizes HDR over SDR when supported by both the display and hardware `MediaCodec` decoders.
-          - Added **Device-aware HDR capability gating & runtime HDR fallback**: safely falls back to the next supported HDR/SDR stream group or reloads YouTube in SDR mode if a hardware decoder fails on an HDR track instead of dropping into SDR software FFmpeg decoding.
-          - Updated the **Video Quality selector** and **active HDR session state** to label `HDR10` / `HLG` / `Dolby Vision` variants clearly and report active `SDR` vs `HDR` output accurately.
+          - Fixed **YouTube 4K (`2160p`) & `1440p` HDR10/HLG resolution availability** on HDR devices:
+            - Updated the **Video Quality selector** (`VideoQualityState`) so playable `1440p`/`2160p` streams (`FORMAT_EXCEEDS_CAPABILITIES`) are no longer hidden behind `<= 1080p` strictly-handled tracks, while keeping **Auto** safely on strictly-supported tracks.
+            - Improved **hardware HDR codec inspection** (`YoutubeHdrCapabilities` + `YoutubeStreamSelection`) with API 29+ `PerformancePoint` coverage checks, `AV1ProfileMain10` HDR profile support, and codec-family preservation so higher resolutions stay selectable whenever a display + hardware HDR decoder supports that codec.
+            - Upgraded **NewPipeExtractor to `v0.27.1`** (`VISIONOS 1.04` + `visitorData` + updated `s`/`n` deobfuscation) and added `TVHTML5` (`TV_SAMSUNG`) / `IOS` `signatureCipher` supplemental extraction + streaming headers when initial formats cap HDR at `1080p`.
           EOF
           )
           if [ "$IS_PRERELEASE" = "true" ]; then

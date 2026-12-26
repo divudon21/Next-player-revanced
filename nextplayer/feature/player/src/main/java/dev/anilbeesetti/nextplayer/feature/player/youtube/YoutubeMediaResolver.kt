@@ -10,6 +10,7 @@ import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.StreamInfo
@@ -47,28 +48,26 @@ class NewPipeYoutubeMediaResolver : YoutubeMediaResolver {
             else -> false
         }
 
-        val capturedResponses = if (
-            !isLive &&
+        val locale = Locale.getDefault()
+        val countryCode = locale.country.takeIf { it.isNotBlank() } ?: "US"
+        val localization = Localization.fromLocale(locale)
+        val contentCountry = ContentCountry(countryCode)
+        val downloader = YoutubeOkHttpDownloader.getInstance()
+
+        val capturedResponses = initialCaptured.toMutableList()
+        if (!isLive &&
             !YoutubeInnerTubeParser.hasValidVisionOsStreamingData(
                 expectedVideoId = target.videoId,
-                responses = initialCaptured,
+                responses = capturedResponses,
             )
         ) {
-            val locale = Locale.getDefault()
-            val countryCode = locale.country.takeIf { it.isNotBlank() } ?: "US"
-            val fallbackVisionOs = YoutubeOkHttpDownloader.getInstance()
-                .fetchVisionOsFallbackResponse(
-                    videoId = target.videoId,
-                    localization = Localization.fromLocale(locale),
-                    contentCountry = ContentCountry(countryCode),
-                )
-            if (fallbackVisionOs != null) {
-                initialCaptured + fallbackVisionOs
-            } else {
-                initialCaptured
-            }
-        } else {
-            initialCaptured
+            val visitorData = YoutubeInnerTubeParser.extractVisitorData(capturedResponses)
+            downloader.fetchVisionOsFallbackResponse(
+                videoId = target.videoId,
+                localization = localization,
+                contentCountry = contentCountry,
+                visitorData = visitorData,
+            )?.let(capturedResponses::add)
         }
 
         val durationMs = if (!isLive && info.duration > 0L) {
@@ -87,14 +86,52 @@ class NewPipeYoutubeMediaResolver : YoutubeMediaResolver {
         )
 
         val extractorVideoOnly = info.videoOnlyStreams.mapNotNull(::toYoutubeVideoTrack)
-        val rawVideoOnly = YoutubeInnerTubeParser.parseVideoTracks(
+        var videoOnly = mergeCapturedVideoTracks(
             expectedVideoId = target.videoId,
-            responses = capturedResponses,
+            extractorVideoOnly = extractorVideoOnly,
+            capturedResponses = capturedResponses,
         )
-        val videoOnly = YoutubeInnerTubeParser.mergeVideoTracks(
-            extractorTracks = extractorVideoOnly,
-            rawTracks = rawVideoOnly,
-        )
+
+        if (!isLive && YoutubeInnerTubeParser.needsHighResHdrSupplement(videoOnly)) {
+            val visitorData = YoutubeInnerTubeParser.extractVisitorData(capturedResponses)
+                ?: downloader.resolveVisitorData(
+                    localization = localization,
+                    contentCountry = contentCountry,
+                )
+            val signatureTimestamp = runCatching {
+                YoutubeJavaScriptPlayerManager.getSignatureTimestamp(target.videoId)
+            }.getOrNull()
+            downloader.fetchTvSamsungPlayerResponse(
+                videoId = target.videoId,
+                localization = localization,
+                contentCountry = contentCountry,
+                signatureTimestamp = signatureTimestamp,
+                visitorData = visitorData,
+            )?.let { tvResponse ->
+                capturedResponses += tvResponse
+                videoOnly = mergeCapturedVideoTracks(
+                    expectedVideoId = target.videoId,
+                    extractorVideoOnly = extractorVideoOnly,
+                    capturedResponses = capturedResponses,
+                )
+            }
+
+            if (YoutubeInnerTubeParser.needsHighResHdrSupplement(videoOnly)) {
+                downloader.fetchIosPlayerResponse(
+                    videoId = target.videoId,
+                    localization = localization,
+                    contentCountry = contentCountry,
+                    visitorData = visitorData,
+                )?.let { iosResponse ->
+                    capturedResponses += iosResponse
+                    videoOnly = mergeCapturedVideoTracks(
+                        expectedVideoId = target.videoId,
+                        extractorVideoOnly = extractorVideoOnly,
+                        capturedResponses = capturedResponses,
+                    )
+                }
+            }
+        }
         val muxedVideos = info.videoStreams.mapNotNull(::toYoutubeMuxedTrack)
         val audioTracks = info.audioStreams.mapNotNull(::toYoutubeAudioTrack)
         val subtitles = info.subtitles.mapNotNull(::toYoutubeSubtitleTrack)
@@ -243,6 +280,21 @@ class NewPipeYoutubeMediaResolver : YoutubeMediaResolver {
                 durationMs = item.duration.takeIf { it > 0L }?.times(1_000L),
             )
         }
+    }
+
+    private fun mergeCapturedVideoTracks(
+        expectedVideoId: String,
+        extractorVideoOnly: List<YoutubeVideoTrack>,
+        capturedResponses: List<CapturedInnerTubeResponse>,
+    ): List<YoutubeVideoTrack> {
+        val rawVideoOnly = YoutubeInnerTubeParser.parseVideoTracks(
+            expectedVideoId = expectedVideoId,
+            responses = capturedResponses,
+        )
+        return YoutubeInnerTubeParser.mergeVideoTracks(
+            extractorTracks = extractorVideoOnly,
+            rawTracks = rawVideoOnly,
+        )
     }
 
     private fun toYoutubeVideoTrack(stream: VideoStream): YoutubeVideoTrack? {

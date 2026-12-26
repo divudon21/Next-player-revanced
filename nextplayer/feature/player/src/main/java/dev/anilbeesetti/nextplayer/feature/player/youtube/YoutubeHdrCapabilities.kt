@@ -102,6 +102,29 @@ internal object AndroidHardwareHdrCodecInspector : HardwareHdrCodecInspector {
         fps: Int,
     ): Boolean {
         if (fps > 0) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val points = videoCaps.supportedPerformancePoints
+                if (!points.isNullOrEmpty()) {
+                    val target = MediaCodecInfo.VideoCapabilities.PerformancePoint(
+                        width,
+                        height,
+                        fps,
+                    )
+                    val rotated = if (width < height) {
+                        MediaCodecInfo.VideoCapabilities.PerformancePoint(
+                            height,
+                            width,
+                            fps,
+                        )
+                    } else {
+                        null
+                    }
+                    val covered = points.any { point ->
+                        point.covers(target) || (rotated != null && point.covers(rotated))
+                    }
+                    if (covered) return true
+                }
+            }
             if (videoCaps.areSizeAndRateSupported(
                     width,
                     height,
@@ -263,6 +286,7 @@ internal class AndroidYoutubeHdrCapabilityChecker(
             buildSet {
                 add(MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10)
                 add(MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10Plus)
+                add(MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10)
             }
         } else {
             null
