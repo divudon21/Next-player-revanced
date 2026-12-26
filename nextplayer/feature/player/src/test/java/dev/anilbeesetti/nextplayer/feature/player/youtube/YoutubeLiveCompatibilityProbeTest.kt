@@ -86,7 +86,6 @@ class YoutubeLiveCompatibilityProbeTest {
     }
 
     private suspend fun runCompatibilitySuite() {
-
         val config = loadProbeTargets()
         val resolver = NewPipeYoutubeMediaResolver()
         val httpClient = OkHttpClient.Builder()
@@ -602,5 +601,23 @@ class YoutubeLiveCompatibilityProbeTest {
         val outFile = File(outputPath)
         outFile.parentFile?.mkdirs()
         outFile.writeText(report.toString())
+    }
+
+    private fun normalizeYoutubeCookies(raw: String?): String? {
+        val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if ('\n' !in trimmed && '\t' !in trimmed) return trimmed
+        val pairs = trimmed.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }
+            .mapNotNull { line ->
+                val cols = line.split('\t')
+                if (cols.size >= 7 && cols[5].isNotBlank()) {
+                    "${cols[5]}=${cols[6]}"
+                } else {
+                    null
+                }
+            }
+            .toList()
+        return pairs.takeIf { it.isNotEmpty() }?.joinToString("; ") ?: trimmed
     }
 }

@@ -195,6 +195,9 @@ jobs:
           tail -n 60 /tmp/youtube-probe.log || true
           if [ ! -s /tmp/youtube-probe-report.json ]; then
             echo "::error::Live YouTube compatibility probe did not generate /tmp/youtube-probe-report.json (exit=$EXIT_CODE)"
+            (grep -E "^e: |error:|Task .* FAILED|Caused by:" /tmp/youtube-probe.log || tail -n 15 /tmp/youtube-probe.log) | head -n 10 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
             exit 1
           fi
           echo "probe_exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
