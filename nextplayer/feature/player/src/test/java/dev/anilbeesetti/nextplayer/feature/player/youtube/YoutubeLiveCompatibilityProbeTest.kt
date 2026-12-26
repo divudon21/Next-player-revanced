@@ -68,9 +68,11 @@ class YoutubeLiveCompatibilityProbeTest {
 
     @Test
     fun verifyLiveYoutubeCompatibilitySuite() = runBlocking {
+        val probeFlag = System.getProperty("youtube.live.probe")
+            ?: System.getenv("YOUTUBE_LIVE_PROBE")
         assumeTrue(
             "Live compatibility probe is enabled only with -Dyoutube.live.probe=true",
-            System.getProperty("youtube.live.probe") == "true",
+            probeFlag == "true",
         )
 
         val config = loadProbeTargets()
@@ -360,6 +362,7 @@ class YoutubeLiveCompatibilityProbeTest {
 
     private fun loadProbeTargets(): Map<String, List<ProbeTarget>> {
         val configPath = System.getProperty("youtube.probe.config")
+            ?: System.getenv("YOUTUBE_PROBE_CONFIG")
             ?: "../.github/youtube-self-heal/probe-config.json"
         val file = File(configPath)
         if (file.exists()) {
@@ -423,6 +426,7 @@ class YoutubeLiveCompatibilityProbeTest {
         results: List<VideoProbeResult>,
     ) {
         val outputPath = System.getProperty("youtube.probe.output")
+            ?: System.getenv("YOUTUBE_PROBE_OUTPUT")
             ?: "/tmp/youtube-probe-report.json"
         val report = buildJsonObject {
             put(

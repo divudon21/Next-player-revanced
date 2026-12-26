@@ -176,8 +176,12 @@ jobs:
         working-directory: nextplayer
         env:
           YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
+          YOUTUBE_LIVE_PROBE: "true"
+          YOUTUBE_PROBE_CONFIG: "../.github/youtube-self-heal/probe-config.json"
+          YOUTUBE_PROBE_OUTPUT: "/tmp/youtube-probe-report.json"
         run: |
           chmod +x gradlew
+          rm -f /tmp/youtube-probe-report.json
           set +e
           ./gradlew :feature:player:testDebugUnitTest \
             --tests dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeLiveCompatibilityProbeTest \
@@ -189,6 +193,10 @@ jobs:
           EXIT_CODE=$?
           set -e
           tail -n 60 /tmp/youtube-probe.log || true
+          if [ ! -s /tmp/youtube-probe-report.json ]; then
+            echo "::error::Live YouTube compatibility probe did not generate /tmp/youtube-probe-report.json (exit=$EXIT_CODE)"
+            exit 1
+          fi
           echo "probe_exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
 
       - name: Diagnose Probe Result
@@ -256,7 +264,11 @@ jobs:
         working-directory: nextplayer
         env:
           YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
+          YOUTUBE_LIVE_PROBE: "true"
+          YOUTUBE_PROBE_CONFIG: "../.github/youtube-self-heal/probe-config.json"
+          YOUTUBE_PROBE_OUTPUT: "/tmp/youtube-probe-final.json"
         run: |
+          rm -f /tmp/youtube-probe-final.json
           ./gradlew ktlintCheck test :app:compileDebugAndroidTestKotlin :core:database:compileDebugAndroidTestKotlin \
             -PnextlibPath=../nextlib --continue --no-configuration-cache --no-parallel \
             --init-script /tmp/gradle-maven-mirror.gradle
@@ -267,6 +279,7 @@ jobs:
             -Dyoutube.probe.output=/tmp/youtube-probe-final.json \
             -PnextlibPath=../nextlib --rerun-tasks --no-configuration-cache \
             --init-script /tmp/gradle-maven-mirror.gradle
+          test -s /tmp/youtube-probe-final.json
 
       - name: Build & Verify Signed Release APKs
         if: steps.heal.outputs.release_ready == 'true'

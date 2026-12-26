@@ -267,9 +267,16 @@ class RepairToolkit:
         else:
             return 2, f"Unsupported mode: {mode}"
 
+        env = os.environ.copy()
+        if mode == "live_probe":
+            env["YOUTUBE_LIVE_PROBE"] = "true"
+            env["YOUTUBE_PROBE_CONFIG"] = "../.github/youtube-self-heal/probe-config.json"
+            env["YOUTUBE_PROBE_OUTPUT"] = "/tmp/youtube-probe-verify.json"
+
         proc = subprocess.run(
             cmd,
             cwd=str(nextplayer_dir),
+            env=env,
             capture_output=True,
             text=True,
             timeout=900,
