@@ -11,6 +11,7 @@ object YoutubeDashManifestBuilder {
     ): String? {
         val eligibleVideos = videoTracks.filter { it.hasDashByteRanges }
         val eligibleAudios = audioTracks.filter { it.hasDashByteRanges }
+        if (videoTracks.isNotEmpty() && eligibleVideos.isEmpty()) return null
         if (eligibleVideos.isEmpty() && eligibleAudios.isEmpty()) return null
 
         val effectiveDurationMs = resolveDurationMs(

@@ -203,6 +203,37 @@ class YoutubeDashManifestBuilderTest {
                 durationMs = 0L,
             ),
         )
+
+        val audioWithRanges = YoutubeAudioTrack(
+            id = "140",
+            itag = 140,
+            url = "https://rr1.googlevideo.com/videoplayback?itag=140",
+            mimeType = "audio/mp4",
+            codec = "mp4a.40.2",
+            bitrate = 128_000,
+            sampleRate = 44_100,
+            audioChannels = 2,
+            initStart = 0,
+            initEnd = 499,
+            indexStart = 500,
+            indexEnd = 800,
+            approxDurationMs = 30_000L,
+            isUrl = true,
+        )
+        assertNull(
+            YoutubeDashManifestBuilder.build(
+                videoTracks = listOf(noRangeTrack),
+                audioTracks = listOf(audioWithRanges),
+                durationMs = 30_000L,
+            ),
+        )
+        assertNotNull(
+            YoutubeDashManifestBuilder.build(
+                videoTracks = emptyList(),
+                audioTracks = listOf(audioWithRanges),
+                durationMs = 30_000L,
+            ),
+        )
     }
 
     @Test
@@ -304,7 +335,7 @@ class YoutubeDashManifestBuilderTest {
 
         val hdr10Format = adaptationSets
             .flatMap { it.representations }
-            .first { it.format.id == "337" }
+            .first { it.format.id?.startsWith("337_") == true }
             .format
         assertEquals(
             C.COLOR_SPACE_BT2020,
@@ -327,7 +358,7 @@ class YoutubeDashManifestBuilderTest {
 
         val hlgFormat = adaptationSets
             .flatMap { it.representations }
-            .first { it.format.id == "701" }
+            .first { it.format.id?.startsWith("701_") == true }
             .format
         assertEquals(
             C.COLOR_SPACE_BT2020,
@@ -341,7 +372,7 @@ class YoutubeDashManifestBuilderTest {
 
         val sdrFormat = adaptationSets
             .flatMap { it.representations }
-            .first { it.format.id == "248" }
+            .first { it.format.id?.startsWith("248_") == true }
             .format
         assertEquals(
             0,
@@ -385,9 +416,6 @@ class YoutubeDashManifestBuilderTest {
             C.COLOR_TRANSFER_ST2084,
             selectedFormat?.colorInfo?.colorTransfer,
         )
-        assertEquals(
-            "337",
-            selectedFormat?.id,
-        )
+        assertTrue(selectedFormat?.id?.startsWith("337_") == true)
     }
 }

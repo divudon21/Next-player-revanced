@@ -12,6 +12,7 @@ import dev.anilbeesetti.nextplayer.feature.player.hdr.DisplayHdrCapabilities
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,6 +54,12 @@ class YoutubeHdrCapabilitiesTest {
             normalized,
         )
 
+        val rawFormat = Format.Builder()
+            .setSampleMimeType(MimeTypes.VIDEO_VP9)
+            .setCodecs("vp9.2")
+            .build()
+        assertNull(CodecSpecificDataUtil.getCodecProfileAndLevel(rawFormat))
+
         val format = Format.Builder()
             .setSampleMimeType(MimeTypes.VIDEO_VP9)
             .setCodecs(normalized)
@@ -68,8 +75,30 @@ class YoutubeHdrCapabilitiesTest {
         val profileAndLevel = CodecSpecificDataUtil.getCodecProfileAndLevel(format)
         assertNotNull(profileAndLevel)
         assertEquals(
-            MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR,
+            MediaCodecInfo.CodecProfileLevel.VP9Profile2,
             profileAndLevel!!.first,
+        )
+        assertEquals(
+            MediaCodecInfo.CodecProfileLevel.VP9Level51,
+            profileAndLevel.second,
+        )
+
+        val av1Format = Format.Builder()
+            .setSampleMimeType(MimeTypes.VIDEO_AV1)
+            .setCodecs("av01.0.13M.10.0.110.09.16.09.0")
+            .setColorInfo(
+                ColorInfo.Builder()
+                    .setColorSpace(C.COLOR_SPACE_BT2020)
+                    .setColorTransfer(C.COLOR_TRANSFER_ST2084)
+                    .setColorRange(C.COLOR_RANGE_LIMITED)
+                    .build(),
+            )
+            .build()
+        val av1ProfileAndLevel = CodecSpecificDataUtil.getCodecProfileAndLevel(av1Format)
+        assertNotNull(av1ProfileAndLevel)
+        assertEquals(
+            MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10,
+            av1ProfileAndLevel!!.first,
         )
     }
 

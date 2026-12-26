@@ -162,9 +162,11 @@ internal class AndroidYoutubeHdrCapabilityChecker(
         val decoders = codecInspector.hardwareDecodersForMime(sampleMime)
         if (decoders.isEmpty()) return false
 
+        val normalizedCodec = YoutubeHdrCodecUtils.normalizeCodecForDash(track)
+            .takeIf { it.isNotBlank() }
         val format = Format.Builder()
             .setSampleMimeType(sampleMime)
-            .setCodecs(track.codec.takeIf { it.isNotBlank() })
+            .setCodecs(normalizedCodec)
             .setWidth(track.width.takeIf { it > 0 } ?: Format.NO_VALUE)
             .setHeight(track.height.takeIf { it > 0 } ?: Format.NO_VALUE)
             .setFrameRate(track.fps.takeIf { it > 0 }?.toFloat() ?: Format.NO_VALUE.toFloat())
