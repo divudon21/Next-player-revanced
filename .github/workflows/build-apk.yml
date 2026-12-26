@@ -166,12 +166,14 @@ jobs:
           }
           EOF
 
-      - name: Check FFmpeg setup & host C++ tests
+      - name: Check FFmpeg setup, host C++ tests & self-heal Python tests
         run: |
           set +e
           {
             echo "=== test_setup.py ===" &&
             python3 nextlib/ffmpeg/test_setup.py &&
+            echo "=== test_youtube_self_heal.py ===" &&
+            python3 .github/scripts/test_youtube_self_heal.py &&
             echo "=== run_host_tests.sh ===" &&
             bash nextlib/media3ext/src/test/cpp/run_host_tests.sh
           } > /tmp/native-check.log 2>&1
@@ -357,18 +359,19 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          if [ "$RELEASE_TAG" = "v1.0.0" ] || [ "$RELEASE_TAG" = "v1.0.1-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.2-beta.2" ] || [ "$RELEASE_TAG" = "v1.0.3-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.3" ] || [ "$RELEASE_TAG" = "v1.0.4" ] || [ "$RELEASE_TAG" = "v1.0.5" ] || [ "$RELEASE_TAG" = "v1.0.6" ] || [ "$RELEASE_TAG" = "v1.0.7-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.7" ] || [ "$RELEASE_TAG" = "v1.0.8" ] || [ "$RELEASE_TAG" = "v1.0.9-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.9" ] || [ "$RELEASE_TAG" = "v1.0.10" ] || [ "$RELEASE_TAG" = "v1.0.11" ] || [ "$RELEASE_TAG" = "v1.0.12-beta.1" ] || [ "$RELEASE_TAG" = "v1.0.12" ] || [ "$RELEASE_TAG" = "v1.0.13" ] || [ "$RELEASE_TAG" = "v1.0.14" ] || [ "$RELEASE_TAG" = "v1.0.15" ] || [ "$RELEASE_TAG" = "v1.0.16" ]; then
-            EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
-            if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
-              echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
-              exit 1
-            fi
+          EXISTING_SHA=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')
+          if [ -n "$EXISTING_SHA" ] && [ "$EXISTING_SHA" != "$GITHUB_SHA" ]; then
+            echo "Refusing to overwrite preserved release tag $RELEASE_TAG ($EXISTING_SHA)"
+            exit 1
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -f "$RELEASE_TAG" "$GITHUB_SHA"
           git push -f origin "refs/tags/$RELEASE_TAG"
-          NOTES=$(cat <<'EOF' | sed "s/__VERSION_NAME__/${VERSION_NAME}/g; s/__VERSION_CODE__/${VERSION_CODE}/g"
+          if [ -s RELEASE_NOTES.md ]; then
+            NOTES="$(cat RELEASE_NOTES.md)"
+          elif [ "$RELEASE_TAG" = "v1.0.17" ]; then
+            NOTES=$(cat <<'EOF' | sed "s/__VERSION_NAME__/${VERSION_NAME}/g; s/__VERSION_CODE__/${VERSION_CODE}/g"
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
 
           ### Changelog
@@ -377,7 +380,10 @@ jobs:
             - Improved **hardware HDR codec inspection** (`YoutubeHdrCapabilities` + `YoutubeStreamSelection`) with API 29+ `PerformancePoint` coverage checks, `AV1ProfileMain10` HDR profile support, and codec-family preservation so higher resolutions stay selectable whenever a display + hardware HDR decoder supports that codec.
             - Upgraded **NewPipeExtractor to `v0.27.1`** (`VISIONOS 1.04` + `visitorData` + updated `s`/`n` deobfuscation) and added `TVHTML5` (`TV_SAMSUNG`) / `IOS` `signatureCipher` supplemental extraction + streaming headers when initial formats cap HDR at `1080p`.
           EOF
-          )
+            )
+          else
+            NOTES="## NextPlayer ${VERSION_NAME} (build ${VERSION_CODE})\n\nAutomated release built from commit ${GITHUB_SHA}."
+          fi
           if [ "$IS_PRERELEASE" = "true" ]; then
             PRERELEASE_FLAG="--prerelease"
           else

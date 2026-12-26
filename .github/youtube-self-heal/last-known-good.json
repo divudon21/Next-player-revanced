@@ -1,0 +1,15 @@
+{
+  "version_code": 23,
+  "version_name": "1.0.17",
+  "newpipeextractor": "v0.27.1",
+  "commit_sha": "bc1e17ad744860ede289d917261689d209f354a5",
+  "verified_at_utc": "2026-12-26T06:45:00Z",
+  "verified_capabilities": {
+    "video_extraction": true,
+    "audio_extraction": true,
+    "hdr10": true,
+    "uhd_4k": true,
+    "uhd_8k_manifest_and_picker": true,
+    "expired_url_recovery": true
+  }
+}

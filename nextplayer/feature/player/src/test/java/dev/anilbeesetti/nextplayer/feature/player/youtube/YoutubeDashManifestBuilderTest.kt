@@ -480,4 +480,96 @@ class YoutubeDashManifestBuilderTest {
         assertTrue((hlgSelection?.roleFlags ?: 0) and C.ROLE_FLAG_MAIN != 0)
         trackSelector.release()
     }
+
+    @Test
+    fun buildsValid8k4320pHdr10AndSdrDashManifestAndNormalizesVp9Level6() {
+        val vp9Hdr8k = YoutubeVideoTrack(
+            id = "571",
+            itag = 571,
+            url = "https://rr1.googlevideo.com/v?itag=571",
+            mimeType = "video/webm",
+            codec = YoutubeHdrCodecUtils.normalizeCodecForDash(
+                codec = "vp9.2",
+                dynamicRange = YoutubeDynamicRange.HDR10,
+                colorInfo = YoutubeColorInfo(
+                    primaries = "COLOR_PRIMARIES_BT2020",
+                    transferCharacteristics = "COLOR_TRANSFER_CHARACTERISTICS_SMPTEST2084",
+                    matrixCoefficients = "COLOR_MATRIX_COEFFICIENTS_BT2020_NCL",
+                ),
+                width = 7680,
+                height = 4320,
+                fps = 60,
+            ),
+            width = 7680,
+            height = 4320,
+            fps = 60,
+            bitrate = 48_000_000,
+            initStart = 0,
+            initEnd = 700,
+            indexStart = 701,
+            indexEnd = 1500,
+            approxDurationMs = 120_000L,
+            isUrl = true,
+            dynamicRange = YoutubeDynamicRange.HDR10,
+            colorInfo = YoutubeColorInfo(
+                primaries = "COLOR_PRIMARIES_BT2020",
+                transferCharacteristics = "COLOR_TRANSFER_CHARACTERISTICS_SMPTEST2084",
+                matrixCoefficients = "COLOR_MATRIX_COEFFICIENTS_BT2020_NCL",
+            ),
+        )
+        assertEquals(
+            "vp09.02.61.10.01.09.16.09.00",
+            vp9Hdr8k.codec,
+        )
+
+        val av18kSdr = vp9Hdr8k.copy(
+            id = "402",
+            itag = 402,
+            url = "https://rr1.googlevideo.com/v?itag=402",
+            mimeType = "video/mp4",
+            codec = "av01.0.17M.08",
+            bitrate = 36_000_000,
+            dynamicRange = YoutubeDynamicRange.SDR,
+            colorInfo = null,
+        )
+        val audio = YoutubeAudioTrack(
+            id = "140",
+            itag = 140,
+            url = "https://rr1.googlevideo.com/a",
+            mimeType = "audio/mp4",
+            codec = "mp4a.40.2",
+            bitrate = 128_000,
+            sampleRate = 44_100,
+            audioChannels = 2,
+            initStart = 0,
+            initEnd = 500,
+            indexStart = 501,
+            indexEnd = 800,
+            approxDurationMs = 120_000L,
+            isUrl = true,
+        )
+
+        val xml = YoutubeDashManifestBuilder.build(
+            videoTracks = listOf(
+                vp9Hdr8k,
+                av18kSdr,
+            ),
+            audioTracks = listOf(audio),
+            durationMs = 120_000L,
+        )!!
+        val manifest = DashManifestParser().parse(
+            "https://www.youtube.com/watch?v=uhd8ktest01".toUri(),
+            ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)),
+        )
+
+        val formats = manifest.getPeriod(0).adaptationSets
+            .flatMap { it.representations }
+            .map { it.format }
+        assertTrue(formats.any { it.width == 7680 && it.height == 4320 })
+        assertTrue(
+            formats.any {
+                it.height == 4320 && it.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084
+            },
+        )
+    }
 }

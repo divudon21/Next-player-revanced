@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "videos": {
+    "standard_4k": [
+      {
+        "video_id": "aqz-KE-bpKQ",
+        "label": "Big Buck Bunny 60fps 4K"
+      },
+      {
+        "video_id": "LXb3EKWsInQ",
+        "label": "Costa Rica 4K 60fps"
+      }
+    ],
+    "hdr10_4k": [
+      {
+        "video_id": "LXb3EKWsInQ",
+        "label": "Costa Rica 4K HDR"
+      },
+      {
+        "video_id": "njX2bu-_Vw4",
+        "label": "LG Jazz 4K HDR10"
+      }
+    ],
+    "uhd_8k": [
+      {
+        "video_id": "1La4QzGeaaQ",
+        "label": "Peru 8K HDR 60fps"
+      },
+      {
+        "video_id": "ChOhcHD8fBA",
+        "label": "Patagonia 8K"
+      }
+    ]
+  },
+  "upstream_repos": [
+    "TeamNewPipe/NewPipeExtractor",
+    "yt-dlp/yt-dlp",
+    "yuliskov/MediaServiceCore"
+  ],
+  "safety": {
+    "max_repair_attempts_per_fingerprint": 2,
+    "cooldown_hours": 12,
+    "max_ai_turns": 18,
+    "allowed_edit_prefixes": [
+      "nextplayer/gradle/libs.versions.toml",
+      "nextplayer/feature/player/src/main/java/dev/anilbeesetti/nextplayer/feature/player/youtube/",
+      "nextplayer/feature/player/src/test/java/dev/anilbeesetti/nextplayer/feature/player/youtube/"
+    ],
+    "forbidden_path_substrings": [
+      ".github/",
+      "keystore",
+      "signing",
+      "gradle.properties",
+      "local.properties"
+    ]
+  }
+}
