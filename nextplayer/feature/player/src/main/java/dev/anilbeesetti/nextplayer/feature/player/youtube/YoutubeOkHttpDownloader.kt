@@ -101,6 +101,23 @@ class YoutubeOkHttpDownloader private constructor(builder: OkHttpClient.Builder)
             }
         }
 
+        val hasExplicitCookie = headers.keys.any {
+            it.equals(
+                "Cookie",
+                ignoreCase = true,
+            )
+        }
+        val testCookie = probeCookieHeader
+        if (!hasExplicitCookie &&
+            !testCookie.isNullOrBlank() &&
+            isYoutubeHostUrl(url)
+        ) {
+            requestBuilder.header(
+                "Cookie",
+                testCookie,
+            )
+        }
+
         client.newCall(requestBuilder.build()).execute().use { response ->
             if (response.code == HTTP_TOO_MANY_REQUESTS) {
                 throw ReCaptchaException(
@@ -624,6 +641,9 @@ class YoutubeOkHttpDownloader private constructor(builder: OkHttpClient.Builder)
 
         private val json = Json { ignoreUnknownKeys = true }
         private val innerTubeCapture = ThreadLocal<MutableList<CapturedInnerTubeResponse>?>()
+
+        @Volatile
+        internal var probeCookieHeader: String? = null
 
         @Volatile
         private var instance: YoutubeOkHttpDownloader? = null
