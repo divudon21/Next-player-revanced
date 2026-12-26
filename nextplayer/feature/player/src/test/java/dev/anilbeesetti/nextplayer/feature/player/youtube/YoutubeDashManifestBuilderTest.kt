@@ -399,7 +399,7 @@ class YoutubeDashManifestBuilderTest {
             override fun removeEventListener(eventListener: BandwidthMeter.EventListener) {
             }
         }
-        val invalidationListener = TrackSelector.InvalidationListener { }
+        val invalidationListener = TrackSelector.InvalidationListener {}
         val trackSelector = DefaultTrackSelector(
             RuntimeEnvironment.getApplication(),
             DefaultTrackSelector.Parameters.Builder()
