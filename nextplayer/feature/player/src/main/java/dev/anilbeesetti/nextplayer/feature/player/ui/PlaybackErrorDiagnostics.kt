@@ -297,10 +297,9 @@ internal object PlaybackErrorDiagnostics {
         return result
     }
 
-    private fun truncateUrl(url: String): String =
-        if (url.length <= MAX_URL_LENGTH) {
-            url
-        } else {
-            "${url.take(MAX_URL_LENGTH)}…"
-        }
+    private fun truncateUrl(url: String): String = if (url.length <= MAX_URL_LENGTH) {
+        url
+    } else {
+        "${url.take(MAX_URL_LENGTH)}…"
+    }
 }
