@@ -47,50 +47,34 @@ jobs:
           AAPT2="$BUILD_TOOLS_DIR/aapt2"
           ZIPALIGN="$BUILD_TOOLS_DIR/zipalign"
           mkdir -p /tmp/apks
-          for tag in v1.0.19 v1.0.18 v1.0.17 v1.0.12; do
+          summary=""
+          for tag in v1.0.19 v1.0.18 v1.0.18-beta.1 v1.0.17 v1.0.16 v1.0.15 v1.0.14 v1.0.13 v1.0.12 v1.0.8 v1.0.4 v1.0.0; do
             apk="/tmp/apks/NextPlayer-${tag}-arm64-v8a.apk"
-            gh release download "$tag" -R "${GITHUB_REPOSITORY}" -p "*arm64-v8a*.apk" -O "$apk" || true
+            gh release download "$tag" -R "${GITHUB_REPOSITORY}" -p "*arm64-v8a*.apk" -O "$apk" >/dev/null 2>&1 || true
             if [ ! -s "$apk" ]; then
-              echo "::notice::${tag}: download failed or missing"
+              summary="${summary}${tag}:MISSING | "
               continue
             fi
-            size=$(stat -c%s "$apk")
-            sha=$(sha256sum "$apk" | awk '{print $1}' | cut -c1-16)
-            verify_out=$("$APKSIGNER" verify --verbose --print-certs "$apk" 2>&1)
-            verify_rc=$?
-            v1=$(echo "$verify_out" | grep -E "Verified using v1 scheme" || true)
-            v2=$(echo "$verify_out" | grep -E "Verified using v2 scheme" || true)
-            v3=$(echo "$verify_out" | grep -E "Verified using v3 scheme" || true)
-            cert=$(echo "$verify_out" | grep -E "Signer #1 certificate SHA-256 digest" | head -n 1 || true)
-            "$ZIPALIGN" -c -v 4 "$apk" >/dev/null 2>&1; z4=$?
-            "$ZIPALIGN" -c -P 16 -v 4 "$apk" >/dev/null 2>&1; z16=$?
-            badging=$("$AAPT2" dump badging "$apk" 2>&1)
-            pkg=$(echo "$badging" | grep -E "^package:" | head -n 1 || true)
-            sdks=$(echo "$badging" | grep -E "^(sdkVersion|targetSdkVersion|native-code):" | tr '\n' ' ' || true)
-            echo "::notice::${tag} size=${size} sha=${sha} apksigner_rc=${verify_rc} zip4=${z4} zip16=${z16} | ${pkg} | ${sdks} | ${v1}; ${v2}; ${v3}; ${cert}"
+            verify_out=$("$APKSIGNER" verify --verbose --print-certs "$apk" 2>&1 || true)
+            sha256=$(echo "$verify_out" | grep -i "SHA-256 digest:" | head -n 1 | awk '{print $NF}' | cut -c1-16)
+            vcode=$("$AAPT2" dump badging "$apk" 2>&1 | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)
+            pkg=$("$AAPT2" dump badging "$apk" 2>&1 | sed -n "s/.*package: name='\([^']*\)'.*/\1/p" | head -n 1)
+            unzip -tq "$apk" >/dev/null 2>&1; uzip_rc=$?
+            summary="${summary}${tag}(vc=${vcode},pkg=${pkg},cert=${sha256},zip=${uzip_rc}) | "
           done
-          if [ -s /tmp/apks/NextPlayer-v1.0.19-arm64-v8a.apk ] && [ -s /tmp/apks/NextPlayer-v1.0.18-arm64-v8a.apk ]; then
-            "$AAPT2" dump xmltree --file AndroidManifest.xml /tmp/apks/NextPlayer-v1.0.18-arm64-v8a.apk > /tmp/apks/m18.txt 2>&1
-            "$AAPT2" dump xmltree --file AndroidManifest.xml /tmp/apks/NextPlayer-v1.0.19-arm64-v8a.apk > /tmp/apks/m19.txt 2>&1
-            mdiff=$(diff -u /tmp/apks/m18.txt /tmp/apks/m19.txt | head -n 40 | tr '\n' ' ' || true)
-            echo "::notice::manifest_diff_18_19=${mdiff}"
-            unzip -Z -v /tmp/apks/NextPlayer-v1.0.19-arm64-v8a.apk "lib/arm64-v8a/*.so" "resources.arsc" > /tmp/apks/zipinfo.txt 2>&1 || true
-            zinfo=$(grep -E "lib/arm64-v8a|resources.arsc" /tmp/apks/zipinfo.txt | awk '{print $NF":"$4}' | tr '\n' ' ' || true)
-            echo "::notice::v19_zip=${zinfo}"
+          echo "::notice::all_releases=${summary}"
+          echo "::notice::v19_apksigner_raw=$("$APKSIGNER" verify --verbose --print-certs /tmp/apks/NextPlayer-v1.0.19-arm64-v8a.apk 2>&1 | tr '\n' '|')"
+          echo "::notice::v19_badging=$("$AAPT2" dump badging /tmp/apks/NextPlayer-v1.0.19-arm64-v8a.apk 2>&1 | head -n 25 | tr '\n' '|')"
+          if [ -s /tmp/apks/NextPlayer-v1.0.19-arm64-v8a.apk ]; then
             mkdir -p /tmp/apks/so19
             unzip -q -o /tmp/apks/NextPlayer-v1.0.19-arm64-v8a.apk "lib/arm64-v8a/*.so" -d /tmp/apks/so19 || true
-            aligns=""
+            so_aligns=""
             for so in /tmp/apks/so19/lib/arm64-v8a/*.so; do
               [ -f "$so" ] || continue
-              pa=$(readelf -l "$so" 2>/dev/null | awk '/LOAD/{print $NF}' | sort -u | tr '\n' ',')
-              aligns="${aligns}$(basename "$so"):${pa} "
+              pa=$(readelf -W -l "$so" 2>/dev/null | awk '/LOAD/{print $NF}' | sort -u | tr '\n' ',')
+              so_aligns="${so_aligns}$(basename "$so"):${pa} "
             done
-            echo "::notice::v19_elf_align=${aligns}"
-          fi
-          if [ -s /tmp/apks/NextPlayer-v1.0.19-arm64-v8a.apk ] && [ -s /tmp/apks/NextPlayer-v1.0.12-arm64-v8a.apk ]; then
-            "$AAPT2" dump xmltree --file AndroidManifest.xml /tmp/apks/NextPlayer-v1.0.12-arm64-v8a.apk > /tmp/apks/m12.txt 2>&1
-            mdiff12=$(diff -u /tmp/apks/m12.txt /tmp/apks/m19.txt | grep -E "^[+-]" | grep -vE "^(---|\+\+\+)" | head -n 30 | tr '\n' ' ' || true)
-            echo "::notice::manifest_diff_12_19=${mdiff12}"
+            echo "::notice::v19_so_align=${so_aligns}"
           fi
 
   build:
