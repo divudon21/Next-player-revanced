@@ -282,6 +282,36 @@ class PlayerPreferencesViewModelTest {
             viewModel.state.value.preferences.controlsStyle,
         )
     }
+
+    @Test
+    fun toggleLiquidGlassFlipsAndPersistsPreference() = runTest(context = dispatcher) {
+        val shizukuController = FakeShizukuPermissionController(
+            initialStatus = ShizukuStatus(
+                isBinderAlive = false,
+                isPermissionGranted = false,
+            ),
+        )
+        val viewModel = PlayerPreferencesViewModel(
+            preferencesRepository = repository,
+            shizukuPermissionController = shizukuController,
+            PlayerPreferencesViewModel.Output(navigateUp = {}),
+        )
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.preferences.liquidGlass)
+
+        viewModel.onAction(action = PlayerPreferencesUiEvent.ToggleLiquidGlass)
+        advanceUntilIdle()
+
+        assertTrue(repository.playerPreferences.value.liquidGlass)
+        assertTrue(viewModel.state.value.preferences.liquidGlass)
+
+        viewModel.onAction(action = PlayerPreferencesUiEvent.ToggleLiquidGlass)
+        advanceUntilIdle()
+
+        assertFalse(repository.playerPreferences.value.liquidGlass)
+        assertFalse(viewModel.state.value.preferences.liquidGlass)
+    }
 }
 
 private class FakeShizukuPermissionController(

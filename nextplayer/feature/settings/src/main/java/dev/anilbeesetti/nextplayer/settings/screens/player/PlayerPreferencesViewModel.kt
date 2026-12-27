@@ -120,6 +120,8 @@ class PlayerPreferencesViewModel(
 
             is PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls ->
                 toggleUseMaterial3ExpressiveControls()
+
+            is PlayerPreferencesUiEvent.ToggleLiquidGlass -> toggleLiquidGlass()
         }
     }
 
@@ -265,6 +267,14 @@ class PlayerPreferencesViewModel(
             }
         }
     }
+
+    private fun toggleLiquidGlass() {
+        viewModelScope.launch {
+            preferencesRepository.updatePlayerPreferences {
+                it.copy(liquidGlass = !it.liquidGlass)
+            }
+        }
+    }
 }
 
 @Stable
@@ -307,4 +317,5 @@ sealed interface PlayerPreferencesUiEvent {
     data class UpdateControlAutoHideTimeout(val value: Int) : PlayerPreferencesUiEvent
     data object ToggleUseMaterialYouControls : PlayerPreferencesUiEvent
     data object ToggleUseMaterial3ExpressiveControls : PlayerPreferencesUiEvent
+    data object ToggleLiquidGlass : PlayerPreferencesUiEvent
 }

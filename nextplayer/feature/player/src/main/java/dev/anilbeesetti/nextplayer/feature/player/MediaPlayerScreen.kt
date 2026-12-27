@@ -12,6 +12,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -36,6 +37,11 @@ import androidx.media3.common.util.UnstableApi
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.LocalLiquidGlassBackdrop
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.LocalLiquidGlassControls
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.backdrops.layerBackdrop
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.backdrops.rememberLayerBackdrop
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.rememberLiquidGlassControlsSupported
 import dev.anilbeesetti.nextplayer.feature.player.state.ControlsVisibilityState
 import dev.anilbeesetti.nextplayer.feature.player.state.PlayerOrientationEffect
 import dev.anilbeesetti.nextplayer.feature.player.state.rememberBrightnessState
@@ -195,29 +201,45 @@ internal fun MediaPlayerContent(
         }
     }
 
+    val liquidGlassSupported = rememberLiquidGlassControlsSupported()
+    val liquidGlassActive = playerPreferences.liquidGlass && liquidGlassSupported
+    val liquidGlassBackdrop = rememberLayerBackdrop()
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (pictureInPictureState != null) {
-            PlayerContentFrame(
-                player = player,
-                pictureInPictureState = pictureInPictureState,
-                videoZoomAndContentScaleState = videoZoomAndContentScaleState,
-                videoVisible = api?.videoVisible ?: true,
-                displayAspectRatio = api?.displayAspectRatio,
-                cuesState = cuesState,
-                subtitlePositionState = subtitlePositionState,
-                subtitleConfiguration = SubtitleConfiguration(
-                    useSystemCaptionStyle = playerPreferences.useSystemCaptionStyle,
-                    showBackground = playerPreferences.subtitleBackground,
-                    font = playerPreferences.subtitleFont,
-                    textSize = playerPreferences.subtitleTextSize,
-                    textBold = playerPreferences.subtitleTextBold,
-                    applyEmbeddedStyles = playerPreferences.applyEmbeddedStyles,
-                    useMaterialYouControls = playerPreferences.useMaterialYouControls,
-                    controlsStyle = playerPreferences.controlsStyle,
-                    controlsVisible = controlsVisibilityState.controlsVisible &&
-                        !controlsVisibilityState.controlsLocked,
-                ),
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (liquidGlassActive) {
+                            Modifier.layerBackdrop(liquidGlassBackdrop)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                PlayerContentFrame(
+                    player = player,
+                    pictureInPictureState = pictureInPictureState,
+                    videoZoomAndContentScaleState = videoZoomAndContentScaleState,
+                    videoVisible = api?.videoVisible ?: true,
+                    displayAspectRatio = api?.displayAspectRatio,
+                    cuesState = cuesState,
+                    subtitlePositionState = subtitlePositionState,
+                    subtitleConfiguration = SubtitleConfiguration(
+                        useSystemCaptionStyle = playerPreferences.useSystemCaptionStyle,
+                        showBackground = playerPreferences.subtitleBackground,
+                        font = playerPreferences.subtitleFont,
+                        textSize = playerPreferences.subtitleTextSize,
+                        textBold = playerPreferences.subtitleTextBold,
+                        applyEmbeddedStyles = playerPreferences.applyEmbeddedStyles,
+                        useMaterialYouControls = playerPreferences.useMaterialYouControls,
+                        controlsStyle = playerPreferences.controlsStyle,
+                        controlsVisible = controlsVisibilityState.controlsVisible &&
+                            !controlsVisibilityState.controlsLocked,
+                    ),
+                    useTextureView = liquidGlassActive,
+                )
+            }
             if (volumeAndBrightnessGestureState != null) {
                 PlayerGestures(
                     controlsVisibilityState = controlsVisibilityState,
@@ -232,31 +254,36 @@ internal fun MediaPlayerContent(
                 )
             }
         }
-        MediaPlayerControls(
-            player = player,
-            state = state,
-            onAction = onAction,
-            controlsVisibilityState = controlsVisibilityState,
-            tapGestureState = tapGestureState,
-            seekGestureState = seekGestureState,
-            videoZoomAndContentScaleState = videoZoomAndContentScaleState,
-            dpadUpDown = api?.dpadUpDown,
-            isPipSupported = pictureInPictureState?.isPipSupported == true,
-            onPictureInPictureClick = {
-                pictureInPictureState?.let {
-                    if (!it.hasPipPermission) {
-                        Toast.makeText(
-                            context,
-                            R.string.enable_pip_from_settings,
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                        it.openPictureInPictureSettings()
-                    } else {
-                        it.enterPictureInPictureMode()
+        CompositionLocalProvider(
+            LocalLiquidGlassControls provides liquidGlassActive,
+            LocalLiquidGlassBackdrop provides liquidGlassBackdrop.takeIf { liquidGlassActive },
+        ) {
+            MediaPlayerControls(
+                player = player,
+                state = state,
+                onAction = onAction,
+                controlsVisibilityState = controlsVisibilityState,
+                tapGestureState = tapGestureState,
+                seekGestureState = seekGestureState,
+                videoZoomAndContentScaleState = videoZoomAndContentScaleState,
+                dpadUpDown = api?.dpadUpDown,
+                isPipSupported = pictureInPictureState?.isPipSupported == true,
+                onPictureInPictureClick = {
+                    pictureInPictureState?.let {
+                        if (!it.hasPipPermission) {
+                            Toast.makeText(
+                                context,
+                                R.string.enable_pip_from_settings,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            it.openPictureInPictureSettings()
+                        } else {
+                            it.enterPictureInPictureMode()
+                        }
                     }
-                }
-            },
-        )
+                },
+            )
+        }
         if (volumeAndBrightnessGestureState != null && volumeState != null &&
             brightnessState != null
         ) {

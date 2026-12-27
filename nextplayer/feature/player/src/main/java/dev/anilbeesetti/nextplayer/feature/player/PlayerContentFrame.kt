@@ -25,6 +25,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.observeState
 import androidx.media3.ui.compose.state.rememberPresentationState
@@ -49,6 +50,7 @@ fun PlayerContentFrame(
     subtitlePositionState: SubtitlePositionState,
     videoVisible: Boolean = true,
     displayAspectRatio: Float? = null,
+    useTextureView: Boolean = false,
 ) {
     val presentationState = rememberPresentationState(player = player)
     var videoTrackDisabled by remember(player) {
@@ -94,7 +96,11 @@ fun PlayerContentFrame(
         if (videoVisible) {
             PlayerSurface(
                 player = player,
-                surfaceType = SURFACE_TYPE_SURFACE_VIEW,
+                surfaceType = if (useTextureView) {
+                    SURFACE_TYPE_TEXTURE_VIEW
+                } else {
+                    SURFACE_TYPE_SURFACE_VIEW
+                },
                 modifier = videoModifier
                     .onGloballyPositioned {
                         val bounds = it.boundsInWindow()

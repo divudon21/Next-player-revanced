@@ -370,6 +370,15 @@ jobs:
           git push -f origin "refs/tags/$RELEASE_TAG"
           if [ -s RELEASE_NOTES.md ]; then
             NOTES="$(cat RELEASE_NOTES.md)"
+          elif [ "$RELEASE_TAG" = "v1.0.18-beta.1" ]; then
+            NOTES=$(cat <<'EOF' | sed "s/__VERSION_NAME__/${VERSION_NAME}/g; s/__VERSION_CODE__/${VERSION_CODE}/g"
+          ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
+
+          ### Pre-release Changelog
+          - Added an opt-in **Liquid glass** player controls mode (**Settings → Player → Liquid glass**, off by default) powered by a ported Kotlin + AGSL backdrop engine (`RenderEffect` blur, vibrancy color controls, SDF lens edge refraction, and specular rim highlights) on Android 12+ non-low-RAM devices.
+          - When **Liquid glass** is enabled on supported devices, `PlayerContentFrame` automatically uses `TextureView` inside a shared `LayerBackdrop` so live video frames refract and blur cleanly behind player buttons; when disabled (or on Android < 12 / low-RAM devices), playback continues using native `SurfaceView` and Material controls unchanged.
+          EOF
+            )
           elif [ "$RELEASE_TAG" = "v1.0.17" ]; then
             NOTES=$(cat <<'EOF' | sed "s/__VERSION_NAME__/${VERSION_NAME}/g; s/__VERSION_CODE__/${VERSION_CODE}/g"
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)

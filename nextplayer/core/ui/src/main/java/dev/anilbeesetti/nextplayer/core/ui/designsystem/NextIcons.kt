@@ -124,6 +124,7 @@ import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Update
+import androidx.compose.material.icons.rounded.WaterDrop
 
 object NextIcons {
     val Add = Icons.Rounded.Add
@@ -209,6 +210,7 @@ object NextIcons {
     val Share = Icons.Rounded.Share
     val SmartButton = Icons.Rounded.SmartButton
     val Style = Icons.Rounded.Style
+    val LiquidGlass = Icons.Rounded.WaterDrop
     val Subtitle = Icons.Rounded.Subtitles
     val Size = Icons.AutoMirrored.Rounded.CompareArrows
     val Sensitivity = Icons.Rounded.Tune
