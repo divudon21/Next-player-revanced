@@ -2093,14 +2093,14 @@ class PlayerService : MediaSessionService() {
                 mode = mode.systemDecoderMode,
             )
         }
-        if (player != null && updatedItem != null) {
+        if (player != null && mediaItem != null && updatedItem != null) {
             if (shouldReloadSource) {
                 reloadSource(
                     item = updatedItem,
                     positionOverrideMs = capturedPositionMs,
                 )
                 if (restartPlayer) player.prepare()
-            } else if (updatedItem != mediaItem) {
+            } else if (!updatedItem.matchesDecoderConfig(mediaItem)) {
                 player.replaceMediaItem(
                     player.currentMediaItemIndex,
                     updatedItem,
@@ -2109,6 +2109,12 @@ class PlayerService : MediaSessionService() {
         }
         publishDecoderState()
     }
+
+    private fun MediaItem.matchesDecoderConfig(other: MediaItem): Boolean = this == other &&
+        mediaMetadata.videoDecoderMode == other.mediaMetadata.videoDecoderMode &&
+        mediaMetadata.audioDecoderMode == other.mediaMetadata.audioDecoderMode &&
+        mediaMetadata.ffmpegExtraction == other.mediaMetadata.ffmpegExtraction &&
+        mediaMetadata.forceFfmpegExtraction == other.mediaMetadata.forceFfmpegExtraction
 
     private fun resolveFallbackPositionMs(player: Player, item: MediaItem): Long {
         val current = player.currentPosition.takeIf { it > 0L }
