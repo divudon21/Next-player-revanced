@@ -1983,7 +1983,7 @@ class PlayerService : MediaSessionService() {
             return true
         }
         if (error != null &&
-            generateSequence<Throwable>(error) { it.cause }.any {
+            generateSequence<Throwable>(error) { it.cause }.take(16).any {
                 it is MediaDrmException ||
                     it is MediaCodec.CryptoException ||
                     it is DrmSession.DrmSessionException

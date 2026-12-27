@@ -14,7 +14,6 @@ import androidx.media3.exoplayer.drm.DrmSession
 import androidx.media3.exoplayer.drm.MediaDrmCallbackException
 import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer
 import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
-import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeErrorMapper
 import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeExtractionException
 import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeSourceIOException
 import java.util.Collections
@@ -135,7 +134,7 @@ internal object PlaybackErrorDiagnostics {
             return "DRM crypto error: $detail"
         }
 
-        val baseMessage = YoutubeErrorMapper.resolveUserFriendlyMessage(error)
+        val baseMessage = error.message
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
         val rootCause = causes.lastOrNull()?.takeIf { it !== error }
@@ -146,14 +145,14 @@ internal object PlaybackErrorDiagnostics {
         }
 
         return when {
-            fallbackMessage != null && baseMessage == null -> fallbackMessage
-
             baseMessage != null && rootDetail != null && !baseMessage.contains(rootDetail) ->
                 "$baseMessage ($rootDetail)"
 
             baseMessage != null -> baseMessage
 
             rootDetail != null -> rootDetail
+
+            fallbackMessage != null -> fallbackMessage
 
             else -> error.errorCodeName
         }

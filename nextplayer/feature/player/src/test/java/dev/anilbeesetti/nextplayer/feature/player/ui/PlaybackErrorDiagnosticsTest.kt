@@ -116,7 +116,7 @@ class PlaybackErrorDiagnosticsTest {
             format,
             IllegalStateException("codec failed"),
             true,
-            MediaCodecRenderer.DecoderInitializationException.NO_SUITABLE_DECODER_ERROR,
+            -49999,
         )
         val error = ExoPlaybackException.createForRenderer(
             initError,
