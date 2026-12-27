@@ -52,6 +52,8 @@ interface MediaRepository {
 
     suspend fun getVideoByUri(uri: String): Video?
     suspend fun getVideoState(uri: String): VideoState?
+    suspend fun getVideoStates(uris: Collection<String>): Map<String, VideoState> =
+        uris.distinct().mapNotNull { uri -> getVideoState(uri)?.let { uri to it } }.toMap()
     suspend fun getMediaInfo(uri: String): MediaInfo?
     suspend fun clearPlaybackHistory()
     suspend fun updateMediumLastPlayedTime(

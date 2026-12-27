@@ -62,7 +62,7 @@ internal class StreamDrmSessionManagerProvider(
                     C.CLEARKEY_UUID,
                     FrameworkMediaDrm.DEFAULT_PROVIDER,
                 )
-                .setMultiSession(drmConfig?.multiSession ?: true)
+                .setMultiSession(drmConfig?.multiSession ?: false)
                 .setPlayClearSamplesWithoutKeys(true)
                 .build(callback)
             return ClearKeyCompatDrmSessionManager(
@@ -381,17 +381,95 @@ internal class ClearKeyCompatDrmSessionManager(
         delegate.getCryptoType(withClearKeySchemeDataIfNeeded(format))
 
     internal fun withClearKeySchemeDataIfNeeded(format: Format): Format {
-        val drmInitData = format.drmInitData ?: return format
-        val existingSchemes = (0 until drmInitData.schemeDataCount).map { drmInitData.get(it) }
-        val alreadyHasClearKeyData = existingSchemes.any {
-            it.matches(C.CLEARKEY_UUID) || it.matches(C.COMMON_PSSH_UUID)
+        val drmInitData = format.drmInitData
+        if (drmInitData == null) {
+            if (hasRemoteLicense || fallbackKids.isEmpty()) return format
+            val isVideoOrAudio = MimeTypes.isVideo(format.sampleMimeType) ||
+                MimeTypes.isAudio(format.sampleMimeType)
+            if (!isVideoOrAudio) return format
+            return format.buildUpon()
+                .setDrmInitData(
+                    DrmInitData(
+                        C.CENC_TYPE_cenc,
+                        buildCommonPsshSchemeData(
+                            keyIds = fallbackKids,
+                            mimeType = MimeTypes.VIDEO_MP4,
+                            licenseServerUrl = null,
+                        ),
+                    ),
+                )
+                .build()
         }
-        if (alreadyHasClearKeyData) return format
 
+        val existingSchemes = (0 until drmInitData.schemeDataCount).map { drmInitData.get(it) }
         val extractedKids = existingSchemes.flatMap { schemeData ->
             val bytes = schemeData.data ?: return@flatMap emptyList()
             PsshAtomUtil.parsePsshAtom(bytes)?.keyIds?.toList().orEmpty()
         }.distinct()
+        val mimeType = existingSchemes.firstNotNullOfOrNull {
+            it.mimeType.takeIf(String::isNotBlank)
+        } ?: MimeTypes.VIDEO_MP4
+        val inheritedLicenseUrl = existingSchemes.firstNotNullOfOrNull {
+            it.licenseServerUrl?.takeIf(String::isNotBlank)
+        }
+
+        if (!hasRemoteLicense && fallbackKids.isNotEmpty()) {
+            val useFallbackKids = extractedKids.isEmpty() ||
+                fallbackKids.size > 1 ||
+                extractedKids.any { it in fallbackKids }
+            val canonicalKids = if (useFallbackKids) {
+                (fallbackKids.toList() + extractedKids).distinct().toTypedArray()
+            } else {
+                extractedKids.toTypedArray()
+            }
+            val canonicalSchemeData = buildCommonPsshSchemeData(
+                keyIds = canonicalKids,
+                mimeType = mimeType,
+                licenseServerUrl = inheritedLicenseUrl,
+            )
+            val updatedInitData = DrmInitData(
+                drmInitData.schemeType ?: C.CENC_TYPE_cenc,
+                canonicalSchemeData,
+            )
+            return if (updatedInitData == drmInitData) {
+                format
+            } else {
+                format.buildUpon().setDrmInitData(updatedInitData).build()
+            }
+        }
+
+        val usableClearKeySchemes = existingSchemes.filter(::hasUsableClearKeySchemeData)
+        if (usableClearKeySchemes.isNotEmpty()) {
+            val cleanedSchemes = existingSchemes.filter { schemeData ->
+                val isClearKeyOrCommon =
+                    schemeData.matches(C.CLEARKEY_UUID) || schemeData.matches(C.COMMON_PSSH_UUID)
+                !isClearKeyOrCommon || hasUsableClearKeySchemeData(schemeData)
+            }.map { schemeData ->
+                if (hasUsableClearKeySchemeData(schemeData) &&
+                    schemeData.licenseServerUrl.isNullOrBlank() &&
+                    inheritedLicenseUrl != null
+                ) {
+                    DrmInitData.SchemeData(
+                        schemeData.uuid,
+                        inheritedLicenseUrl,
+                        schemeData.mimeType,
+                        schemeData.data,
+                    )
+                } else {
+                    schemeData
+                }
+            }
+            val updatedInitData = DrmInitData(
+                drmInitData.schemeType,
+                cleanedSchemes,
+            )
+            return if (updatedInitData == drmInitData) {
+                format
+            } else {
+                format.buildUpon().setDrmInitData(updatedInitData).build()
+            }
+        }
+
         val keyIds = when {
             extractedKids.isNotEmpty() -> extractedKids.toTypedArray()
 
@@ -406,23 +484,57 @@ internal class ClearKeyCompatDrmSessionManager(
 
             else -> return format
         }
+        val synthesizedCommon = buildCommonPsshSchemeData(
+            keyIds = keyIds,
+            mimeType = mimeType,
+            licenseServerUrl = inheritedLicenseUrl,
+        )
+        val nonBrokenSchemes = existingSchemes.filterNot {
+            it.matches(C.CLEARKEY_UUID) || it.matches(C.COMMON_PSSH_UUID)
+        }
+        return format.buildUpon()
+            .setDrmInitData(
+                DrmInitData(
+                    drmInitData.schemeType,
+                    nonBrokenSchemes + synthesizedCommon,
+                ),
+            )
+            .build()
+    }
+
+    private fun buildCommonPsshSchemeData(
+        keyIds: Array<UUID>,
+        mimeType: String,
+        licenseServerUrl: String?,
+    ): DrmInitData.SchemeData {
         val commonPssh = PsshAtomUtil.buildPsshAtom(
             C.COMMON_PSSH_UUID,
             keyIds,
             null,
         )
-        val mimeType = existingSchemes.firstOrNull()?.mimeType ?: MimeTypes.VIDEO_MP4
-        val updatedInitData = DrmInitData(
-            drmInitData.schemeType,
-            existingSchemes + DrmInitData.SchemeData(
-                C.COMMON_PSSH_UUID,
-                mimeType,
-                commonPssh,
-            ),
+        return DrmInitData.SchemeData(
+            C.COMMON_PSSH_UUID,
+            licenseServerUrl,
+            mimeType,
+            commonPssh,
         )
-        return format.buildUpon()
-            .setDrmInitData(updatedInitData)
-            .build()
+    }
+
+    private fun hasUsableClearKeySchemeData(schemeData: DrmInitData.SchemeData): Boolean {
+        val data = schemeData.data ?: return false
+        if (data.isEmpty()) return false
+        if (schemeData.matches(C.COMMON_PSSH_UUID)) {
+            val pssh = PsshAtomUtil.parsePsshAtom(data) ?: return false
+            return !pssh.keyIds.isNullOrEmpty() || pssh.schemeData.isNotEmpty()
+        }
+        if (schemeData.matches(C.CLEARKEY_UUID)) {
+            val pssh = PsshAtomUtil.parsePsshAtom(data)
+            if (pssh != null) {
+                return !pssh.keyIds.isNullOrEmpty() || pssh.schemeData.isNotEmpty()
+            }
+            return true
+        }
+        return false
     }
 
     private fun extractKidsFromClearKeyJson(rawJson: String?): Array<UUID> {
@@ -433,10 +545,20 @@ internal class ClearKeyCompatDrmSessionManager(
             val decoder = Base64.getUrlDecoder()
             val result = mutableListOf<UUID>()
             for (index in 0 until keysArray.length()) {
-                val kidBase64 = keysArray.optJSONObject(index)?.optString("kid")
+                val kidRaw = keysArray.optJSONObject(index)?.optString("kid")
                     ?.takeIf { it.isNotBlank() }
                     ?: continue
-                val bytes = runCatching { decoder.decode(kidBase64) }.getOrNull() ?: continue
+                val kidNormalized = kidRaw.trim()
+                    .replace(
+                        '+',
+                        '-',
+                    )
+                    .replace(
+                        '/',
+                        '_',
+                    )
+                    .trimEnd('=')
+                val bytes = runCatching { decoder.decode(kidNormalized) }.getOrNull() ?: continue
                 if (bytes.size == 16) {
                     val buffer = ByteBuffer.wrap(bytes)
                     result += UUID(

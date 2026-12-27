@@ -370,6 +370,19 @@ jobs:
           git push -f origin "refs/tags/$RELEASE_TAG"
           if [ -s RELEASE_NOTES.md ]; then
             NOTES="$(cat RELEASE_NOTES.md)"
+          elif [ "$RELEASE_TAG" = "v1.0.18" ]; then
+            NOTES=$(cat <<'EOF' | sed "s/__VERSION_NAME__/${VERSION_NAME}/g; s/__VERSION_CODE__/${VERSION_CODE}/g"
+          ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
+
+          ### Changelog
+          - Fixed **M3U / DASH ClearKey multi-key & rotating-key channel playback** (`ClearKeyCompatDrmSessionManager` + `StreamMediaItem`):
+            - Defaulted local ClearKey JWK streams (`#KODIPROP` / `drmlicense`) to single-session (`multiSession = false`, while still respecting explicit `drmmultisession=true`) so Android's ClearKey CDM keeps all provided keys loaded in one session across audio, video, and `moof` key transitions.
+            - Canonicalized ClearKey `DrmInitData` to a single valid `COMMON_PSSH_UUID` box containing all configured key IDs (including streams whose MPD `cenc:default_KID` only lists a subset of keys, whose `CLEARKEY_UUID` tag has missing/empty PSSH data, or whose `moov`/`moof` containers omit ClearKey PSSHs), preventing session churn and `MissingSchemeDataException` / `ERROR_DRM_CANNOT_HANDLE` failures.
+            - Preserved `licenseServerUrl` onto synthesized ClearKey scheme data for remote ClearKey `<Laurl>` streams and accepted standard Base64 KID tokens in ClearKey JSON extraction.
+          - Batched playback state lookups in `PlayerService.updatedMediaItemsWithMetadata` (`MediaRepository.getVideoStates`) so launching channels from large 1,000+ entry M3U playlists avoids per-item SQLite bottlenecks.
+          - Promoted the opt-in **Liquid glass** player controls mode (**Settings → Player → Liquid glass**, off by default) from `v1.0.18-beta.1` to stable release (`RenderEffect` blur, vibrancy color controls, SDF lens edge refraction, and specular rim highlights on Android 12+ non-low-RAM devices).
+          EOF
+            )
           elif [ "$RELEASE_TAG" = "v1.0.18-beta.1" ]; then
             NOTES=$(cat <<'EOF' | sed "s/__VERSION_NAME__/${VERSION_NAME}/g; s/__VERSION_CODE__/${VERSION_CODE}/g"
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
