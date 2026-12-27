@@ -17,6 +17,82 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  inspect-published-apks:
+    if: github.ref == 'refs/heads/arena/2f9ab787-next-player-revanced'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install build-tools 37.0.0
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "build-tools;37.0.0"
+
+      - name: Inspect published arm64 APKs (v1.0.19, v1.0.18, v1.0.17, v1.0.12)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -u
+          BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/37.0.0"
+          APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
+          AAPT2="$BUILD_TOOLS_DIR/aapt2"
+          ZIPALIGN="$BUILD_TOOLS_DIR/zipalign"
+          mkdir -p /tmp/apks
+          for tag in v1.0.19 v1.0.18 v1.0.17 v1.0.12; do
+            apk="/tmp/apks/NextPlayer-${tag}-arm64-v8a.apk"
+            gh release download "$tag" -R "${GITHUB_REPOSITORY}" -p "*arm64-v8a*.apk" -O "$apk" || true
+            if [ ! -s "$apk" ]; then
+              echo "::notice::${tag}: download failed or missing"
+              continue
+            fi
+            size=$(stat -c%s "$apk")
+            sha=$(sha256sum "$apk" | awk '{print $1}' | cut -c1-16)
+            verify_out=$("$APKSIGNER" verify --verbose --print-certs "$apk" 2>&1)
+            verify_rc=$?
+            v1=$(echo "$verify_out" | grep -E "Verified using v1 scheme" || true)
+            v2=$(echo "$verify_out" | grep -E "Verified using v2 scheme" || true)
+            v3=$(echo "$verify_out" | grep -E "Verified using v3 scheme" || true)
+            cert=$(echo "$verify_out" | grep -E "Signer #1 certificate SHA-256 digest" | head -n 1 || true)
+            "$ZIPALIGN" -c -v 4 "$apk" >/dev/null 2>&1; z4=$?
+            "$ZIPALIGN" -c -P 16 -v 4 "$apk" >/dev/null 2>&1; z16=$?
+            badging=$("$AAPT2" dump badging "$apk" 2>&1)
+            pkg=$(echo "$badging" | grep -E "^package:" | head -n 1 || true)
+            sdks=$(echo "$badging" | grep -E "^(sdkVersion|targetSdkVersion|native-code):" | tr '\n' ' ' || true)
+            echo "::notice::${tag} size=${size} sha=${sha} apksigner_rc=${verify_rc} zip4=${z4} zip16=${z16} | ${pkg} | ${sdks} | ${v1}; ${v2}; ${v3}; ${cert}"
+          done
+          if [ -s /tmp/apks/NextPlayer-v1.0.19-arm64-v8a.apk ] && [ -s /tmp/apks/NextPlayer-v1.0.18-arm64-v8a.apk ]; then
+            "$AAPT2" dump xmltree --file AndroidManifest.xml /tmp/apks/NextPlayer-v1.0.18-arm64-v8a.apk > /tmp/apks/m18.txt 2>&1
+            "$AAPT2" dump xmltree --file AndroidManifest.xml /tmp/apks/NextPlayer-v1.0.19-arm64-v8a.apk > /tmp/apks/m19.txt 2>&1
+            mdiff=$(diff -u /tmp/apks/m18.txt /tmp/apks/m19.txt | head -n 40 | tr '\n' ' ' || true)
+            echo "::notice::manifest_diff_18_19=${mdiff}"
+            unzip -Z -v /tmp/apks/NextPlayer-v1.0.19-arm64-v8a.apk "lib/arm64-v8a/*.so" "resources.arsc" > /tmp/apks/zipinfo.txt 2>&1 || true
+            zinfo=$(grep -E "lib/arm64-v8a|resources.arsc" /tmp/apks/zipinfo.txt | awk '{print $NF":"$4}' | tr '\n' ' ' || true)
+            echo "::notice::v19_zip=${zinfo}"
+            mkdir -p /tmp/apks/so19
+            unzip -q -o /tmp/apks/NextPlayer-v1.0.19-arm64-v8a.apk "lib/arm64-v8a/*.so" -d /tmp/apks/so19 || true
+            aligns=""
+            for so in /tmp/apks/so19/lib/arm64-v8a/*.so; do
+              [ -f "$so" ] || continue
+              pa=$(readelf -l "$so" 2>/dev/null | awk '/LOAD/{print $NF}' | sort -u | tr '\n' ',')
+              aligns="${aligns}$(basename "$so"):${pa} "
+            done
+            echo "::notice::v19_elf_align=${aligns}"
+          fi
+          if [ -s /tmp/apks/NextPlayer-v1.0.19-arm64-v8a.apk ] && [ -s /tmp/apks/NextPlayer-v1.0.12-arm64-v8a.apk ]; then
+            "$AAPT2" dump xmltree --file AndroidManifest.xml /tmp/apks/NextPlayer-v1.0.12-arm64-v8a.apk > /tmp/apks/m12.txt 2>&1
+            mdiff12=$(diff -u /tmp/apks/m12.txt /tmp/apks/m19.txt | grep -E "^[+-]" | grep -vE "^(---|\+\+\+)" | head -n 30 | tr '\n' ' ' || true)
+            echo "::notice::manifest_diff_12_19=${mdiff12}"
+          fi
+
   build:
     runs-on: ubuntu-latest
     env:
