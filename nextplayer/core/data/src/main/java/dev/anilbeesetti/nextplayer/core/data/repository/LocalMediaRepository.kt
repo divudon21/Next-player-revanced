@@ -103,6 +103,18 @@ class LocalMediaRepository(
     override suspend fun getVideoState(uri: String): VideoState? =
         mediumStateDao.get(uri = uri)?.toVideoState()
 
+    override suspend fun getVideoStates(uris: Collection<String>): Map<String, VideoState> {
+        val distinctUris = uris.distinct()
+        if (distinctUris.isEmpty()) return emptyMap()
+        if (distinctUris.size == 1) {
+            val singleUri = distinctUris.first()
+            return getVideoState(uri = singleUri)?.let { mapOf(singleUri to it) }.orEmpty()
+        }
+        return distinctUris.chunked(size = 500)
+            .flatMap { chunk -> mediumStateDao.getForUris(uris = chunk) }
+            .associate { entity -> entity.uriString to entity.toVideoState() }
+    }
+
     override suspend fun getMediaInfo(uri: String): MediaInfo? = withContext(Dispatchers.IO) {
         val video = getVideoByUri(uri = uri) ?: return@withContext null
         val mediaInfo = runCatching {

@@ -219,12 +219,13 @@ internal fun MediaItem.withRestoredStreamConfiguration(): MediaItem {
 
 private fun StreamPlaybackSpec.toDrmConfiguration(): MediaItem.DrmConfiguration? {
     val scheme = effectiveDrmScheme ?: return null
-    val multiSession = drmMultiSession ?: true
+    val hasLocalClearKey = !clearKeyJson.isNullOrBlank()
+    val multiSession = drmMultiSession ?: !hasLocalClearKey
     val builder = MediaItem.DrmConfiguration.Builder(scheme.toDrmUuid())
         .setMultiSession(multiSession)
         .setPlayClearContentWithoutKey(true)
 
-    if (clearKeyJson.isNullOrBlank()) {
+    if (!hasLocalClearKey) {
         drmLicenseUri?.takeIf { it.isNotBlank() }?.let { uri ->
             builder.setLicenseUri(uri)
             builder.setForceDefaultLicenseUri(true)

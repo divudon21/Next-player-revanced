@@ -1431,9 +1431,15 @@ class PlayerService : MediaSessionService() {
     private suspend fun updatedMediaItemsWithMetadata(
         mediaItems: List<MediaItem>,
     ): List<MediaItem> = supervisorScope {
-        mediaItems.map { rawMediaItem ->
+        val restoredItems = mediaItems.map { it.withRestoredStreamConfiguration() }
+        val videoStatesByUri = if (restoredItems.size <= 1) {
+            emptyMap()
+        } else {
+            mediaRepository.getVideoStates(uris = restoredItems.map { it.mediaId })
+        }
+        val defaultArtworkUri = getDefaultArtworkUri()
+        restoredItems.map { mediaItem ->
             async {
-                val mediaItem = rawMediaItem.withRestoredStreamConfiguration()
                 val uri = mediaItem.localConfiguration?.uri ?: mediaItem.mediaId.toUri()
                 val isNetwork = mediaItem.isNetworkMediaItem()
                 val isYoutube = YoutubeUrlParser.isYoutubeUrl(uri.toString()) ||
@@ -1451,19 +1457,27 @@ class PlayerService : MediaSessionService() {
                         uri = mediaItem.mediaId,
                     )
                 }
-                val videoState = mediaRepository.getVideoState(uri = mediaItem.mediaId)
+                val videoState = if (restoredItems.size <= 1) {
+                    mediaRepository.getVideoState(uri = mediaItem.mediaId)
+                } else {
+                    videoStatesByUri[mediaItem.mediaId]
+                }
 
                 val externalSubs = videoState?.externalSubs ?: emptyList()
                 val savedAudio = videoState?.externalAudio.orEmpty()
-                val externalAudio = withContext(Dispatchers.IO) {
-                    savedAudio.filter { uri ->
-                        runCatching {
-                            contentResolver.openAssetFileDescriptor(
-                                uri,
-                                "r",
-                            )?.use { true } == true
+                val externalAudio = if (savedAudio.isEmpty()) {
+                    emptyList()
+                } else {
+                    withContext(Dispatchers.IO) {
+                        savedAudio.filter { audioUri ->
+                            runCatching {
+                                contentResolver.openAssetFileDescriptor(
+                                    audioUri,
+                                    "r",
+                                )?.use { true } == true
+                            }
+                                .getOrDefault(defaultValue = false)
                         }
-                            .getOrDefault(defaultValue = false)
                     }
                 }
                 val localSubs = if (!isNetwork) {
@@ -1479,11 +1493,15 @@ class PlayerService : MediaSessionService() {
 
                 val existingSubConfigurations =
                     mediaItem.localConfiguration?.subtitleConfigurations ?: emptyList()
-                val subConfigurations = (localSubs + externalSubs).map { subtitleUri ->
-                    uriToSubtitleConfiguration(
-                        uri = subtitleUri,
-                        subtitleEncoding = playerPreferences.subtitleTextEncoding,
-                    )
+                val subConfigurations = if (localSubs.isEmpty() && externalSubs.isEmpty()) {
+                    emptyList()
+                } else {
+                    (localSubs + externalSubs).map { subtitleUri ->
+                        uriToSubtitleConfiguration(
+                            uri = subtitleUri,
+                            subtitleEncoding = playerPreferences.subtitleTextEncoding,
+                        )
+                    }
                 }
 
                 // Local items get a placeholder now and their real artwork in the background;
@@ -1491,11 +1509,11 @@ class PlayerService : MediaSessionService() {
                 val artworkUri = if (isYoutube) {
                     mediaItem.mediaMetadata.artworkUri
                         ?: cachedYoutube?.thumbnailUrl?.toUri()
-                        ?: getDefaultArtworkUri()
+                        ?: defaultArtworkUri
                 } else if (isNetwork) {
-                    mediaItem.mediaMetadata.artworkUri ?: getDefaultArtworkUri()
+                    mediaItem.mediaMetadata.artworkUri ?: defaultArtworkUri
                 } else {
-                    getDefaultArtworkUri()
+                    defaultArtworkUri
                 }
 
                 val title = if (isYoutube) {
@@ -1525,7 +1543,9 @@ class PlayerService : MediaSessionService() {
                 val preferProgramStreamReader = mediaItem.prefersProgramStreamReader()
 
                 mediaItem.buildUpon().apply {
-                    setSubtitleConfigurations(existingSubConfigurations + subConfigurations)
+                    if (existingSubConfigurations.isNotEmpty() || subConfigurations.isNotEmpty()) {
+                        setSubtitleConfigurations(existingSubConfigurations + subConfigurations)
+                    }
                     setMediaMetadata(
                         MediaMetadata.Builder().apply {
                             setTitle(title)
@@ -1551,7 +1571,13 @@ class PlayerService : MediaSessionService() {
                             )
                         }.build(),
                     )
-                }.build().withExternalAudio(uris = externalAudio)
+                }.build().let { updated ->
+                    if (externalAudio.isEmpty()) {
+                        updated
+                    } else {
+                        updated.withExternalAudio(uris = externalAudio)
+                    }
+                }
             }
         }.awaitAll()
     }

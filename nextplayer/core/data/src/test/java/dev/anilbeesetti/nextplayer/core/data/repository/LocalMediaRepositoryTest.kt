@@ -252,4 +252,58 @@ class LocalMediaRepositoryTest {
             repository.getVideoState(uri = uri)?.audioDelayMilliseconds,
         )
     }
+
+    @Test
+    fun `getVideoStates batches more than 500 uris and returns matching states`() = runTest {
+        val file = temporaryFolder.newFile().apply {
+            writeText(text = """{}""")
+        }
+        val preferences = AppPreferencesDataSource(
+            DataStoreFactory.create(
+                serializer = ApplicationPreferencesSerializer,
+                scope = backgroundScope,
+                produceFile = { file },
+            ),
+        )
+        val mediaService = object : MediaService {
+            override fun observeFolders(folderPath: String?) =
+                flowOf(value = emptyList<MediaFolder>())
+            override fun observeVideos(folderPath: String?) =
+                flowOf(value = emptyList<MediaVideo>())
+            override fun observeTrashVideos() = observeVideos(folderPath = null)
+            override suspend fun fetchFolders(folderPath: String?) = emptyList<MediaFolder>()
+            override suspend fun fetchVideos(folderPath: String?) = emptyList<MediaVideo>()
+            override suspend fun findVideo(uri: Uri) = null
+            override suspend fun findFolder(path: String) = null
+        }
+        val repository = LocalMediaRepository(
+            mediumStateDao = dao,
+            mediaService = mediaService,
+            appPreferencesDataSource = preferences,
+            RuntimeEnvironment.getApplication(),
+        )
+        val uris = (0 until 1250).map { "https://example.com/channel/$it.mpd" }
+        repository.updateMediumPosition(
+            uri = uris[10],
+            position = 11_000L,
+        )
+        repository.updateMediumPosition(
+            uri = uris[1200],
+            position = 22_000L,
+        )
+
+        val states = repository.getVideoStates(uris)
+        assertEquals(
+            2,
+            states.size,
+        )
+        assertEquals(
+            11_000L,
+            states[uris[10]]?.position,
+        )
+        assertEquals(
+            22_000L,
+            states[uris[1200]]?.position,
+        )
+    }
 }
