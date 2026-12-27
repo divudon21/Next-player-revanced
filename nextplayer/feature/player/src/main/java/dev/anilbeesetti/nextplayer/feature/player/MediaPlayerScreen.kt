@@ -314,6 +314,7 @@ internal fun MediaPlayerContent(
                 errorState.dismiss()
                 onAction(PlayerAction.NavigateUp)
             },
+            currentMediaUri = player.currentMediaItem?.localConfiguration?.uri?.toString(),
             youtubePlaylistErrorMessage = state.youtubePlaylistErrorMessage,
             onRetryYoutubePlaylist = { onAction(PlayerAction.RetryYoutubePlaylistLoad) },
         )

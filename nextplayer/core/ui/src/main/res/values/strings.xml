@@ -77,6 +77,8 @@
     <string name="title">Title</string>
     <string name="title_activity_player">Next Player Activity</string>
     <string name="unknown_error">An unknown error has occurred</string>
+    <string name="copy_error_details">Copy details</string>
+    <string name="copied_error_details">Error details copied</string>
     <string name="playback">Playback</string>
     <string name="interface_name">Interface</string>
     <string name="a_z">A-Z</string>

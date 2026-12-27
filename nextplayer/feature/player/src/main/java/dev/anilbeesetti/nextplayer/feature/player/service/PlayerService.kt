@@ -4,6 +4,8 @@ import android.app.PendingIntent
 import android.content.ContentResolver
 import android.content.Intent
 import android.hardware.display.DisplayManager
+import android.media.MediaCodec
+import android.media.MediaDrmException
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Bundle
@@ -36,6 +38,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.drm.DrmSession
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -108,8 +111,10 @@ import dev.anilbeesetti.nextplayer.feature.player.model.ActiveStreamInfo
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderTrackType
 import dev.anilbeesetti.nextplayer.feature.player.model.playerMode
+import dev.anilbeesetti.nextplayer.feature.player.ui.PlaybackErrorDiagnostics
 import dev.anilbeesetti.nextplayer.feature.player.utils.hasApiPosition
 import dev.anilbeesetti.nextplayer.feature.player.utils.isExplicitPlaylistItem
+import dev.anilbeesetti.nextplayer.feature.player.utils.streamPlaybackSpec
 import dev.anilbeesetti.nextplayer.feature.player.utils.withRestoredStreamConfiguration
 import dev.anilbeesetti.nextplayer.feature.player.youtube.ResolvedYoutubePlayback
 import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeErrorMapper
@@ -443,7 +448,10 @@ class PlayerService : MediaSessionService() {
         override fun onTracksChanged(tracks: Tracks) {
             super.onTracksChanged(tracks)
             serviceScope.launch {
-                mediaSession?.player?.currentTracks?.let(block = ::handleUnsupportedTracks)
+                val activePlayer = mediaSession?.player ?: return@launch
+                if (activePlayer.playerError == null) {
+                    activePlayer.currentTracks.let(block = ::handleUnsupportedTracks)
+                }
             }
             if (!isMediaItemReady && tracks.groups.isNotEmpty()) {
                 isMediaItemReady = true
@@ -549,6 +557,13 @@ class PlayerService : MediaSessionService() {
         override fun onPlayerError(error: PlaybackException) {
             val player = mediaSession?.player
             val item = player?.currentMediaItem
+            Logger.logError(
+                tag = DECODER_LOG_TAG,
+                message = PlaybackErrorDiagnostics.formatLogMessage(
+                    error = error,
+                    mediaUri = item?.localConfiguration?.uri?.toString(),
+                ),
+            )
             if (player != null &&
                 item != null &&
                 YoutubeUrlParser.isYoutubeUrl(item.mediaId) &&
@@ -622,7 +637,15 @@ class PlayerService : MediaSessionService() {
                     it.message?.contains(FFMPEG_HDR_REJECTION_MESSAGE) == true
                 }
             if (rejectedFfmpegReader && !hwPlusHdrRejected) ffmpegReaderFailed = true
-            if (trackType == null) {
+            val skipDrmFfmpegFallback = trackType != null &&
+                item != null &&
+                error.isDecoderFailure &&
+                item.blocksFfmpegFallbackForDrm(
+                    trackType = trackType,
+                    error = error,
+                    tracks = player?.currentTracks,
+                )
+            if (trackType == null || skipDrmFfmpegFallback) {
                 decoderRecoveryManager.onNonDecoderError()
                 publishDecoderState()
                 return
@@ -1909,14 +1932,73 @@ class PlayerService : MediaSessionService() {
     }
 
     private fun handleUnsupportedTrack(tracks: Tracks, trackType: DecoderTrackType): Boolean {
+        val player = mediaSession?.player
+        if (player?.playerError != null) return false
+        val item = player?.currentMediaItem
         val mediaTrackType = trackType.mediaTrackType
         val groups = tracks.groups.filter { it.type == mediaTrackType }
         val hasTrack =
             groups.isNotEmpty() || trackSelector.unmappedTrackCount(trackType = mediaTrackType) > 0
         if (!hasTrack || groups.any { it.isSupported(true) }) return false
+        if (trackType == DecoderTrackType.AUDIO &&
+            item != null &&
+            item.blocksFfmpegFallbackForDrm(
+                trackType = trackType,
+                tracks = tracks,
+            )
+        ) {
+            return false
+        }
 
         handleDecoderFailure(trackType = trackType)
         return true
+    }
+
+    private fun MediaItem.blocksFfmpegFallbackForDrm(
+        trackType: DecoderTrackType,
+        error: PlaybackException? = null,
+        tracks: Tracks? = null,
+    ): Boolean {
+        val currentMode = when (trackType) {
+            DecoderTrackType.VIDEO -> videoDecoderBackend
+            DecoderTrackType.AUDIO -> mediaMetadata.audioDecoderMode ?: DecoderMode.AUTO
+        }
+        if (currentMode == DecoderMode.FFMPEG) return false
+        return hasDrmContext(
+            trackType = trackType,
+            error = error,
+            tracks = tracks,
+        )
+    }
+
+    private fun MediaItem.hasDrmContext(
+        trackType: DecoderTrackType,
+        error: PlaybackException? = null,
+        tracks: Tracks? = null,
+    ): Boolean {
+        if (localConfiguration?.drmConfiguration != null) return true
+        if (streamPlaybackSpec?.effectiveDrmScheme != null) return true
+        val playbackError = error as? ExoPlaybackException
+        if (playbackError?.rendererFormat?.cryptoType?.let { it != C.CRYPTO_TYPE_NONE } == true) {
+            return true
+        }
+        if (error != null &&
+            generateSequence<Throwable>(error) { it.cause }.take(16).any {
+                it is MediaDrmException ||
+                    it is MediaCodec.CryptoException ||
+                    it is DrmSession.DrmSessionException
+            }
+        ) {
+            return true
+        }
+        val mediaTrackType = trackType.mediaTrackType
+        return tracks?.groups?.any { group ->
+            group.type == mediaTrackType &&
+                (0 until group.length).any { index ->
+                    group.getTrackFormat(index).cryptoType != C.CRYPTO_TYPE_NONE ||
+                        group.getTrackSupport(index) == C.FORMAT_UNSUPPORTED_DRM
+                }
+        } == true
     }
 
     private fun handleDecoderFailure(
@@ -2011,14 +2093,14 @@ class PlayerService : MediaSessionService() {
                 mode = mode.systemDecoderMode,
             )
         }
-        if (player != null && updatedItem != null) {
+        if (player != null && mediaItem != null && updatedItem != null) {
             if (shouldReloadSource) {
                 reloadSource(
                     item = updatedItem,
                     positionOverrideMs = capturedPositionMs,
                 )
                 if (restartPlayer) player.prepare()
-            } else if (updatedItem != mediaItem) {
+            } else if (!updatedItem.matchesDecoderConfig(mediaItem)) {
                 player.replaceMediaItem(
                     player.currentMediaItemIndex,
                     updatedItem,
@@ -2027,6 +2109,12 @@ class PlayerService : MediaSessionService() {
         }
         publishDecoderState()
     }
+
+    private fun MediaItem.matchesDecoderConfig(other: MediaItem): Boolean = this == other &&
+        mediaMetadata.videoDecoderMode == other.mediaMetadata.videoDecoderMode &&
+        mediaMetadata.audioDecoderMode == other.mediaMetadata.audioDecoderMode &&
+        mediaMetadata.ffmpegExtraction == other.mediaMetadata.ffmpegExtraction &&
+        mediaMetadata.forceFfmpegExtraction == other.mediaMetadata.forceFfmpegExtraction
 
     private fun resolveFallbackPositionMs(player: Player, item: MediaItem): Long {
         val current = player.currentPosition.takeIf { it > 0L }

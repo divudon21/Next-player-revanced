@@ -25,6 +25,7 @@ import dev.anilbeesetti.nextplayer.feature.player.utils.clearKeyPayloadJson
 import dev.anilbeesetti.nextplayer.feature.player.utils.toMediaQueue
 import dev.anilbeesetti.nextplayer.feature.player.utils.withRestoredStreamConfiguration
 import java.util.UUID
+import okhttp3.Protocol
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
@@ -45,6 +46,14 @@ import org.robolectric.annotation.Config
 )
 @UnstableApi
 class StreamHttpClientFactoryTest {
+
+    @Test
+    fun baseClientUsesHttp11ProtocolByDefault() {
+        assertEquals(
+            listOf(Protocol.HTTP_1_1),
+            StreamHttpClientFactory.configuredProtocols(),
+        )
+    }
 
     @Test
     fun okHttpSourceSendsSingleUserAgentAndPersistsSetCookieAcrossRedirectsAndRequests() {
@@ -107,6 +116,10 @@ class StreamHttpClientFactoryTest {
             assertEquals(
                 listOf("plaYtv/7.1.3"),
                 hop1.headers.values("User-Agent"),
+            )
+            assertEquals(
+                "http/1.1",
+                hop1.requestLine.substringAfterLast(' ').lowercase(),
             )
             assertEquals(
                 "https://www.jiotv.com/",
