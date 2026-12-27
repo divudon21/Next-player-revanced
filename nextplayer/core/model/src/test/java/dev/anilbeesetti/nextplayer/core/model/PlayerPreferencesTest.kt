@@ -22,6 +22,18 @@ class PlayerPreferencesTest {
     }
 
     @Test
+    fun `liquid glass defaults to off and survives serialization`() {
+        val defaults = Json.decodeFromString<PlayerPreferences>(string = "{}")
+        val enabled = Json.decodeFromString<PlayerPreferences>(
+            string = """{"liquidGlass":true}""",
+        )
+
+        assertFalse(defaults.liquidGlass)
+        assertTrue(enabled.liquidGlass)
+        assertFalse(Json.decodeFromString<PlayerPreferences>(string = "{}").liquidGlass)
+    }
+
+    @Test
     fun `tunneled playback survives serialization`() {
         val preferences = PlayerPreferences(enableTunneledPlayback = true)
         val restored = Json.decodeFromString<PlayerPreferences>(

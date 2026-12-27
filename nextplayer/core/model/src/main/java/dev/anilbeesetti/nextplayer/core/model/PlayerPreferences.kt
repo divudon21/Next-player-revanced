@@ -44,6 +44,7 @@ data class PlayerPreferences(
     val hidePlayerButtonsBackground: Boolean = false,
     val useMaterialYouControls: Boolean = false,
     val useMaterial3ExpressiveControls: Boolean = false,
+    val liquidGlass: Boolean = false,
     val showRemainingTime: Boolean = false,
     val topControlButtons: List<PlayerControlButton> = PlayerControlLayout.DEFAULT_TOP_BUTTONS,
     val middleControlButtons: List<PlayerControlButton> =

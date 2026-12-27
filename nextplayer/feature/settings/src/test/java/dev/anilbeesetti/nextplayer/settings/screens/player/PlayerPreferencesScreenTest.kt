@@ -440,4 +440,43 @@ class PlayerPreferencesScreenTest {
             dispatchedEvents,
         )
     }
+
+    @Test
+    fun liquidGlassSwitchDefaultsOffAndDispatchesToggle() {
+        var state by mutableStateOf(PlayerPreferencesUiState())
+        val dispatchedEvents = mutableListOf<PlayerPreferencesUiEvent>()
+
+        composeRule.setContent {
+            NextPlayerTheme {
+                PlayerPreferencesScreenContent(
+                    state = state,
+                    isShizukuInstalled = false,
+                    onAction = { event ->
+                        dispatchedEvents += event
+                        if (event == PlayerPreferencesUiEvent.ToggleLiquidGlass) {
+                            state = state.copy(
+                                preferences = state.preferences.copy(
+                                    liquidGlass = !state.preferences.liquidGlass,
+                                ),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+
+        val liquidGlassTitle = composeRule.activity.getString(R.string.liquid_glass)
+        val liquidGlassNode = composeRule.onNodeWithText(liquidGlassTitle).performScrollTo()
+
+        liquidGlassNode.assertIsDisplayed().assertIsOff()
+
+        liquidGlassNode.performClick()
+        composeRule.waitForIdle()
+
+        liquidGlassNode.assertIsOn()
+        assertEquals(
+            listOf(PlayerPreferencesUiEvent.ToggleLiquidGlass),
+            dispatchedEvents,
+        )
+    }
 }

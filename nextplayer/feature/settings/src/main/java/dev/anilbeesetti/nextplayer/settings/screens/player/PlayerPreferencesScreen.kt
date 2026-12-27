@@ -226,6 +226,13 @@ internal fun PlayerPreferencesScreenContent(
                         onAction(PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls)
                     },
                 )
+                PreferenceSwitch(
+                    title = stringResource(id = R.string.liquid_glass),
+                    description = stringResource(id = R.string.liquid_glass_description),
+                    icon = NextIcons.LiquidGlass,
+                    isChecked = state.preferences.liquidGlass,
+                    onClick = { onAction(PlayerPreferencesUiEvent.ToggleLiquidGlass) },
+                )
                 val controlLayout = remember(
                     state.preferences.topControlButtons,
                     state.preferences.middleControlButtons,

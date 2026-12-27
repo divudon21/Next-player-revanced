@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButtonDefaults
@@ -38,6 +39,8 @@ import dev.anilbeesetti.nextplayer.core.common.extensions.isTelevision
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 import dev.anilbeesetti.nextplayer.core.ui.components.tvFocusRing
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.LocalLiquidGlassControls
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.liquidGlassControl
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -103,6 +106,8 @@ fun PlayerButton(
     } else {
         CircleShape
     }
+    val liquidGlass = LocalLiquidGlassControls.current
+    val glassShape = buttonShape as? CornerBasedShape
 
     val resolvedContainerColor: Color
     val resolvedContentColor: Color
@@ -152,6 +157,12 @@ fun PlayerButton(
         resolvedContentColor = if (enabled) colors.contentColor else colors.disabledContentColor
     }
 
+    val contentColor = if (liquidGlass && glassShape != null) {
+        if (enabled) Color.White else Color.White.copy(alpha = 0.38f)
+    } else {
+        resolvedContentColor
+    }
+
     val rippleConfiguration = if (controlsStyle != PlayerControlsStyle.NORMAL) {
         LocalRippleConfiguration.current
     } else {
@@ -167,7 +178,7 @@ fun PlayerButton(
     }
 
     CompositionLocalProvider(
-        LocalContentColor provides resolvedContentColor,
+        LocalContentColor provides contentColor,
         LocalRippleConfiguration provides rippleConfiguration,
     ) {
         Box(
@@ -178,8 +189,15 @@ fun PlayerButton(
                         minHeight = 40.dp,
                     )
                 }
-                .clip(shape = buttonShape)
-                .background(color = resolvedContainerColor)
+                .then(
+                    if (liquidGlass && glassShape != null) {
+                        Modifier.liquidGlassControl(shape = glassShape)
+                    } else {
+                        Modifier
+                            .clip(shape = buttonShape)
+                            .background(color = resolvedContainerColor)
+                    },
+                )
                 .clickable(
                     interactionSource = interactionSource,
                     enabled = enabled,
