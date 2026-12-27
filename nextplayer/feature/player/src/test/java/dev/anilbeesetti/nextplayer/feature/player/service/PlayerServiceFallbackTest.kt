@@ -44,6 +44,7 @@ import dev.anilbeesetti.nextplayer.feature.player.hdr.ProbedStreamInfo
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderRecoveryStatus
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderTrackType
+import dev.anilbeesetti.nextplayer.feature.player.utils.buildStreamMediaItem
 import java.io.EOFException
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -724,6 +725,129 @@ class PlayerServiceFallbackTest {
                 afterReloadDelay,
             )
         }
+
+    @Test
+    fun drmDecoderFailureOnHardwareDoesNotFallbackToFfmpeg() = withSession { service, player ->
+        val clearKeyUrl = "https://cdn.example.com/live/channel.mpd" +
+            "|drmScheme=clearkey" +
+            "&drmLicense=00112233445566778899aabbccddeeff:ffeeddccbbaa99887766554433221100"
+        val item = buildStreamMediaItem(rawUri = clearKeyUrl)
+        player.setMediaItem(item)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        playbackListener(service).onPlayerError(
+            ExoPlaybackException.createForRenderer(
+                IllegalStateException("MediaCodec failed"),
+                "MediaCodecVideoRenderer",
+                0,
+                Format.Builder()
+                    .setSampleMimeType(MimeTypes.VIDEO_H264)
+                    .setCryptoType(C.CRYPTO_TYPE_FRAMEWORK)
+                    .build(),
+                C.FORMAT_HANDLED,
+                null,
+                false,
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+            ),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(
+            null,
+            player.currentMediaItem?.mediaMetadata?.videoDecoderMode,
+        )
+        assertEquals(
+            DecoderRecoveryStatus.NONE,
+            recoveryManager(service).state.status,
+        )
+    }
+
+    @Test
+    fun drmStreamManuallySetToFfmpegStillRecoversToHardware() = withSession { service, player ->
+        val clearKeyUrl = "https://cdn.example.com/live/channel.mpd" +
+            "|drmScheme=clearkey" +
+            "&drmLicense=00112233445566778899aabbccddeeff:ffeeddccbbaa99887766554433221100"
+        val item = buildStreamMediaItem(rawUri = clearKeyUrl)
+            .copy(videoDecoderMode = DecoderMode.FFMPEG)
+        player.setMediaItem(item)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        playbackListener(service).onPlayerError(
+            ExoPlaybackException.createForRenderer(
+                IllegalStateException("FFmpeg rejects DRM"),
+                "FfmpegVideoRenderer",
+                0,
+                Format.Builder()
+                    .setSampleMimeType(MimeTypes.VIDEO_H264)
+                    .setCryptoType(C.CRYPTO_TYPE_FRAMEWORK)
+                    .build(),
+                C.FORMAT_UNSUPPORTED_DRM,
+                null,
+                false,
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+            ),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(
+            DecoderMode.HARDWARE,
+            player.currentMediaItem?.mediaMetadata?.videoDecoderMode,
+        )
+    }
+
+    @Test
+    fun drmEncryptedUnsupportedAudioDoesNotSwitchToFfmpeg() = withSession { service, player ->
+        val clearKeyUrl = "https://cdn.example.com/live/channel.mpd" +
+            "|drmScheme=clearkey" +
+            "&drmLicense=00112233445566778899aabbccddeeff:ffeeddccbbaa99887766554433221100"
+        player.setMediaItem(buildStreamMediaItem(rawUri = clearKeyUrl))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val supportedVideo = Tracks.Group(
+            TrackGroup(
+                Format.Builder()
+                    .setSampleMimeType(MimeTypes.VIDEO_H264)
+                    .setCryptoType(C.CRYPTO_TYPE_FRAMEWORK)
+                    .build(),
+            ),
+            false,
+            intArrayOf(C.FORMAT_HANDLED),
+            booleanArrayOf(true),
+        )
+        val unsupportedAudio = Tracks.Group(
+            TrackGroup(
+                Format.Builder()
+                    .setSampleMimeType(MimeTypes.AUDIO_E_AC3)
+                    .setCryptoType(C.CRYPTO_TYPE_FRAMEWORK)
+                    .build(),
+            ),
+            false,
+            intArrayOf(C.FORMAT_UNSUPPORTED_SUBTYPE),
+            booleanArrayOf(false),
+        )
+        PlayerService::class.java
+            .getDeclaredMethod(
+                "handleUnsupportedTracks",
+                Tracks::class.java,
+            )
+            .apply { isAccessible = true }
+            .invoke(
+                service,
+                Tracks(
+                    listOf(
+                        supportedVideo,
+                        unsupportedAudio,
+                    ),
+                ),
+            )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertNullAudioMode(checkNotNull(player.currentMediaItem))
+        assertEquals(
+            DecoderRecoveryStatus.NONE,
+            recoveryManager(service).state.status,
+        )
+    }
 
     private fun assertNullAudioMode(item: MediaItem) {
         assertEquals(

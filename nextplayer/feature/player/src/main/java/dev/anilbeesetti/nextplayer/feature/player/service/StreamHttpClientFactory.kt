@@ -15,6 +15,7 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Response
 
 internal class SessionCookieJar : CookieJar {
@@ -97,6 +98,7 @@ internal object StreamHttpClientFactory {
 
     private val baseClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .protocols(listOf(Protocol.HTTP_1_1))
             .followRedirects(true)
             .followSslRedirects(true)
             .connectTimeout(
@@ -109,6 +111,8 @@ internal object StreamHttpClientFactory {
             )
             .build()
     }
+
+    internal fun configuredProtocols(): List<Protocol> = baseClient.protocols
 
     fun createHttpClient(cookieJar: SessionCookieJar = SessionCookieJar()): OkHttpClient =
         baseClient.newBuilder()
