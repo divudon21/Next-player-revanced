@@ -69,7 +69,7 @@ fun Modifier.drawPlainBackdrop(
     onDrawBackdrop: DrawScope.(drawBackdrop: DrawScope.() -> Unit) -> Unit = DefaultOnDrawBackdrop,
     onDrawSurface: (DrawScope.() -> Unit)? = null,
     onDrawFront: (DrawScope.() -> Unit)? = null,
-    // Capture at a lower resolution to reduce effect cost; scale pixel-sized effects by the same factor.
+    // Capture at a lower resolution to reduce effect cost; scale pixel-sized effects to match.
     backdropScale: Float = 1f,
     // Reuse the last capture while the surface moves during a transition.
     frozen: () -> Boolean = NeverFrozen,
@@ -118,7 +118,7 @@ fun Modifier.drawBackdrop(
     onDrawBackdrop: DrawScope.(drawBackdrop: DrawScope.() -> Unit) -> Unit = DefaultOnDrawBackdrop,
     onDrawSurface: (DrawScope.() -> Unit)? = null,
     onDrawFront: (DrawScope.() -> Unit)? = null,
-    // Capture at a lower resolution to reduce effect cost; scale pixel-sized effects by the same factor.
+    // Capture at a lower resolution to reduce effect cost; scale pixel-sized effects to match.
     backdropScale: Float = 1f,
     // Reuse the last capture while the surface moves during a transition.
     frozen: () -> Boolean = NeverFrozen,
@@ -344,10 +344,10 @@ private class DrawBackdropNode(
         pool.clear()
     }
 
-    // Auto avoids an extra offscreen pass for opaque surfaces; Compose still uses one when alpha requires it.
+    // Auto avoids an extra offscreen pass for opaque surfaces; Compose adds one if alpha needs it.
     private val layoutLayerBlock: GraphicsLayerScope.() -> Unit = {
         clip = true
-        // The pooled sampler already clips to its shape; path clipping adds a per-frame CPU mask upload.
+        // The pooled sampler already clips to its shape; path clipping adds a CPU mask upload.
         shape = if ((backdrop as? LayerBackdrop)?.masksSamplers == true) {
             androidx.compose.ui.graphics.RectangleShape
         } else {
@@ -363,7 +363,7 @@ private class DrawBackdropNode(
 
     private var padding by mutableFloatStateOf(0f)
 
-    // Re-record after element/effect changes; otherwise reuse until source content or geometry changes.
+    // Re-record after element/effect changes; else reuse until content or geometry changes.
     internal var surfaceDirty = true
 
     private var recordedBackdropVersion: Int? = null
@@ -382,7 +382,7 @@ private class DrawBackdropNode(
         }
     }
 
-    // LayerBackdrop content redraws live through its RenderNode reference; geometry changes invalidate it.
+    // LayerBackdrop content redraws live via its RenderNode; geometry changes invalidate it.
     private fun currentBackdropVersion(): Int? = (backdrop as? LayerBackdrop)?.geometryVersion
 
     /** True if [rect] falls entirely inside a region [backdrop] declared static
@@ -527,7 +527,7 @@ private class DrawBackdropNode(
                 offset != recordedBackdropOffset ||
                 recordSize != recordedBackdropSize
             val versionChanged = version == null || version != recordedBackdropVersion
-            // Reuse when this capture is fully inside a static region, so the version bump came from elsewhere.
+            // Reuse when this capture sits inside a static region, so the bump came elsewhere.
             val versionChangeIsElsewhere = versionChanged && !geometryChanged &&
                 offset != null && isFullyStatic(
                     Rect(

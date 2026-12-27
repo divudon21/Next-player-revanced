@@ -125,7 +125,8 @@ internal class HighlightNode(var shapeProvider: ShapeProvider, var highlight: ()
 
             highlightLayer.alpha = highlight.alpha
             highlightLayer.blendMode = highlight.style.blendMode
-            // Re-record the offscreen rim only when its inputs change; alpha is composited separately.
+            // Re-record the offscreen rim only when its inputs change; alpha is composited
+            // separately.
             val prev = recordedHighlight
             if (prev == null || prev.width != highlight.width ||
                 prev.blurRadius != highlight.blurRadius || prev.style != highlight.style ||

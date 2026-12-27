@@ -79,13 +79,13 @@ float circleMap(float x) {
 half4 main(float2 coord) {
     float2 centeredCoord = (coord + offset) - halfSize;
     float radius = radiusAt(coord, cornerRadii);
-    
+
     float sd = sdRoundedRect(centeredCoord, halfSize, radius);
     if (-sd >= refractionHeight) {
         return content.eval(coord);
     }
     sd = min(sd, 0.0);
-    
+
     float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;
     float gradRadius = min(radius * 1.5, minHalf);
     float2 gradBase = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
@@ -106,9 +106,9 @@ internal const val MultiRefractionMaxShapes = 8
  * [RoundedRectRefractionShaderString] for up to [MultiRefractionMaxShapes] rounded rects in ONE
  * pass over the shared glass pool, so each bar surface no longer needs its own offscreen layer
  * plus its own lens pass. Same per-pixel math as the single-shape shader; `lens` packs
- * (refractionHeight, refractionAmount (negative = inward), depthEffect, legibility). Legibility pulls
- * only what would fight a label towards the glass: bright content on dark glass (positive), dark
- * content on light glass (negative); colour in between passes through untouched.
+ * (refractionHeight, refractionAmount (negative = inward), depthEffect, legibility). Legibility
+ * pulls only what would fight a label towards the glass: bright content on dark glass (positive),
+ * dark content on light glass (negative); colour in between passes through untouched.
  */
 @Language("AGSL")
 internal val MultiRefractionShaderString = """
@@ -183,13 +183,13 @@ float circleMap(float x) {
 half4 main(float2 coord) {
     float2 centeredCoord = (coord + offset) - halfSize;
     float radius = radiusAt(coord, cornerRadii);
-    
+
     float sd = sdRoundedRect(centeredCoord, halfSize, radius);
     if (-sd >= refractionHeight) {
         return content.eval(coord);
     }
     sd = min(sd, 0.0);
-    
+
     float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;
     float gradRadius = min(radius * 1.5, minHalf);
     float2 gradBase = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
@@ -200,9 +200,10 @@ half4 main(float2 coord) {
         grad = gradBase;
     }
     float2 refractedCoord = coord + d * grad;
-    float dispersionIntensity = chromaticAberration * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
+    float dispersionIntensity = chromaticAberration *
+        ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
     float2 dispersedCoord = d * grad * dispersionIntensity;
-    
+
     half4 refr = content.eval(refractedCoord);
     half4 refrRed = content.eval(refractedCoord + dispersedCoord);
     half4 refrBlue = content.eval(refractedCoord - dispersedCoord);
@@ -225,7 +226,7 @@ $RoundedRectSDF
 half4 main(float2 coord) {
     float2 centeredCoord = coord - halfSize;
     float radius = radiusAt(coord, cornerRadii);
-    
+
     float gradRadius = min(radius * 1.5, minHalf);
     float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
     float d = dot(grad, lightDir);
@@ -248,7 +249,7 @@ $RoundedRectSDF
 half4 main(float2 coord) {
     float2 centeredCoord = coord - halfSize;
     float radius = radiusAt(coord, cornerRadii);
-    
+
     float gradRadius = min(radius * 1.5, minHalf);
     float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
     float d = dot(grad, lightDir);
