@@ -29,6 +29,7 @@ fun BackdropEffectScope.lens(
         to = 1.0,
     ) chromaticAberrationAmount: Float =
         if (chromaticAberration) 1f else 0f,
+    @FloatRange(from = 0.0) saturation: Float = 1f,
 ) {
     if (!isRuntimeShaderSupported()) return
     if (refractionHeight <= 0f || refractionAmount <= 0f) return
@@ -103,6 +104,10 @@ fun BackdropEffectScope.lens(
                                 "refractionAmount",
                                 -refractionAmount,
                             )
+                            setFloatUniform(
+                                "saturation",
+                                saturation,
+                            )
                         }
                     }
 
@@ -136,6 +141,10 @@ fun BackdropEffectScope.lens(
                             setFloatUniform(
                                 "refractionAmount",
                                 -refractionAmount,
+                            )
+                            setFloatUniform(
+                                "saturation",
+                                saturation,
                             )
                         }
                     }
@@ -187,6 +196,10 @@ fun BackdropEffectScope.lens(
                             setIntUniform(
                                 "circleMapMode",
                                 if (fastCircleMap) 1 else 0,
+                            )
+                            setFloatUniform(
+                                "saturation",
+                                saturation,
                             )
                             if (dispersion > 0f) {
                                 setFloatUniform(

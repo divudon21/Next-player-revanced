@@ -303,7 +303,7 @@ private fun Material3ExpressiveSlider(
                         )
                     } else {
                         val wavelengthPx = 28.dp.toPx()
-                        val stepPx = 2.dp.toPx()
+                        val stepPx = 3.dp.toPx()
                         val taperPx = 8.dp.toPx()
                         val frequency = TWO_PI / wavelengthPx
                         val strokeWidthPx = 4.5.dp.toPx()

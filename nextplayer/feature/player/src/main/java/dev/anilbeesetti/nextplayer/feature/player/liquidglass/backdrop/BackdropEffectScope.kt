@@ -50,10 +50,8 @@ internal abstract class BackdropEffectScopeImpl :
     override var compositeColorFilter: ColorFilter? = null
     override var poolLens: PoolLens? = null
 
-    private val runtimeShaderCache = RuntimeShaderCacheImpl()
-
     override fun obtainRuntimeShader(key: String, string: String): RuntimeShader? =
-        runtimeShaderCache.obtainRuntimeShader(
+        SharedRuntimeShaderCache.obtainRuntimeShader(
             key,
             string,
         )
@@ -96,6 +94,5 @@ internal abstract class BackdropEffectScopeImpl :
         renderEffect = null
         compositeColorFilter = null
         poolLens = null
-        runtimeShaderCache.clear()
     }
 }

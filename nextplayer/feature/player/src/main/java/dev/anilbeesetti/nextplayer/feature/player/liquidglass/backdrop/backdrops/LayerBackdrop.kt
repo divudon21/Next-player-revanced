@@ -70,6 +70,23 @@ class LayerBackdrop internal constructor(
         contentVersion++
     }
 
+    internal var externalDraw: (DrawScope.() -> Unit)? = null
+
+    internal var externalContentVersion: Int = 0
+        private set
+
+    internal var fullScreenRecordCount: Int = 0
+        private set
+
+    internal fun markFullScreenRecorded() {
+        fullScreenRecordCount++
+    }
+
+    internal fun invalidateExternalContent() {
+        externalContentVersion++
+        onSamplersPresenceChanged?.invoke()
+    }
+
     internal var geometryVersion: Int = 0
         private set
 

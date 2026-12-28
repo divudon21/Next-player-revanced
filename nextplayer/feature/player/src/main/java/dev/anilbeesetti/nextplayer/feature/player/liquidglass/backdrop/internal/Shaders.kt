@@ -51,6 +51,17 @@ float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
 }"""
 
 @Language("AGSL")
+private const val ApplySaturation = """
+half4 applySaturation(half4 c, float saturation) {
+    if (saturation == 1.0) return c;
+    half lum = dot(c.rgb, half3(0.213, 0.715, 0.072));
+    return half4(
+        clamp(mix(half3(lum), c.rgb, half(saturation)), half3(0.0), half3(c.a)),
+        c.a
+    );
+}"""
+
+@Language("AGSL")
 internal const val RoundedRectRefractionShaderString = """
 uniform shader content;
 
@@ -62,8 +73,10 @@ uniform float refractionHeight;
 uniform float refractionAmount;
 uniform float depthEffect;
 uniform int circleMapMode;
+uniform float saturation;
 
 $RoundedRectSDF
+$ApplySaturation
 
 float circleMap(float x) {
     if (circleMapMode == 1) {
@@ -78,7 +91,7 @@ half4 main(float2 coord) {
 
     float sd = sdRoundedRect(centeredCoord, halfSize, radius);
     if (-sd >= refractionHeight) {
-        return content.eval(coord);
+        return applySaturation(content.eval(coord), saturation);
     }
     sd = min(sd, 0.0);
 
@@ -92,7 +105,7 @@ half4 main(float2 coord) {
         grad = gradBase;
     }
     float2 refractedCoord = coord + d * grad;
-    return content.eval(refractedCoord);
+    return applySaturation(content.eval(refractedCoord), saturation);
 }"""
 
 @Language("AGSL")
@@ -105,8 +118,10 @@ uniform float2 offset;
 uniform float4 cornerRadii;
 uniform float refractionHeight;
 uniform float refractionAmount;
+uniform float saturation;
 
 $RoundedRectSDF
+$ApplySaturation
 
 half4 main(float2 coord) {
     float2 centeredCoord = (coord + offset) - halfSize;
@@ -114,7 +129,7 @@ half4 main(float2 coord) {
 
     float sd = sdRoundedRect(centeredCoord, halfSize, radius);
     if (-sd >= refractionHeight) {
-        return content.eval(coord);
+        return applySaturation(content.eval(coord), saturation);
     }
     sd = min(sd, 0.0);
 
@@ -122,7 +137,7 @@ half4 main(float2 coord) {
     float d = (t * t) * refractionAmount;
     float gradRadius = min(radius * 1.5, minHalf);
     float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
-    return content.eval(coord + d * grad);
+    return applySaturation(content.eval(coord + d * grad), saturation);
 }"""
 
 @Language("AGSL")
@@ -135,22 +150,24 @@ uniform float cornerRadius;
 uniform float gradRadius;
 uniform float refractionHeight;
 uniform float refractionAmount;
+uniform float saturation;
 
 $RoundedRectSDF
+$ApplySaturation
 
 half4 main(float2 coord) {
     float2 centeredCoord = (coord + offset) - halfSize;
 
     float sd = sdRoundedRect(centeredCoord, halfSize, cornerRadius);
     if (-sd >= refractionHeight) {
-        return content.eval(coord);
+        return applySaturation(content.eval(coord), saturation);
     }
     sd = min(sd, 0.0);
 
     float t = 1.0 - -sd / refractionHeight;
     float d = (t * t) * refractionAmount;
     float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
-    return content.eval(coord + d * grad);
+    return applySaturation(content.eval(coord + d * grad), saturation);
 }"""
 
 internal const val MultiRefractionMaxShapes = 8
@@ -215,8 +232,10 @@ uniform float refractionAmount;
 uniform float depthEffect;
 uniform float chromaticAberration;
 uniform int circleMapMode;
+uniform float saturation;
 
 $RoundedRectSDF
+$ApplySaturation
 
 float circleMap(float x) {
     if (circleMapMode == 1) {
@@ -231,7 +250,7 @@ half4 main(float2 coord) {
 
     float sd = sdRoundedRect(centeredCoord, halfSize, radius);
     if (-sd >= refractionHeight) {
-        return content.eval(coord);
+        return applySaturation(content.eval(coord), saturation);
     }
     sd = min(sd, 0.0);
 
@@ -252,7 +271,7 @@ half4 main(float2 coord) {
     half4 refr = content.eval(refractedCoord);
     half4 refrRed = content.eval(refractedCoord + dispersedCoord);
     half4 refrBlue = content.eval(refractedCoord - dispersedCoord);
-    return half4(refrRed.r, refr.g, refrBlue.b, refr.a);
+    return applySaturation(half4(refrRed.r, refr.g, refrBlue.b, refr.a), saturation);
 }"""
 
 @Language("AGSL")

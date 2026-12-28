@@ -23,3 +23,20 @@ internal class RuntimeShaderCacheImpl : RuntimeShaderCache {
         runtimeShaders.clear()
     }
 }
+
+/**
+ * Process-wide cache for [android.graphics.RenderEffect.createRuntimeShaderEffect] shaders.
+ * Uniform values are snapshotted immediately into Skia's immutable image filter on the UI thread,
+ * so sharing the compiled [RuntimeShader] template across glass controls avoids JNI recompilation
+ * whenever control bars mount or unmount.
+ */
+internal object SharedRuntimeShaderCache : RuntimeShaderCache {
+
+    private val runtimeShaders = HashMap<String, RuntimeShader?>()
+
+    @Synchronized
+    override fun obtainRuntimeShader(key: String, string: String): RuntimeShader? {
+        if (key !in runtimeShaders) runtimeShaders[key] = RuntimeShader(string)
+        return runtimeShaders[key]
+    }
+}
