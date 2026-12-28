@@ -1251,7 +1251,9 @@ private fun PlayerControlsStyle.optionTitle(): String = stringResource(
 private fun PlayerControlsStyle.optionDescription(): String = stringResource(
     id = when (this) {
         PlayerControlsStyle.NORMAL -> R.string.player_appearance_default_description
+
         PlayerControlsStyle.MATERIAL_YOU -> R.string.material_you_controls_description
+
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE ->
             R.string.material_3_expressive_controls_description
     },
