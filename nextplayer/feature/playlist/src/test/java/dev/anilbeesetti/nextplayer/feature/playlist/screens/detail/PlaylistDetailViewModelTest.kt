@@ -2,6 +2,8 @@ package dev.anilbeesetti.nextplayer.feature.playlist.screens.detail
 
 import android.content.Context
 import android.net.Uri
+import androidx.core.net.toUri
+import com.sun.net.httpserver.HttpServer
 import dev.anilbeesetti.nextplayer.core.data.playlist.M3UParser
 import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakeMediaRepository
 import dev.anilbeesetti.nextplayer.core.domain.ObservePlaylistUseCase
@@ -11,6 +13,7 @@ import dev.anilbeesetti.nextplayer.core.model.PlaylistType
 import dev.anilbeesetti.nextplayer.core.ui.base.DataState
 import dev.anilbeesetti.nextplayer.feature.playlist.FakePlaylistRepository
 import dev.anilbeesetti.nextplayer.feature.playlist.FakeSystemService
+import java.net.InetSocketAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -119,23 +122,118 @@ class PlaylistDetailViewModelTest {
         assertTrue(systemService.toasts.isEmpty())
     }
 
-    private fun viewModel() = PlaylistDetailViewModel(
-        observePlaylist = ObservePlaylistUseCase(
+    @Test
+    fun playRefreshesExpiredRemotePlaylistBeforeStarting() = runTest(context = dispatcher) {
+        val freshUri =
+            "https://cdn.example/Star_Gold_Thrills/index.mpd?__hdnea__=st=1~exp=4102444800~hmac=fresh"
+        val staleUri =
+            "https://cdn.example/Star_Gold_Thrills/index.mpd?__hdnea__=st=1~exp=1000~hmac=stale"
+        val server = HttpServer.create(
+            InetSocketAddress(
+                "127.0.0.1",
+                0,
+            ),
+            0,
+        )
+        server.createContext("/jtv.m3u") { exchange ->
+            val body = buildString {
+                appendLine("#EXTM3U")
+                appendLine("#EXTINF:-1 tvg-name=\"Star Gold Thrills\",Star Gold Thrills")
+                appendLine(freshUri)
+            }.toByteArray()
+            exchange.sendResponseHeaders(
+                200,
+                body.size.toLong(),
+            )
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            repository.playlist.value = PlaylistRecord(
+                id = 7,
+                name = "Jio",
+                type = PlaylistType.M3U_URL,
+                source = "http://127.0.0.1:${server.address.port}/jtv.m3u",
+                items = listOf(
+                    PlaylistItemRecord(
+                        position = 0,
+                        uri = staleUri,
+                        title = "Star Gold Thrills",
+                    ),
+                ),
+                lastRefreshedAt = 0L,
+            )
+            val playedUris = mutableListOf<Uri>()
+            val viewModel = viewModel { _, uri -> playedUris += uri }
+            runCurrent()
+
+            viewModel.onAction(action = PlaylistDetailUiAction.OnPlay(startUri = staleUri.toUri()))
+            advanceUntilIdle()
+
+            assertEquals(
+                1,
+                repository.replacementCalls.size,
+            )
+            assertEquals(
+                freshUri,
+                playedUris.single().toString(),
+            )
+            assertFalse(viewModel.state.value.isRefreshing)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun playWithFreshRemoteTokensStartsWithoutRefreshing() = runTest(context = dispatcher) {
+        val freshUri =
+            "https://cdn.example/Star_Gold_Thrills/index.mpd?__hdnea__=st=1~exp=4102444800~hmac=fresh"
+        repository.playlist.value = PlaylistRecord(
+            id = 7,
+            name = "Jio",
+            type = PlaylistType.M3U_URL,
+            source = "http://127.0.0.1:1/unused.m3u",
+            items = listOf(
+                PlaylistItemRecord(
+                    position = 0,
+                    uri = freshUri,
+                    title = "Star Gold Thrills",
+                ),
+            ),
+            lastRefreshedAt = System.currentTimeMillis(),
+        )
+        val playedUris = mutableListOf<Uri>()
+        val viewModel = viewModel { _, uri -> playedUris += uri }
+        runCurrent()
+
+        viewModel.onAction(action = PlaylistDetailUiAction.OnPlay(startUri = freshUri.toUri()))
+        advanceUntilIdle()
+
+        assertTrue(repository.replacementCalls.isEmpty())
+        assertEquals(
+            freshUri,
+            playedUris.single().toString(),
+        )
+    }
+
+    private fun viewModel(playPlaylist: (Long, Uri) -> Unit = { _, _ -> }) =
+        PlaylistDetailViewModel(
+            observePlaylist = ObservePlaylistUseCase(
+                playlistRepository = repository,
+                mediaRepository = mediaRepository,
+            ),
             playlistRepository = repository,
-            mediaRepository = mediaRepository,
-        ),
-        playlistRepository = repository,
-        m3uParser = M3UParser(
-            context = context,
-            Dispatchers.Unconfined,
-        ),
-        systemService = systemService,
-        input = PlaylistDetailViewModel.Input(playlistId = 7),
-        output = PlaylistDetailViewModel.Output(
-            navigateUp = {},
-            playPlaylist = { _, _ -> },
-        ),
-    )
+            m3uParser = M3UParser(
+                context = context,
+                Dispatchers.Unconfined,
+            ),
+            systemService = systemService,
+            input = PlaylistDetailViewModel.Input(playlistId = 7),
+            output = PlaylistDetailViewModel.Output(
+                navigateUp = {},
+                playPlaylist = playPlaylist,
+            ),
+        )
 
     private fun linkedRecord(source: String?) = PlaylistRecord(
         id = 7,

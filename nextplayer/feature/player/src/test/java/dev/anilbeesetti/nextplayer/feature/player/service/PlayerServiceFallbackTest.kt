@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.ParserException
 import androidx.media3.common.PlaybackException
@@ -14,6 +15,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.LoadEventInfo
@@ -21,9 +23,12 @@ import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.session.MediaSession
 import coil3.ImageLoader
 import com.google.common.util.concurrent.ListenableFuture
+import com.sun.net.httpserver.HttpServer
 import dev.anilbeesetti.nextplayer.core.common.di.DiQualifiers
 import dev.anilbeesetti.nextplayer.core.data.models.VideoState
+import dev.anilbeesetti.nextplayer.core.data.playlist.M3UParser
 import dev.anilbeesetti.nextplayer.core.data.repository.MediaRepository
+import dev.anilbeesetti.nextplayer.core.data.repository.PlaylistRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakeMediaRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakePreferencesRepository
@@ -31,6 +36,12 @@ import dev.anilbeesetti.nextplayer.core.media.network.NetworkClientFactory
 import dev.anilbeesetti.nextplayer.core.media.network.NetworkConnectionResolver
 import dev.anilbeesetti.nextplayer.core.media.network.datasource.NetworkSessions
 import dev.anilbeesetti.nextplayer.core.media.network.datasource.NextDataSourceFactory
+import dev.anilbeesetti.nextplayer.core.model.M3UPlaylist
+import dev.anilbeesetti.nextplayer.core.model.M3UPlaylistItem
+import dev.anilbeesetti.nextplayer.core.model.PlaylistItemRecord
+import dev.anilbeesetti.nextplayer.core.model.PlaylistRecord
+import dev.anilbeesetti.nextplayer.core.model.PlaylistSummary
+import dev.anilbeesetti.nextplayer.core.model.PlaylistType
 import dev.anilbeesetti.nextplayer.core.model.Resume
 import dev.anilbeesetti.nextplayer.feature.player.extensions.audioDecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.extensions.audioDelayMilliseconds
@@ -45,12 +56,16 @@ import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderRecoveryStatus
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderTrackType
 import dev.anilbeesetti.nextplayer.feature.player.utils.buildStreamMediaItem
+import dev.anilbeesetti.nextplayer.feature.player.utils.withPlaylistId
 import java.io.EOFException
 import java.io.IOException
+import java.net.InetSocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -75,6 +90,7 @@ class PlayerServiceFallbackTest {
     private val preferences = FakePreferencesRepository()
     private val savedVideoStates = mutableMapOf<String, VideoState>()
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val playlistRepository = FakePlaylistRepository()
 
     @Before
     fun setUp() {
@@ -85,6 +101,13 @@ class PlayerServiceFallbackTest {
                         applicationScope
                     }
                     single<PreferencesRepository> { preferences }
+                    single<PlaylistRepository> { playlistRepository }
+                    single {
+                        M3UParser(
+                            context = RuntimeEnvironment.getApplication(),
+                            ioDispatcher = Dispatchers.Unconfined,
+                        )
+                    }
                     single<MediaRepository> {
                         object : MediaRepository by FakeMediaRepository() {
                             override suspend fun getVideoState(uri: String): VideoState? =
@@ -869,6 +892,87 @@ class PlayerServiceFallbackTest {
         return future.get()
     }
 
+    @Test
+    fun forbiddenPlaylistStreamRefreshesPlaylistAndReloadsQueue() = withSession { service, player ->
+        val staleUri =
+            "https://cdn.example/live/index.mpd?__hdnea__=st=1~exp=1000~hmac=stale"
+        val freshUri =
+            "https://cdn.example/live/index.mpd?__hdnea__=st=1~exp=4102444800~hmac=fresh"
+        val server = HttpServer.create(
+            InetSocketAddress(
+                "127.0.0.1",
+                0,
+            ),
+            0,
+        )
+        server.createContext("/jtv.m3u") { exchange ->
+            val body = buildString {
+                appendLine("#EXTM3U")
+                appendLine("#EXTINF:-1 tvg-name=\"Star Gold Thrills\",Star Gold Thrills")
+                appendLine(freshUri)
+            }.toByteArray()
+            exchange.sendResponseHeaders(
+                200,
+                body.size.toLong(),
+            )
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            playlistRepository.record = PlaylistRecord(
+                id = 7,
+                name = "Jio",
+                type = PlaylistType.M3U_URL,
+                source = "http://127.0.0.1:${server.address.port}/jtv.m3u",
+                items = listOf(
+                    PlaylistItemRecord(
+                        position = 0,
+                        uri = staleUri,
+                        title = "Star Gold Thrills",
+                    ),
+                ),
+                lastRefreshedAt = 0L,
+            )
+            val item = buildStreamMediaItem(
+                rawUri = staleUri,
+                mediaId = staleUri,
+                mediaMetadata = MediaMetadata.Builder()
+                    .setTitle("Star Gold Thrills")
+                    .build(),
+                isExplicitPlaylist = true,
+            ).withPlaylistId(7)
+            player.setMediaItem(item)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val httpError = HttpDataSource.InvalidResponseCodeException(
+                403,
+                "Forbidden",
+                null,
+                emptyMap(),
+                DataSpec(Uri.parse(staleUri)),
+                ByteArray(0),
+            )
+            playbackListener(service).onPlayerError(
+                ExoPlaybackException.createForSource(
+                    httpError,
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+                ),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(
+                freshUri,
+                player.currentMediaItem?.localConfiguration?.uri?.toString(),
+            )
+            assertEquals(
+                freshUri,
+                playlistRepository.record?.items?.single()?.uri,
+            )
+        } finally {
+            server.stop(0)
+        }
+    }
+
     private fun withSession(check: (PlayerService, Player) -> Unit) {
         val controller = Robolectric.buildService(PlayerService::class.java).create()
         val service = controller.get()
@@ -935,4 +1039,60 @@ class PlayerServiceFallbackTest {
         0L,
         0L,
     )
+}
+
+private class FakePlaylistRepository : PlaylistRepository {
+    var record: PlaylistRecord? = null
+
+    override fun observePlaylists(): Flow<List<PlaylistSummary>> = MutableStateFlow(emptyList())
+
+    override fun observePlaylist(playlistId: Long): Flow<PlaylistRecord?> = MutableStateFlow(record)
+
+    override suspend fun getPlaylist(playlistId: Long): PlaylistRecord? = record
+
+    override suspend fun create(name: String, videoUris: List<String>): Long = 0L
+
+    override suspend fun createM3U(
+        type: PlaylistType,
+        source: String,
+        playlist: M3UPlaylist,
+    ): Long = 0L
+
+    override suspend fun replaceM3UItems(playlistId: Long, items: List<M3UPlaylistItem>) {
+        record = record?.copy(
+            items = items.mapIndexed { index, item ->
+                PlaylistItemRecord(
+                    position = index,
+                    uri = item.uri,
+                    title = item.title,
+                    tvgLogo = item.tvgLogo,
+                    duration = item.duration,
+                    groupTitle = item.groupTitle,
+                )
+            },
+        )
+    }
+
+    override suspend fun updateM3UUrl(
+        playlistId: Long,
+        name: String,
+        source: String,
+        items: List<M3UPlaylistItem>,
+    ) = Unit
+
+    override suspend fun rename(playlistId: Long, name: String) = Unit
+
+    override suspend fun delete(playlistId: Long) = Unit
+
+    override suspend fun addVideos(playlistId: Long, videoUris: List<String>): Int = 0
+
+    override suspend fun removeVideo(playlistId: Long, videoUri: String) = Unit
+
+    override suspend fun replacePlaylistsOrder(orderedPlaylistIds: List<Long>) = Unit
+
+    override suspend fun replaceOrder(playlistId: Long, orderedUris: List<String>) = Unit
+
+    override suspend fun markVideoPlayed(playlistId: Long, videoUri: String) = Unit
+
+    override suspend fun countFilePlaylistsBySource(source: String): Int = 0
 }

@@ -51,6 +51,29 @@ class PlaylistPlaybackContractTest {
         assertNull(playlistRecord().toMediaQueue(selectedUri = "https://example.com/missing"))
     }
 
+    @Test
+    fun queueTagsItemsWithSourcePlaylistId() {
+        val queue = playlistRecord().toMediaQueue(
+            selectedUri = "https://example.com/one",
+            playlistId = 7,
+        )
+
+        assertEquals(
+            listOf(
+                7L,
+                7L,
+            ),
+            queue?.mediaItems?.map { it.playlistId },
+        )
+    }
+
+    @Test
+    fun queueLeavesPlaylistIdUnsetWithoutRequestedPlaylist() {
+        val queue = playlistRecord().toMediaQueue(selectedUri = "https://example.com/one")
+
+        assertNull(queue?.mediaItems?.first()?.playlistId)
+    }
+
     private fun playlistRecord() = PlaylistRecord(
         id = 7,
         name = "Channels",

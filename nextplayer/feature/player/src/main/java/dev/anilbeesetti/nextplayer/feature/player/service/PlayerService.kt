@@ -32,6 +32,7 @@ import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -62,12 +63,16 @@ import dev.anilbeesetti.nextplayer.core.common.extensions.getFilenameFromUri
 import dev.anilbeesetti.nextplayer.core.common.extensions.getLocalSubtitles
 import dev.anilbeesetti.nextplayer.core.common.extensions.getPath
 import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuAuthorization
+import dev.anilbeesetti.nextplayer.core.data.playlist.M3UParser
 import dev.anilbeesetti.nextplayer.core.data.repository.MediaRepository
+import dev.anilbeesetti.nextplayer.core.data.repository.PlaylistRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
 import dev.anilbeesetti.nextplayer.core.media.network.NetworkUri
 import dev.anilbeesetti.nextplayer.core.media.network.datasource.NextDataSourceFactory
 import dev.anilbeesetti.nextplayer.core.model.LoopMode
+import dev.anilbeesetti.nextplayer.core.model.M3UPlaylistUriMatcher
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
+import dev.anilbeesetti.nextplayer.core.model.PlaylistType
 import dev.anilbeesetti.nextplayer.core.model.Resume
 import dev.anilbeesetti.nextplayer.core.ui.R as coreUiR
 import dev.anilbeesetti.nextplayer.feature.player.PlayerActivity
@@ -114,7 +119,9 @@ import dev.anilbeesetti.nextplayer.feature.player.model.playerMode
 import dev.anilbeesetti.nextplayer.feature.player.ui.PlaybackErrorDiagnostics
 import dev.anilbeesetti.nextplayer.feature.player.utils.hasApiPosition
 import dev.anilbeesetti.nextplayer.feature.player.utils.isExplicitPlaylistItem
+import dev.anilbeesetti.nextplayer.feature.player.utils.playlistId
 import dev.anilbeesetti.nextplayer.feature.player.utils.streamPlaybackSpec
+import dev.anilbeesetti.nextplayer.feature.player.utils.toMediaQueue
 import dev.anilbeesetti.nextplayer.feature.player.utils.withRestoredStreamConfiguration
 import dev.anilbeesetti.nextplayer.feature.player.youtube.ResolvedYoutubePlayback
 import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeErrorMapper
@@ -163,6 +170,10 @@ class PlayerService : MediaSessionService() {
 
     private val mediaRepository: MediaRepository by inject()
 
+    private val playlistRepository: PlaylistRepository by inject()
+
+    private val m3uParser: M3UParser by inject()
+
     private val imageLoader: ImageLoader by inject()
 
     private val youtubeStreamRepository: YoutubeStreamRepository by lazy {
@@ -193,6 +204,7 @@ class PlayerService : MediaSessionService() {
     private var silentFallbackAttempted = false
     private var lastFailedLoadError: Pair<IOException, Uri>? = null
     private var youtubeExpiryRefreshAttemptedForMediaId: String? = null
+    private var playlistTokenRefreshAttemptedForMediaId: String? = null
     private val youtubeFailedVideoGroupIds = linkedSetOf<String>()
     private val youtubeHdrDisabledMediaIds = hashSetOf<String>()
 
@@ -538,6 +550,7 @@ class PlayerService : MediaSessionService() {
             if (playbackState == Player.STATE_READY) {
                 lastFailedLoadError = null
                 youtubeExpiryRefreshAttemptedForMediaId = null
+                playlistTokenRefreshAttemptedForMediaId = null
                 val triggeredFallback = player?.currentTracks?.let { tracks ->
                     maybeFallbackOnSilentContainerFailure(tracks)
                 } == true
@@ -585,6 +598,22 @@ class PlayerService : MediaSessionService() {
                 )
                 player.prepare()
                 return
+            }
+            if (player != null &&
+                item != null &&
+                playlistTokenRefreshAttemptedForMediaId != item.mediaId &&
+                error.isPlaylistAuthorizationFailure()
+            ) {
+                val playlistId = item.playlistId
+                if (playlistId != null) {
+                    playlistTokenRefreshAttemptedForMediaId = item.mediaId
+                    refreshPlaylistAndRetry(
+                        player = player,
+                        item = item,
+                        playlistId = playlistId,
+                    )
+                    return
+                }
             }
             val causes = generateSequence<Throwable>(error) { it.cause }.toList()
             val failedLoadUri = lastFailedLoadError?.let { (loadError, uri) ->
@@ -800,6 +829,7 @@ class PlayerService : MediaSessionService() {
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             cancelPendingMediaItems()
             playbackRequestGeneration++
+            playlistTokenRefreshAttemptedForMediaId = null
             val request = serviceScope.future {
                 val updatedMediaItems = withContext(Dispatchers.Default) {
                     updatedMediaItemsWithMetadata(mediaItems = mediaItems)
@@ -2116,6 +2146,74 @@ class PlayerService : MediaSessionService() {
         mediaMetadata.ffmpegExtraction == other.mediaMetadata.ffmpegExtraction &&
         mediaMetadata.forceFfmpegExtraction == other.mediaMetadata.forceFfmpegExtraction
 
+    private fun refreshPlaylistAndRetry(player: Player, item: MediaItem, playlistId: Long) {
+        val failedUri = item.localConfiguration?.uri?.toString() ?: item.mediaId
+        val failedMediaId = item.mediaId
+        val title = item.mediaMetadata.title?.toString()
+        val targetPositionMs = resolveFallbackPositionMs(
+            player = player,
+            item = item,
+        )
+        val resumePlayback = player.playWhenReady
+        serviceScope.launch {
+            val refreshedPlaylist = runCatching {
+                val playlist = playlistRepository.getPlaylist(playlistId) ?: return@runCatching null
+                if (playlist.type != PlaylistType.M3U_URL) return@runCatching null
+                val source = playlist.source
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: return@runCatching null
+                m3uParser.parseUrl(source).getOrThrow()
+            }.getOrNull()
+            val refreshedUri = refreshedPlaylist?.let { parsed ->
+                M3UPlaylistUriMatcher.findRefreshedUri(
+                    items = parsed.items,
+                    previousUri = failedUri,
+                    previousTitle = title,
+                )
+            }
+            if (refreshedPlaylist == null || refreshedUri == null || refreshedUri == failedUri) {
+                onPlaylistRefreshNotApplied()
+                return@launch
+            }
+            runCatching {
+                playlistRepository.replaceM3UItems(
+                    playlistId,
+                    refreshedPlaylist.items,
+                )
+            }
+            if (player.currentMediaItem?.mediaId != failedMediaId) return@launch
+            val queue = runCatching {
+                playlistRepository.getPlaylist(playlistId)
+                    ?.toMediaQueue(
+                        selectedUri = refreshedUri,
+                        playlistId = playlistId,
+                    )
+            }.getOrNull()
+            if (queue == null) {
+                onPlaylistRefreshNotApplied()
+                return@launch
+            }
+            if (player.playbackState != Player.STATE_IDLE) {
+                player.stop()
+            }
+            player.setMediaItems(
+                queue.mediaItems,
+                queue.startIndex,
+                targetPositionMs,
+            )
+            player.prepare()
+            if (resumePlayback) {
+                player.play()
+            }
+        }
+    }
+
+    private fun onPlaylistRefreshNotApplied() {
+        decoderRecoveryManager.onNonDecoderError()
+        publishDecoderState()
+    }
+
     private fun resolveFallbackPositionMs(player: Player, item: MediaItem): Long {
         val current = player.currentPosition.takeIf { it > 0L }
         if (current != null) return current
@@ -2328,6 +2426,11 @@ class PlayerService : MediaSessionService() {
         }
     }
 }
+
+internal fun PlaybackException.isPlaylistAuthorizationFailure(): Boolean =
+    generateSequence<Throwable>(this) { it.cause }
+        .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+        .any { it.responseCode == 401 || it.responseCode == 403 }
 
 internal val PlaybackException.isAudioSinkFailure: Boolean
     get() = when (errorCode) {

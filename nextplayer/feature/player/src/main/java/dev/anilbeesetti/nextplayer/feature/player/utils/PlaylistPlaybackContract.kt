@@ -12,9 +12,15 @@ object PlaylistPlaybackContract {
 }
 
 private const val EXPLICIT_PLAYLIST_KEY = "dev.anilbeesetti.nextplayer.extra.EXPLICIT_PLAYLIST"
+private const val REQUEST_PLAYLIST_ID_KEY = "dev.anilbeesetti.nextplayer.extra.REQUEST_PLAYLIST_ID"
 
 internal val MediaItem.isExplicitPlaylistItem: Boolean
     get() = requestMetadata.extras?.getBoolean(EXPLICIT_PLAYLIST_KEY) == true
+
+internal val MediaItem.playlistId: Long?
+    get() = requestMetadata.extras
+        ?.takeIf { it.containsKey(REQUEST_PLAYLIST_ID_KEY) }
+        ?.getLong(REQUEST_PLAYLIST_ID_KEY)
 
 internal fun MediaItem.asExplicitPlaylistItem(): MediaItem = buildUpon()
     .setRequestMetadata(
@@ -28,9 +34,24 @@ internal fun MediaItem.asExplicitPlaylistItem(): MediaItem = buildUpon()
         ).build(),
     ).build()
 
+internal fun MediaItem.withPlaylistId(playlistId: Long): MediaItem = buildUpon()
+    .setRequestMetadata(
+        requestMetadata.buildUpon().setExtras(
+            (requestMetadata.extras?.let(block = ::Bundle) ?: Bundle()).apply {
+                putLong(
+                    REQUEST_PLAYLIST_ID_KEY,
+                    playlistId,
+                )
+            },
+        ).build(),
+    ).build()
+
 internal data class PlaylistMediaQueue(val mediaItems: List<MediaItem>, val startIndex: Int)
 
-internal fun PlaylistRecord.toMediaQueue(selectedUri: String): PlaylistMediaQueue? {
+internal fun PlaylistRecord.toMediaQueue(
+    selectedUri: String,
+    playlistId: Long? = null,
+): PlaylistMediaQueue? {
     val startIndex = items.indexOfFirst { it.uri == selectedUri }
         .takeIf { it >= 0 }
         ?: return null
@@ -49,7 +70,9 @@ internal fun PlaylistRecord.toMediaQueue(selectedUri: String): PlaylistMediaQueu
                     )
                     .build(),
                 isExplicitPlaylist = true,
-            )
+            ).let { mediaItem ->
+                if (playlistId != null) mediaItem.withPlaylistId(playlistId) else mediaItem
+            }
         },
         startIndex = startIndex,
     )

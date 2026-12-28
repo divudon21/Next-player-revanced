@@ -514,7 +514,10 @@ class PlayerActivity : ComponentActivity() {
         val request = playerApi
         val savedQueue = playlistId
             ?.let { playlistRepository.getPlaylist(playlistId = it) }
-            ?.toMediaQueue(selectedUri = uri.toString())
+            ?.toMediaQueue(
+                selectedUri = uri.toString(),
+                playlistId = playlistId,
+            )
 
         if (playlistId != null) {
             val mediaItems = savedQueue?.mediaItems ?: listOf(

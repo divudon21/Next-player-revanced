@@ -9,15 +9,19 @@ import dev.anilbeesetti.nextplayer.core.data.playlist.M3UParser
 import dev.anilbeesetti.nextplayer.core.data.repository.PlaylistRepository
 import dev.anilbeesetti.nextplayer.core.domain.ObservePlaylistUseCase
 import dev.anilbeesetti.nextplayer.core.model.M3UPlaylist
+import dev.anilbeesetti.nextplayer.core.model.M3UPlaylistUriMatcher
 import dev.anilbeesetti.nextplayer.core.model.Playlist
 import dev.anilbeesetti.nextplayer.core.model.PlaylistItem
 import dev.anilbeesetti.nextplayer.core.model.PlaylistType
+import dev.anilbeesetti.nextplayer.core.model.shouldRefreshTokens
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.base.ActionState
 import dev.anilbeesetti.nextplayer.core.ui.base.DataState
 import dev.anilbeesetti.nextplayer.core.ui.base.MviViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +51,8 @@ class PlaylistDetailViewModel(
     override val state: StateFlow<PlaylistDetailUiState> = stateInternal.asStateFlow()
 
     private var refreshJob: Job? = null
+    private var autoRefreshJob: Deferred<M3UPlaylist?>? = null
+    private var lastAutoRefreshAttemptAt: Long = 0L
 
     init {
         viewModelScope.launch {
@@ -59,6 +65,7 @@ class PlaylistDetailViewModel(
                             playlist.items.size > 1,
                     )
                 }
+                autoRefreshIfNeeded(playlist = playlist)
             }
         }
     }
@@ -120,6 +127,50 @@ class PlaylistDetailViewModel(
     }
 
     private fun play(startUri: Uri) {
+        val playlist = currentPlaylist()
+        if (playlist == null ||
+            !playlist.shouldRefreshTokens(nowMillis = System.currentTimeMillis())
+        ) {
+            startPlayback(startUri)
+            return
+        }
+        viewModelScope.launch {
+            refreshJob?.join()
+            val nowMillis = System.currentTimeMillis()
+            val recentAutoRefresh = autoRefreshJob
+                ?.takeIf { nowMillis - lastAutoRefreshAttemptAt < AUTO_REFRESH_COOLDOWN_MILLIS }
+            val refreshed = recentAutoRefresh
+                ?.let { deferred -> runCatching { deferred.await() }.getOrNull() }
+                ?: refreshPlaylistSilently(playlist = currentPlaylist() ?: playlist)
+            val latestPlaylist = currentPlaylist() ?: playlist
+            val previousUri = startUri.toString()
+            val refreshedUri = refreshed?.let { parsed ->
+                M3UPlaylistUriMatcher.findRefreshedUri(
+                    items = parsed.items,
+                    previousUri = previousUri,
+                    previousPosition = latestPlaylist.items.indexOfFirst { it.uri == previousUri },
+                    previousTitle = latestPlaylist.items.firstOrNull {
+                        it.uri == previousUri
+                    }?.title,
+                )
+            }?.toUri() ?: startUri
+            startPlayback(refreshedUri)
+        }
+    }
+
+    private fun autoRefreshIfNeeded(playlist: Playlist?) {
+        if (playlist == null) return
+        val nowMillis = System.currentTimeMillis()
+        if (!playlist.shouldRefreshTokens(nowMillis = nowMillis)) return
+        if (autoRefreshJob?.isActive == true || refreshJob?.isActive == true) return
+        if (nowMillis - lastAutoRefreshAttemptAt < AUTO_REFRESH_COOLDOWN_MILLIS) return
+        lastAutoRefreshAttemptAt = nowMillis
+        autoRefreshJob = viewModelScope.async {
+            refreshPlaylistSilently(playlist = playlist)
+        }
+    }
+
+    private fun startPlayback(startUri: Uri) {
         markVideoPlayed(startUri.toString())
         output.playPlaylist(
             input.playlistId,
@@ -127,9 +178,32 @@ class PlaylistDetailViewModel(
         )
     }
 
+    private suspend fun refreshPlaylistSilently(playlist: Playlist): M3UPlaylist? {
+        stateInternal.update { it.copy(isRefreshing = true) }
+        return try {
+            val parsed = parseLinkedSource(playlist = playlist).getOrThrow()
+            playlistRepository.replaceM3UItems(
+                input.playlistId,
+                parsed.items,
+            )
+            parsed
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Throwable) {
+            null
+        } finally {
+            stateInternal.update { it.copy(isRefreshing = false) }
+        }
+    }
+
     private fun refreshM3U() {
         val playlist = currentPlaylist() ?: return
-        if (playlist.type == PlaylistType.LOCAL || refreshJob?.isActive == true) return
+        if (playlist.type == PlaylistType.LOCAL ||
+            refreshJob?.isActive == true ||
+            autoRefreshJob?.isActive == true
+        ) {
+            return
+        }
         refreshJob = viewModelScope.launch {
             stateInternal.update { it.copy(isRefreshing = true) }
             try {
@@ -242,6 +316,10 @@ class PlaylistDetailViewModel(
             text = message,
             Toast.LENGTH_SHORT,
         )
+    }
+
+    private companion object {
+        const val AUTO_REFRESH_COOLDOWN_MILLIS = 60_000L
     }
 }
 
