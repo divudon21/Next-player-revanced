@@ -224,15 +224,22 @@ private class DrawBackdropElement(
 
     override fun update(node: DrawBackdropNode) {
         // Only capture inputs require a new recording; overlay changes need a redraw only.
+        val backdropChanged = node.backdrop !== backdrop
         val captureChanged =
-            node.backdrop !== backdrop ||
+            backdropChanged ||
                 node.shapeProvider !== shapeProvider ||
                 node.effects !== effects ||
                 node.layerBlock !== layerBlock ||
                 node.onDrawBackdrop !== onDrawBackdrop ||
                 node.backdropScale != backdropScale
 
+        if (backdropChanged && node.isAttached) {
+            (node.backdrop as? LayerBackdrop)?.detachSampler()
+        }
         node.backdrop = backdrop
+        if (backdropChanged && node.isAttached) {
+            (backdrop as? LayerBackdrop)?.attachSampler()
+        }
         node.shapeProvider = shapeProvider
         node.effects = effects
         node.layerBlock = layerBlock
@@ -677,12 +684,14 @@ private class DrawBackdropNode(
     override fun onAttach() {
         val graphicsContext = requireGraphicsContext()
         graphicsLayer = graphicsContext.createGraphicsLayer()
+        (backdrop as? LayerBackdrop)?.attachSampler()
 
         surfaceDirty = true
         observeEffects()
     }
 
     override fun onDetach() {
+        (backdrop as? LayerBackdrop)?.detachSampler()
         val graphicsContext = requireGraphicsContext()
         graphicsLayer?.let { layer ->
             graphicsContext.releaseGraphicsLayer(layer)

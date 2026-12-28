@@ -4,13 +4,19 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -21,6 +27,7 @@ import androidx.compose.ui.test.performTextReplacement
 import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuStatus
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlLayout
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import dev.anilbeesetti.nextplayer.core.model.Resume
 import dev.anilbeesetti.nextplayer.core.ui.R
@@ -358,7 +365,7 @@ class PlayerPreferencesScreenTest {
     }
 
     @Test
-    fun materialYouAndExpressiveSwitchesRenderIntactAndToggleMutuallyExclusively() {
+    fun playerAppearanceExpandsInlineAndSelectsStyleWithoutSwitches() {
         var state by mutableStateOf(PlayerPreferencesUiState())
         val dispatchedEvents = mutableListOf<PlayerPreferencesUiEvent>()
 
@@ -369,73 +376,98 @@ class PlayerPreferencesScreenTest {
                     isShizukuInstalled = false,
                     onAction = { event ->
                         dispatchedEvents += event
-                        when (event) {
-                            PlayerPreferencesUiEvent.ToggleUseMaterialYouControls -> {
-                                val next = !state.preferences.useMaterialYouControls
-                                state = state.copy(
-                                    preferences = state.preferences.copy(
-                                        useMaterialYouControls = next,
-                                        useMaterial3ExpressiveControls = if (next) {
-                                            false
-                                        } else {
-                                            state.preferences.useMaterial3ExpressiveControls
-                                        },
-                                    ),
-                                )
-                            }
+                        if (event is PlayerPreferencesUiEvent.UpdateControlsStyle) {
+                            state = state.copy(
+                                preferences = when (event.value) {
+                                    PlayerControlsStyle.NORMAL -> state.preferences.copy(
+                                        useMaterialYouControls = false,
+                                        useMaterial3ExpressiveControls = false,
+                                    )
 
-                            PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls -> {
-                                val next = !state.preferences.useMaterial3ExpressiveControls
-                                state = state.copy(
-                                    preferences = state.preferences.copy(
-                                        useMaterial3ExpressiveControls = next,
-                                        useMaterialYouControls = if (next) {
-                                            false
-                                        } else {
-                                            state.preferences.useMaterialYouControls
-                                        },
-                                    ),
-                                )
-                            }
+                                    PlayerControlsStyle.MATERIAL_YOU -> state.preferences.copy(
+                                        useMaterialYouControls = true,
+                                        useMaterial3ExpressiveControls = false,
+                                    )
 
-                            else -> Unit
+                                    PlayerControlsStyle.MATERIAL_3_EXPRESSIVE ->
+                                        state.preferences.copy(
+                                            useMaterialYouControls = false,
+                                            useMaterial3ExpressiveControls = true,
+                                        )
+                                },
+                            )
                         }
                     },
                 )
             }
         }
 
+        val appearanceTitle = composeRule.activity.getString(R.string.player_appearance)
+        val defaultTitle = composeRule.activity.getString(R.string.default_name)
         val materialYouTitle = composeRule.activity.getString(R.string.material_you_controls)
         val expressiveTitle = composeRule.activity.getString(
             R.string.material_3_expressive_controls,
         )
+        val radioRoleMatcher = SemanticsMatcher.expectValue(
+            SemanticsProperties.Role,
+            Role.RadioButton,
+        )
 
-        val materialYouNode = composeRule.onNodeWithText(materialYouTitle).performScrollTo()
-        val expressiveNode = composeRule.onNodeWithText(expressiveTitle).performScrollTo()
+        composeRule.onNodeWithText(appearanceTitle).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(defaultTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(materialYouTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(expressiveTitle).assertDoesNotExist()
+        composeRule.onNode(matcher = isToggleable() and hasText(materialYouTitle))
+            .assertDoesNotExist()
+        composeRule.onNode(matcher = isToggleable() and hasText(expressiveTitle))
+            .assertDoesNotExist()
 
-        materialYouNode.assertIsDisplayed().assertIsOff()
-        expressiveNode.assertIsDisplayed().assertIsOff()
-
-        expressiveNode.performClick()
+        composeRule.onNodeWithText(appearanceTitle).performClick()
         composeRule.waitForIdle()
-        materialYouNode.assertIsOff()
-        expressiveNode.assertIsOn()
 
-        materialYouNode.performScrollTo().performClick()
-        composeRule.waitForIdle()
-        materialYouNode.assertIsOn()
-        expressiveNode.assertIsOff()
+        val defaultOption = composeRule.onNode(
+            matcher = isSelectable() and radioRoleMatcher and hasText(defaultTitle),
+        )
+        val materialYouOption = composeRule.onNode(
+            matcher = isSelectable() and radioRoleMatcher and hasText(materialYouTitle),
+        )
+        val expressiveOption = composeRule.onNode(
+            matcher = isSelectable() and radioRoleMatcher and hasText(expressiveTitle),
+        )
 
-        materialYouNode.performClick()
+        defaultOption.assertIsDisplayed().assertIsSelected()
+        materialYouOption.assertIsDisplayed().assertIsNotSelected()
+        expressiveOption.assertIsDisplayed().assertIsNotSelected()
+
+        expressiveOption.performClick()
         composeRule.waitForIdle()
-        materialYouNode.assertIsOff()
-        expressiveNode.assertIsOff()
+        expressiveOption.assertIsSelected()
+        defaultOption.assertIsNotSelected()
+        materialYouOption.assertIsNotSelected()
+
+        materialYouOption.performClick()
+        composeRule.waitForIdle()
+        materialYouOption.assertIsSelected()
+        expressiveOption.assertIsNotSelected()
+        defaultOption.assertIsNotSelected()
+
+        defaultOption.performClick()
+        composeRule.waitForIdle()
+        defaultOption.assertIsSelected()
+        materialYouOption.assertIsNotSelected()
+        expressiveOption.assertIsNotSelected()
 
         assertEquals(
             listOf(
-                PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls,
-                PlayerPreferencesUiEvent.ToggleUseMaterialYouControls,
-                PlayerPreferencesUiEvent.ToggleUseMaterialYouControls,
+                PlayerPreferencesUiEvent.UpdateControlsStyle(
+                    value = PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
+                ),
+                PlayerPreferencesUiEvent.UpdateControlsStyle(
+                    value = PlayerControlsStyle.MATERIAL_YOU,
+                ),
+                PlayerPreferencesUiEvent.UpdateControlsStyle(
+                    value = PlayerControlsStyle.NORMAL,
+                ),
             ),
             dispatchedEvents,
         )

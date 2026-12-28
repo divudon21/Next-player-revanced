@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -45,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -61,6 +63,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -205,26 +208,12 @@ internal fun PlayerPreferencesScreenContent(
             Column(
                 verticalArrangement = Arrangement.spacedBy(space = ListItemDefaults.SegmentedGap),
             ) {
-                PreferenceSwitch(
-                    title = stringResource(id = R.string.material_you_controls),
-                    description = stringResource(id = R.string.material_you_controls_description),
-                    icon = NextIcons.Appearance,
-                    isChecked = state.preferences.useMaterialYouControls,
-                    onClick = { onAction(PlayerPreferencesUiEvent.ToggleUseMaterialYouControls) },
-                    isFirstItem = true,
-                )
-                val isExpressive =
-                    state.preferences.controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
-                PreferenceSwitch(
-                    title = stringResource(id = R.string.material_3_expressive_controls),
-                    description = stringResource(
-                        id = R.string.material_3_expressive_controls_description,
-                    ),
-                    icon = NextIcons.Style,
-                    isChecked = isExpressive,
-                    onClick = {
-                        onAction(PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls)
+                PlayerAppearancePreference(
+                    selectedStyle = state.preferences.controlsStyle,
+                    onStyleSelected = { style ->
+                        onAction(PlayerPreferencesUiEvent.UpdateControlsStyle(value = style))
                     },
+                    isFirstItem = true,
                 )
                 PreferenceSwitch(
                     title = stringResource(id = R.string.liquid_glass),
@@ -1068,6 +1057,205 @@ private fun ScreenOrientation.toggleIcon(selected: Boolean): ImageVector = when 
     ScreenOrientation.VIDEO_ORIENTATION ->
         if (selected) NextIcons.VideoOrientation else NextIcons.VideoOrientationOutline
 }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PlayerAppearancePreference(
+    selectedStyle: PlayerControlsStyle,
+    onStyleSelected: (PlayerControlsStyle) -> Unit,
+    modifier: Modifier = Modifier,
+    isFirstItem: Boolean = false,
+    isLastItem: Boolean = false,
+) {
+    var expanded by rememberSaveable { mutableStateOf(value = false) }
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    LaunchedEffect(key1 = expanded) {
+        if (expanded) {
+            delay(timeMillis = 220)
+            bringIntoViewRequester.bringIntoView()
+        }
+    }
+
+    val itemColors = ListItemDefaults.segmentedColors()
+    val defaultBaseShape = ListItemDefaults.shapes().shape
+    val overrideShape = MaterialTheme.shapes.large
+    val cardShape = remember(
+        isFirstItem,
+        isLastItem,
+        defaultBaseShape,
+        overrideShape,
+    ) {
+        if (defaultBaseShape is CornerBasedShape) {
+            defaultBaseShape.copy(
+                topStart = overrideShape.topStart.takeIf { isFirstItem }
+                    ?: defaultBaseShape.topStart,
+                topEnd = overrideShape.topEnd.takeIf { isFirstItem }
+                    ?: defaultBaseShape.topEnd,
+                bottomStart = overrideShape.bottomStart.takeIf { isLastItem }
+                    ?: defaultBaseShape.bottomStart,
+                bottomEnd = overrideShape.bottomEnd.takeIf { isLastItem }
+                    ?: defaultBaseShape.bottomEnd,
+            )
+        } else {
+            defaultBaseShape
+        }
+    }
+
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "playerAppearanceChevronRotation",
+    )
+    val headerInteractionSource = remember { MutableInteractionSource() }
+    val isHeaderFocused by headerInteractionSource.collectIsFocusedAsState()
+    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoViewRequester = bringIntoViewRequester),
+        shape = cardShape,
+        color = itemColors.containerColor,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        other = if (isHeaderFocused) {
+                            Modifier.border(
+                                width = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = overrideShape,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clickable(
+                        interactionSource = headerInteractionSource,
+                        onClick = { expanded = !expanded },
+                    )
+                    .padding(all = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(space = 16.dp),
+            ) {
+                Icon(
+                    imageVector = NextIcons.Appearance,
+                    contentDescription = null,
+                    tint = itemColors.leadingContentColor,
+                    modifier = Modifier.size(size = 24.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(weight = 1f),
+                    verticalArrangement = Arrangement.spacedBy(space = 2.dp),
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.player_appearance),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = itemColors.contentColor,
+                    )
+                    Text(
+                        text = selectedStyle.optionTitle(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = itemColors.supportingContentColor,
+                    )
+                }
+                Icon(
+                    imageVector = NextIcons.ExpandMore,
+                    contentDescription = null,
+                    tint = itemColors.trailingContentColor,
+                    modifier = Modifier
+                        .size(size = 24.dp)
+                        .rotate(degrees = chevronRotation),
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(animationSpec = spatialSpec) +
+                    fadeIn(animationSpec = effectsSpec),
+                exit = shrinkVertically(animationSpec = spatialSpec) +
+                    fadeOut(animationSpec = effectsSpec),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            bottom = 16.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(space = 4.dp),
+                ) {
+                    PlayerControlsStyle.entries.forEach { style ->
+                        val isSelected = selectedStyle == style
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(shape = MaterialTheme.shapes.medium)
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        if (!isSelected) {
+                                            onStyleSelected(style)
+                                        }
+                                    },
+                                )
+                                .padding(
+                                    horizontal = 8.dp,
+                                    vertical = 10.dp,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(space = 12.dp),
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = null,
+                            )
+                            Column(
+                                modifier = Modifier.weight(weight = 1f),
+                                verticalArrangement = Arrangement.spacedBy(space = 2.dp),
+                            ) {
+                                Text(
+                                    text = style.optionTitle(),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = itemColors.contentColor,
+                                )
+                                Text(
+                                    text = style.optionDescription(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = itemColors.supportingContentColor,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerControlsStyle.optionTitle(): String = stringResource(
+    id = when (this) {
+        PlayerControlsStyle.NORMAL -> R.string.default_name
+        PlayerControlsStyle.MATERIAL_YOU -> R.string.material_you_controls
+        PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> R.string.material_3_expressive_controls
+    },
+)
+
+@Composable
+private fun PlayerControlsStyle.optionDescription(): String = stringResource(
+    id = when (this) {
+        PlayerControlsStyle.NORMAL -> R.string.player_appearance_default_description
+        PlayerControlsStyle.MATERIAL_YOU -> R.string.material_you_controls_description
+        PlayerControlsStyle.MATERIAL_3_EXPRESSIVE ->
+            R.string.material_3_expressive_controls_description
+    },
+)
 
 @Composable
 private fun ShizukuPermissionPreference(

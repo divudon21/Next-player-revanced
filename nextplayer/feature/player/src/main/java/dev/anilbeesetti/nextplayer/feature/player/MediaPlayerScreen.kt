@@ -18,6 +18,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,8 +40,9 @@ import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.LocalLiquidGlassBackdrop
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.LocalLiquidGlassControls
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.LocalLiquidGlassFrozen
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.backdrops.layerBackdrop
-import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.backdrops.rememberLayerBackdrop
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.rememberLiquidGlassBackdrop
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.rememberLiquidGlassControlsSupported
 import dev.anilbeesetti.nextplayer.feature.player.state.ControlsVisibilityState
 import dev.anilbeesetti.nextplayer.feature.player.state.PlayerOrientationEffect
@@ -211,43 +213,43 @@ internal fun MediaPlayerContent(
 
     val liquidGlassSupported = rememberLiquidGlassControlsSupported()
     val liquidGlassActive = playerPreferences.liquidGlass && liquidGlassSupported
-    val liquidGlassBackdrop = rememberLayerBackdrop()
+    val liquidGlassFrozenState = rememberUpdatedState(
+        newValue = !controlsVisibilityState.controlsVisible,
+    )
+    val liquidGlassFrozen = remember { { liquidGlassFrozenState.value } }
+    val liquidGlassBackdrop = rememberLiquidGlassBackdrop(
+        enabled = liquidGlassActive,
+        frozen = liquidGlassFrozen,
+    )
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (pictureInPictureState != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(
-                        if (liquidGlassActive) {
-                            Modifier.layerBackdrop(liquidGlassBackdrop)
-                        } else {
-                            Modifier
-                        },
-                    ),
-            ) {
-                PlayerContentFrame(
-                    player = player,
-                    pictureInPictureState = pictureInPictureState,
-                    videoZoomAndContentScaleState = videoZoomAndContentScaleState,
-                    videoVisible = api?.videoVisible ?: true,
-                    displayAspectRatio = api?.displayAspectRatio,
-                    cuesState = cuesState,
-                    subtitlePositionState = subtitlePositionState,
-                    subtitleConfiguration = SubtitleConfiguration(
-                        useSystemCaptionStyle = playerPreferences.useSystemCaptionStyle,
-                        showBackground = playerPreferences.subtitleBackground,
-                        font = playerPreferences.subtitleFont,
-                        textSize = playerPreferences.subtitleTextSize,
-                        textBold = playerPreferences.subtitleTextBold,
-                        applyEmbeddedStyles = playerPreferences.applyEmbeddedStyles,
-                        useMaterialYouControls = playerPreferences.useMaterialYouControls,
-                        controlsStyle = playerPreferences.controlsStyle,
-                        controlsVisible = controlsVisibilityState.controlsVisible &&
-                            !controlsVisibilityState.controlsLocked,
-                    ),
-                    useTextureView = liquidGlassActive,
-                )
-            }
+            PlayerContentFrame(
+                player = player,
+                pictureInPictureState = pictureInPictureState,
+                videoZoomAndContentScaleState = videoZoomAndContentScaleState,
+                videoVisible = api?.videoVisible ?: true,
+                displayAspectRatio = api?.displayAspectRatio,
+                cuesState = cuesState,
+                subtitlePositionState = subtitlePositionState,
+                subtitleConfiguration = SubtitleConfiguration(
+                    useSystemCaptionStyle = playerPreferences.useSystemCaptionStyle,
+                    showBackground = playerPreferences.subtitleBackground,
+                    font = playerPreferences.subtitleFont,
+                    textSize = playerPreferences.subtitleTextSize,
+                    textBold = playerPreferences.subtitleTextBold,
+                    applyEmbeddedStyles = playerPreferences.applyEmbeddedStyles,
+                    useMaterialYouControls = playerPreferences.useMaterialYouControls,
+                    controlsStyle = playerPreferences.controlsStyle,
+                    controlsVisible = controlsVisibilityState.controlsVisible &&
+                        !controlsVisibilityState.controlsLocked,
+                ),
+                useTextureView = liquidGlassActive,
+                backdropModifier = if (liquidGlassActive) {
+                    Modifier.layerBackdrop(liquidGlassBackdrop)
+                } else {
+                    Modifier
+                },
+            )
             if (volumeAndBrightnessGestureState != null) {
                 PlayerGestures(
                     controlsVisibilityState = controlsVisibilityState,
@@ -265,6 +267,7 @@ internal fun MediaPlayerContent(
         CompositionLocalProvider(
             LocalLiquidGlassControls provides liquidGlassActive,
             LocalLiquidGlassBackdrop provides liquidGlassBackdrop.takeIf { liquidGlassActive },
+            LocalLiquidGlassFrozen provides liquidGlassFrozen,
         ) {
             MediaPlayerControls(
                 player = player,

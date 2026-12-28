@@ -370,6 +370,18 @@ jobs:
           git push -f origin "refs/tags/$RELEASE_TAG"
           if [ -s RELEASE_NOTES.md ]; then
             NOTES="$(cat RELEASE_NOTES.md)"
+          elif [ "$RELEASE_TAG" = "v1.0.21" ]; then
+            NOTES=$(cat <<'EOF' | sed "s/__VERSION_NAME__/${VERSION_NAME}/g; s/__VERSION_CODE__/${VERSION_CODE}/g"
+          ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
+
+          ### Changelog
+          - **Liquid glass performance & battery optimizations** (visually identical glass rendering with dramatically lower GPU overhead):
+            - Automatically skips offscreen `LayerBackdrop` capture whenever player controls are hidden, and moves subtitle rendering (`SubtitleView`) outside the backdrop layer so subtitles never trigger redundant glass re-captures.
+            - Shares a single downscaled (`0.44x`) offscreen `BlurEffect` + saturation pass across all Liquid Glass controls on `LayerBackdrop` instead of duplicating full-screen blurs per button.
+            - Freezes Liquid Glass backdrop updates during controls fade-out/fade-in transitions and enables fast circular SDF mapping (`fastCircleMap`) in the AGSL refraction shader.
+          - **Settings → Player redesign**: merged **Material You controls** and **Material 3 Expressive controls** toggles into a single **Player appearance** expandable radio selector (**Default**, **Material You controls**, and **Material 3 Expressive controls**).
+          EOF
+            )
           elif [ "$RELEASE_TAG" = "v1.0.20" ]; then
             NOTES=$(cat <<'EOF' | sed "s/__VERSION_NAME__/${VERSION_NAME}/g; s/__VERSION_CODE__/${VERSION_CODE}/g"
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)

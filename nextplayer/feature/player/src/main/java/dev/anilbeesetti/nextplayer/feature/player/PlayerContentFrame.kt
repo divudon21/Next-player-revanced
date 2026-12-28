@@ -51,6 +51,7 @@ fun PlayerContentFrame(
     videoVisible: Boolean = true,
     displayAspectRatio: Float? = null,
     useTextureView: Boolean = false,
+    backdropModifier: Modifier = Modifier,
 ) {
     val presentationState = rememberPresentationState(player = player)
     var videoTrackDisabled by remember(player) {
@@ -93,43 +94,45 @@ fun PlayerContentFrame(
             translationY = videoZoomAndContentScaleState.offset.y
         }
     Box(modifier.fillMaxSize()) {
-        if (videoVisible) {
-            PlayerSurface(
-                player = player,
-                surfaceType = if (useTextureView) {
-                    SURFACE_TYPE_TEXTURE_VIEW
-                } else {
-                    SURFACE_TYPE_SURFACE_VIEW
-                },
-                modifier = videoModifier
-                    .onGloballyPositioned {
-                        val bounds = it.boundsInWindow()
-                        val rect = Rect(
-                            bounds.left.toInt(),
-                            bounds.top.toInt(),
-                            bounds.right.toInt(),
-                            bounds.bottom.toInt(),
-                        )
-                        pictureInPictureState.setVideoViewRect(rect)
+        Box(backdropModifier.fillMaxSize()) {
+            if (videoVisible) {
+                PlayerSurface(
+                    player = player,
+                    surfaceType = if (useTextureView) {
+                        SURFACE_TYPE_TEXTURE_VIEW
+                    } else {
+                        SURFACE_TYPE_SURFACE_VIEW
                     },
-            )
-        }
+                    modifier = videoModifier
+                        .onGloballyPositioned {
+                            val bounds = it.boundsInWindow()
+                            val rect = Rect(
+                                bounds.left.toInt(),
+                                bounds.top.toInt(),
+                                bounds.right.toInt(),
+                                bounds.bottom.toInt(),
+                            )
+                            pictureInPictureState.setVideoViewRect(rect)
+                        },
+                )
+            }
 
-        if (videoVisible && videoTrackDisabled) {
-            ShutterView()
-        }
+            if (videoVisible && videoTrackDisabled) {
+                ShutterView()
+            }
 
-        AnimatedVisibility(
-            visible =
-                subtitleConfiguration.controlsVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.3f)),
-            )
+            AnimatedVisibility(
+                visible =
+                    subtitleConfiguration.controlsVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.3f)),
+                )
+            }
         }
         SubtitleView(
             bitmapModifier = videoModifier,
