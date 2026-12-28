@@ -114,6 +114,7 @@ import dev.anilbeesetti.nextplayer.feature.player.model.playerMode
 import dev.anilbeesetti.nextplayer.feature.player.ui.PlaybackErrorDiagnostics
 import dev.anilbeesetti.nextplayer.feature.player.utils.hasApiPosition
 import dev.anilbeesetti.nextplayer.feature.player.utils.isExplicitPlaylistItem
+import dev.anilbeesetti.nextplayer.feature.player.utils.resolvedStreamHeaders
 import dev.anilbeesetti.nextplayer.feature.player.utils.streamPlaybackSpec
 import dev.anilbeesetti.nextplayer.feature.player.utils.withRestoredStreamConfiguration
 import dev.anilbeesetti.nextplayer.feature.player.youtube.ResolvedYoutubePlayback
@@ -562,6 +563,7 @@ class PlayerService : MediaSessionService() {
                 message = PlaybackErrorDiagnostics.formatLogMessage(
                     error = error,
                     mediaUri = item?.localConfiguration?.uri?.toString(),
+                    requestHeaders = item?.resolvedStreamHeaders().orEmpty(),
                 ),
             )
             if (player != null &&

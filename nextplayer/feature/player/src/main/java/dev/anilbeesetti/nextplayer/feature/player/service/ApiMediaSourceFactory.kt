@@ -28,6 +28,7 @@ import dev.anilbeesetti.nextplayer.feature.player.extensions.forceFfmpegExtracti
 import dev.anilbeesetti.nextplayer.feature.player.extensions.videoDecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.utils.apiHeaders
+import dev.anilbeesetti.nextplayer.feature.player.utils.resolvedStreamHeaders
 import dev.anilbeesetti.nextplayer.feature.player.utils.streamPlaybackSpec
 import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeMediaSourceFactory
 import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeSourceIOException
@@ -59,19 +60,20 @@ internal class ApiMediaSourceFactory(
     createStreamExtractorsFactory(context = context),
 ).setDataSourceFactory(dataSourceFactory) {
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
-        val mergedHeaders = HttpHeaderSanitizer.mergeHeaders(
-            mediaItem.streamPlaybackSpec?.headers.orEmpty(),
-            mediaItem.apiHeaders,
-        )
         val rawStreamUrl = mediaItem.localConfiguration?.uri?.toString() ?: mediaItem.mediaId
         if (YoutubeUrlParser.parse(rawStreamUrl) != null && youtubeMediaSourceFactory != null) {
+            val mergedHeaders = HttpHeaderSanitizer.mergeHeaders(
+                mediaItem.streamPlaybackSpec?.headers.orEmpty(),
+                mediaItem.apiHeaders,
+            )
             return youtubeMediaSourceFactory.createMediaSource(
                 mediaItem = mediaItem,
                 youtubeUrl = rawStreamUrl,
                 baseHeaders = mergedHeaders,
             )
         }
-        val httpFactory = httpDataSourceFactoryProvider(mergedHeaders)
+        val resolvedHeaders = mediaItem.resolvedStreamHeaders()
+        val httpFactory = httpDataSourceFactoryProvider(resolvedHeaders)
         val sources = SchemeDispatchingHttpDataSourceFactory(
             httpFactory = httpFactory,
             fallbackFactory = dataSourceFactory,
@@ -96,7 +98,7 @@ internal class ApiMediaSourceFactory(
             .setDrmSessionManagerProvider(
                 StreamDrmSessionManagerProvider(
                     httpDataSourceFactory = sources,
-                    baseHeaders = mergedHeaders,
+                    baseHeaders = resolvedHeaders,
                 ),
             )
         val mediaSourceFactory = if (useEmbeddedStyles) {

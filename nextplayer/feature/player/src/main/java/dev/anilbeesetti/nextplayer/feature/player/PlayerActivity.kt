@@ -37,9 +37,13 @@ import com.google.common.util.concurrent.ListenableFuture
 import dev.anilbeesetti.nextplayer.core.common.extensions.getInitialDirectoryUri
 import dev.anilbeesetti.nextplayer.core.common.extensions.getMediaContentUri
 import dev.anilbeesetti.nextplayer.core.common.service.registerForSuspendActivityResult
+import dev.anilbeesetti.nextplayer.core.data.playlist.M3UParser
 import dev.anilbeesetti.nextplayer.core.data.repository.PlaylistRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
 import dev.anilbeesetti.nextplayer.core.model.HttpHeaderSanitizer
+import dev.anilbeesetti.nextplayer.core.model.PlaylistItemRecord
+import dev.anilbeesetti.nextplayer.core.model.PlaylistRecord
+import dev.anilbeesetti.nextplayer.core.model.PlaylistType
 import dev.anilbeesetti.nextplayer.core.model.StreamUriParser
 import dev.anilbeesetti.nextplayer.core.ui.R as coreUiR
 import dev.anilbeesetti.nextplayer.core.ui.display.ObserveAndApplyDisplayRefreshRate
@@ -66,6 +70,9 @@ import dev.anilbeesetti.nextplayer.feature.player.utils.PlayerApi
 import dev.anilbeesetti.nextplayer.feature.player.utils.PlaylistPlaybackContract
 import dev.anilbeesetti.nextplayer.feature.player.utils.apiHeaders
 import dev.anilbeesetti.nextplayer.feature.player.utils.buildStreamMediaItem
+import dev.anilbeesetti.nextplayer.feature.player.utils.findMatchingItem
+import dev.anilbeesetti.nextplayer.feature.player.utils.isHttpAuthOrForbiddenError
+import dev.anilbeesetti.nextplayer.feature.player.utils.shouldProactivelyRefreshM3U
 import dev.anilbeesetti.nextplayer.feature.player.utils.toMediaQueue
 import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeErrorMapper
 import dev.anilbeesetti.nextplayer.feature.player.youtube.YoutubeStreamRepository
@@ -75,6 +82,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filterNotNull
@@ -100,6 +108,13 @@ class PlayerActivity : ComponentActivity() {
 
     private val playlistRepository: PlaylistRepository by inject()
     private val preferencesRepository: PreferencesRepository by inject()
+    private val m3uParser: M3UParser by lazy {
+        runCatching { getKoin().getOrNull<M3UParser>() }.getOrNull()
+            ?: M3UParser(
+                context = applicationContext,
+                ioDispatcher = Dispatchers.IO,
+            )
+    }
     private val youtubeStreamRepository: YoutubeStreamRepository by lazy {
         runCatching { getKoin().getOrNull<YoutubeStreamRepository>() }.getOrNull()
             ?: YoutubeStreamRepository.createDefault()
@@ -131,6 +146,8 @@ class PlayerActivity : ComponentActivity() {
     private var mediaController by mutableStateOf<MediaController?>(null)
     private var playerApi by mutableStateOf(PlayerApi(Intent()))
     private var playbackRequestJob: Job? = null
+    private var playlistRefreshJob: Job? = null
+    private val autoRefreshedPlaylistUris = mutableSetOf<String>()
     private var pendingGrantItems: List<MediaItem> = emptyList()
     private val playbackStateListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -157,6 +174,20 @@ class PlayerActivity : ComponentActivity() {
                 } else {
                     finishAndStopPlayerSession()
                 }
+                return
+            }
+            val playlistId = intent.playlistIdOrNull()
+            val failingUri = mediaController?.currentMediaItem?.mediaId ?: intent.data?.toString()
+            if (playlistId != null &&
+                failingUri != null &&
+                error.isHttpAuthOrForbiddenError() &&
+                autoRefreshedPlaylistUris.add(failingUri)
+            ) {
+                triggerPlaylistErrorRecovery(
+                    playlistId = playlistId,
+                    failingUri = failingUri,
+                    requireChangedUri = true,
+                )
             }
         }
 
@@ -331,6 +362,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        playlistRefreshJob?.cancel()
         mediaController?.removeListener(playbackStateListener)
         enableHardwareHDR(false)
         shizukuManager?.close()
@@ -368,6 +400,17 @@ class PlayerActivity : ComponentActivity() {
                         playlistId = intent.playlistIdOrNull(),
                     )
                 }
+            }
+        },
+        refreshPlaylistAndRetry = {
+            val playlistId = intent.playlistIdOrNull()
+            val failingUri = mediaController?.currentMediaItem?.mediaId ?: intent.data?.toString()
+            if (playlistId != null && failingUri != null && mediaController != null) {
+                triggerPlaylistErrorRecovery(
+                    playlistId = playlistId,
+                    failingUri = failingUri,
+                    requireChangedUri = false,
+                )
             }
         },
     )
@@ -437,6 +480,7 @@ class PlayerActivity : ComponentActivity() {
     private fun onControllerStopped() {
         enableHardwareHDR(false)
         playbackRequestJob?.cancel()
+        playlistRefreshJob?.cancel()
         mediaController?.run {
             lastDuration = duration
             lastPosition = currentPosition
@@ -512,15 +556,62 @@ class PlayerActivity : ComponentActivity() {
 
     private suspend fun playVideo(uri: Uri, playlistId: Long?) = withContext(Dispatchers.Default) {
         val request = playerApi
-        val savedQueue = playlistId
-            ?.let { playlistRepository.getPlaylist(playlistId = it) }
-            ?.toMediaQueue(selectedUri = uri.toString())
-
         if (playlistId != null) {
+            var playlist = playlistRepository.getPlaylist(playlistId = playlistId)
+            val canRefresh = playlist?.type == PlaylistType.M3U_URL &&
+                !playlist.source.isNullOrBlank()
+            withContext(Dispatchers.Main) {
+                viewModel.onAction(
+                    PlayerAction.UpdatePlaylistRefreshState(
+                        isRefreshing = false,
+                        canRefresh = canRefresh,
+                    ),
+                )
+            }
+            var selectedUri = uri.toString()
+            if (playlist != null) {
+                val selectedItem = playlist.findMatchingItem(selectedUri = selectedUri)
+                if (selectedItem != null &&
+                    playlist.shouldProactivelyRefreshM3U(selectedItem = selectedItem)
+                ) {
+                    withContext(Dispatchers.Main) {
+                        viewModel.onAction(
+                            PlayerAction.UpdatePlaylistRefreshState(
+                                isRefreshing = true,
+                                canRefresh = true,
+                            ),
+                        )
+                    }
+                    try {
+                        val refreshed = refreshLinkedM3UPlaylist(
+                            playlist = playlist,
+                            anchorItem = selectedItem,
+                            selectedUri = selectedUri,
+                        )
+                        if (refreshed != null) {
+                            playlist = refreshed.playlist
+                            refreshed.matchedUri?.let { updatedUri ->
+                                selectedUri = updatedUri
+                                autoRefreshedPlaylistUris += updatedUri
+                                withContext(Dispatchers.Main) {
+                                    intent.data = updatedUri.toUri()
+                                }
+                            }
+                        }
+                    } finally {
+                        withContext(Dispatchers.Main + NonCancellable) {
+                            viewModel.onAction(
+                                PlayerAction.UpdatePlaylistRefreshState(isRefreshing = false),
+                            )
+                        }
+                    }
+                }
+            }
+            val savedQueue = playlist?.toMediaQueue(selectedUri = selectedUri)
             val mediaItems = savedQueue?.mediaItems ?: listOf(
                 buildStreamMediaItem(
-                    rawUri = uri.toString(),
-                    mediaId = uri.toString(),
+                    rawUri = selectedUri,
+                    mediaId = selectedUri,
                     isExplicitPlaylist = true,
                 ),
             )
@@ -535,6 +626,15 @@ class PlayerActivity : ComponentActivity() {
                 )
             }
             return@withContext
+        }
+
+        withContext(Dispatchers.Main) {
+            viewModel.onAction(
+                PlayerAction.UpdatePlaylistRefreshState(
+                    isRefreshing = false,
+                    canRefresh = false,
+                ),
+            )
         }
 
         val apiSubs = request.getSubs().map { subtitle ->
@@ -703,6 +803,101 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    private data class RefreshedPlaylistResult(
+        val playlist: PlaylistRecord,
+        val matchedUri: String?,
+    )
+
+    private fun triggerPlaylistErrorRecovery(
+        playlistId: Long,
+        failingUri: String,
+        requireChangedUri: Boolean,
+    ) {
+        playlistRefreshJob?.cancel()
+        playlistRefreshJob = lifecycleScope.launch {
+            viewModel.onAction(
+                PlayerAction.UpdatePlaylistRefreshState(
+                    isRefreshing = true,
+                    canRefresh = true,
+                ),
+            )
+            try {
+                val currentPlaylist = withContext(Dispatchers.IO) {
+                    playlistRepository.getPlaylist(playlistId = playlistId)
+                } ?: return@launch
+                if (currentPlaylist.type != PlaylistType.M3U_URL ||
+                    currentPlaylist.source.isNullOrBlank()
+                ) {
+                    return@launch
+                }
+                val anchorItem = currentPlaylist.findMatchingItem(selectedUri = failingUri)
+                val refreshed = withContext(Dispatchers.IO) {
+                    refreshLinkedM3UPlaylist(
+                        playlist = currentPlaylist,
+                        anchorItem = anchorItem,
+                        selectedUri = failingUri,
+                    )
+                }
+                if (refreshed == null) {
+                    if (!requireChangedUri) {
+                        Toast.makeText(
+                            this@PlayerActivity,
+                            coreUiR.string.playlist_refresh_failed,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                    return@launch
+                }
+                val targetUri = refreshed.matchedUri ?: failingUri
+                if (requireChangedUri && targetUri == failingUri) {
+                    return@launch
+                }
+                val updatedQueue = refreshed.playlist.toMediaQueue(selectedUri = targetUri)
+                    ?: return@launch
+                autoRefreshedPlaylistUris += targetUri
+                intent.data = targetUri.toUri()
+                startQueue(
+                    request = playerApi,
+                    items = updatedQueue.mediaItems,
+                    index = updatedQueue.startIndex,
+                    position = C.TIME_UNSET,
+                )
+            } finally {
+                withContext(Dispatchers.Main + NonCancellable) {
+                    viewModel.onAction(
+                        PlayerAction.UpdatePlaylistRefreshState(isRefreshing = false),
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun refreshLinkedM3UPlaylist(
+        playlist: PlaylistRecord,
+        anchorItem: PlaylistItemRecord?,
+        selectedUri: String,
+    ): RefreshedPlaylistResult? {
+        val source = playlist.source?.takeIf { it.isNotBlank() } ?: return null
+        val parsed = m3uParser.parseUrl(url = source).getOrElse { error ->
+            if (error is CancellationException) throw error
+            return null
+        }
+        playlistRepository.replaceM3UItems(
+            playlistId = playlist.id,
+            items = parsed.items,
+        )
+        val updatedPlaylist = playlistRepository.getPlaylist(playlistId = playlist.id)
+            ?: return null
+        val matchedItem = updatedPlaylist.findMatchingItem(
+            selectedUri = selectedUri,
+            anchorItem = anchorItem,
+        )
+        return RefreshedPlaylistResult(
+            playlist = updatedPlaylist,
+            matchedUri = matchedItem?.uri,
+        )
+    }
+
     private suspend fun startQueue(
         request: PlayerApi,
         items: List<MediaItem>,
@@ -711,6 +906,7 @@ class PlayerActivity : ComponentActivity() {
     ) {
         val controller = mediaController ?: return
         if (!request.launchInBackground) {
+            playbackFailed = false
             pendingGrantItems = items
             controller.setMediaItems(
                 items,
@@ -820,6 +1016,8 @@ class PlayerActivity : ComponentActivity() {
         if (intent.data != null) {
             val previousBackgroundMode = playerApi.launchInBackground
             playbackRequestJob?.cancel()
+            playlistRefreshJob?.cancel()
+            autoRefreshedPlaylistUris.clear()
             setIntent(intent)
             playerApi = PlayerApi(intent)
             if (playerApi.launchInBackground) {

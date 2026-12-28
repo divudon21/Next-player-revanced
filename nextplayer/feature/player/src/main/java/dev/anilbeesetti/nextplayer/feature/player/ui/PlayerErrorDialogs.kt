@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -43,6 +44,9 @@ internal fun PlayerErrorDialogs(
     onPlayNextVideo: () -> Unit,
     onExit: () -> Unit,
     currentMediaUri: String? = null,
+    currentRequestHeaders: Map<String, String> = emptyMap(),
+    canRefreshPlaylist: Boolean = false,
+    onRetryPlayback: (() -> Unit)? = null,
     youtubePlaylistErrorMessage: String? = null,
     onRetryYoutubePlaylist: (() -> Unit)? = null,
 ) {
@@ -124,12 +128,14 @@ internal fun PlayerErrorDialogs(
         val formattedError = remember(
             playbackError,
             currentMediaUri,
+            currentRequestHeaders,
             fallbackSummary,
             appVersion,
         ) {
             PlaybackErrorDiagnostics.format(
                 error = playbackError,
                 mediaUri = currentMediaUri,
+                requestHeaders = currentRequestHeaders,
                 fallbackMessage = fallbackSummary,
                 appVersion = appVersion,
                 androidVersion = "${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})",
@@ -150,7 +156,10 @@ internal fun PlayerErrorDialogs(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(text = primaryMessage)
-                    if (formattedError != null && formattedError.technicalDetails.isNotBlank()) {
+                    val hasTechnicalDetails =
+                        formattedError != null && formattedError.technicalDetails.isNotBlank()
+                    val showRetryAction = !allDecoderModesFailed && onRetryPlayback != null
+                    if (hasTechnicalDetails) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
@@ -174,15 +183,36 @@ internal fun PlayerErrorDialogs(
                                 }
                             }
                         }
-                        TextButton(
-                            onClick = {
-                                copyErrorToClipboard(
-                                    context = context,
-                                    report = formattedError.clipboardReport,
-                                )
-                            },
+                    }
+                    if (hasTechnicalDetails || showRetryAction) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(text = stringResource(coreUiR.string.copy_error_details))
+                            if (hasTechnicalDetails) {
+                                TextButton(
+                                    onClick = {
+                                        copyErrorToClipboard(
+                                            context = context,
+                                            report = formattedError.clipboardReport,
+                                        )
+                                    },
+                                ) {
+                                    Text(text = stringResource(coreUiR.string.copy_error_details))
+                                }
+                            }
+                            if (showRetryAction) {
+                                TextButton(onClick = onRetryPlayback) {
+                                    Text(
+                                        text = stringResource(
+                                            id = if (canRefreshPlaylist) {
+                                                coreUiR.string.refresh_playlist
+                                            } else {
+                                                coreUiR.string.retry
+                                            },
+                                        ),
+                                    )
+                                }
+                            }
                         }
                     }
                 }

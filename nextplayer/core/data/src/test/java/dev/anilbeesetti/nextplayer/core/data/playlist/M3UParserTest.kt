@@ -606,6 +606,69 @@ class M3UParserTest {
         )
     }
 
+    @Test
+    fun parsesJioTvQuirksEncodedUserAgentTruncatedExtHttpExtraHeadersAndDummyQueryCarrier() {
+        val playlist = listOf(
+            "#EXTM3U",
+            "#EXTINF:-1,Star Gold Thrills EncodedUA TruncatedExtHttp",
+            "#EXTVLCOPT:http-user-agent=" +
+                "plaYtv/7.1.5%20(Linux%3BAndroid%2015)%20ExoPlayerLib/2.11.6",
+            "#EXTVLCOPT:http-extra-headers=Origin: https://www.jiotv.com",
+            "#EXTHTTP:{\"cookie\":\"__hdnea__=st=1798382966~exp=1798404566~acl=/*~hmac=deadbeef",
+            "https://jiotvbpkmob.cdn.jio.com/bpk-tv/Star_Gold_Thrills_MOB/WDVLive/index.mpd" +
+                "?__hdnea__=st=1798382966~exp=1798404566~acl=/*~hmac=deadbeef",
+            "",
+            "#EXTINF:-1,Star Gold Thrills DummyQueryCarrier",
+            "#EXTVLCOPT:http-user-agent=\"plaYtv/7.1.3\"",
+            "https://jiotvbpkmob.cdn.jio.com/bpk-tv/Star_Gold_Thrills_MOB/WDVLive/index.mpd" +
+                "?__hdnea__=st=1798382966~exp=1798404566~acl=/*~hmac=cafe1234" +
+                "&xxx=%7Ccookie=__hdnea__=st=1798382966~exp=1798404566~acl=/*~hmac=cafe1234",
+        ).joinToString(separator = "\n")
+
+        val result = parser.parseContent(
+            content = playlist,
+            source = remoteSource(),
+        ).getOrThrow()
+
+        assertEquals(
+            2,
+            result.items.size,
+        )
+
+        val firstSpec = dev.anilbeesetti.nextplayer.core.model.StreamUriParser.parse(
+            result.items[0].uri,
+        )
+        assertEquals(
+            "plaYtv/7.1.5 (Linux;Android 15) ExoPlayerLib/2.11.6",
+            firstSpec.headers["User-Agent"],
+        )
+        assertEquals(
+            "https://www.jiotv.com",
+            firstSpec.headers["Origin"],
+        )
+        assertEquals(
+            "__hdnea__=st=1798382966~exp=1798404566~acl=/*~hmac=deadbeef",
+            firstSpec.headers["Cookie"],
+        )
+
+        val secondSpec = dev.anilbeesetti.nextplayer.core.model.StreamUriParser.parse(
+            result.items[1].uri,
+        )
+        assertEquals(
+            "https://jiotvbpkmob.cdn.jio.com/bpk-tv/Star_Gold_Thrills_MOB/WDVLive/index.mpd" +
+                "?__hdnea__=st=1798382966~exp=1798404566~acl=/*~hmac=cafe1234",
+            secondSpec.streamUri,
+        )
+        assertEquals(
+            "__hdnea__=st=1798382966~exp=1798404566~acl=/*~hmac=cafe1234",
+            secondSpec.headers["Cookie"],
+        )
+        assertEquals(
+            "plaYtv/7.1.3",
+            secondSpec.headers["User-Agent"],
+        )
+    }
+
     private fun remoteSource() = M3USource.Remote(
         uri = URI("https://example.com/lists/catalog.m3u"),
         fallbackName = "catalog.m3u",

@@ -24,6 +24,7 @@ import androidx.media3.exoplayer.upstream.Loader
 import dev.anilbeesetti.nextplayer.feature.player.extensions.copy
 import dev.anilbeesetti.nextplayer.feature.player.extensions.withExternalAudio
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
+import dev.anilbeesetti.nextplayer.feature.player.utils.buildStreamMediaItem
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegMediaSourceFactory
 import java.io.EOFException
 import java.io.FileNotFoundException
@@ -371,6 +372,35 @@ class ApiMediaSourceFactoryTest {
             ),
         )
         assertFalse(extractStrictHdrFlag(softwareSource))
+    }
+
+    @Test
+    fun apiMediaSourceFactoryMirrorsQueryHdneaTokenIntoCookieHeader() {
+        var capturedHeaders: Map<String, String> = emptyMap()
+        val factory = ApiMediaSourceFactory(
+            context = context,
+            dataSourceFactory = DefaultDataSource.Factory(context),
+            httpDataSourceFactoryProvider = { headers ->
+                capturedHeaders = headers
+                DefaultDataSource.Factory(context)
+            },
+        )
+        val streamUrl = "https://jiotvbpkmob.cdn.jio.com/bpk-tv/Star_Gold_Thrills_MOB/WDVLive/" +
+            "index.mpd?__hdnea__=st=1798382966~exp=1798404566~acl=/*~hmac=deadbeef"
+        val item = buildStreamMediaItem(
+            rawUri = "$streamUrl|User-Agent=plaYtv/7.1.5",
+        )
+
+        factory.createMediaSource(item)
+
+        assertEquals(
+            "plaYtv/7.1.5",
+            capturedHeaders["User-Agent"],
+        )
+        assertEquals(
+            "__hdnea__=st=1798382966~exp=1798404566~acl=/*~hmac=deadbeef",
+            capturedHeaders["Cookie"],
+        )
     }
 
     private fun extractStrictHdrFlag(mediaSource: MediaSource): Boolean {

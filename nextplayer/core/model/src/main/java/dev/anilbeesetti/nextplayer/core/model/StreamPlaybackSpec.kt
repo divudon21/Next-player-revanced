@@ -618,6 +618,7 @@ object HttpHeaderSanitizer {
 object StreamUriParser {
     private val networkPrefixRegex = Regex(pattern = "^(?i)(https?|rtsp)://.*")
     private val percentPipeOptionStartRegex = Regex(pattern = "^[A-Za-z0-9_.-]+\\s*=")
+    private val dummyQueryKeySuffixRegex = Regex(pattern = """([?&])[A-Za-z0-9_.-]+=$""")
     private val percentPipeSplitRegex = Regex(
         pattern = "(?i)%7c(?=[A-Za-z0-9_.-]+\\s*=)",
     )
@@ -749,6 +750,7 @@ object StreamUriParser {
                     baseEndIndex = trimTrailingQuerySeparator(
                         raw = raw,
                         delimiterIndex = percentPipeIndex,
+                        isPercentPipe = true,
                     ),
                     optionsStartIndex = percentPipeIndex + 3,
                     isPercentPipe = true,
@@ -759,8 +761,42 @@ object StreamUriParser {
         }
     }
 
-    private fun trimTrailingQuerySeparator(raw: String, delimiterIndex: Int): Int {
+    fun decodeHeaderValue(rawValue: String, headerName: String? = null): String {
+        val isCookie = headerName?.let {
+            HttpHeaderSanitizer.canonicalHeaderName(it).equals(
+                "Cookie",
+                ignoreCase = true,
+            )
+        } ?: false
+        val unquoted = rawValue.trim().stripMatchingQuotesIfHeader()
+        val decoded = if (isCookie && isRawUnencodedCookieValue(unquoted)) {
+            unquoted
+        } else {
+            decodePercentOnly(unquoted).trim()
+        }
+        return if (isCookie || decoded.startsWith(char = '{')) {
+            decoded
+        } else {
+            decoded.stripMatchingQuotesIfHeader()
+        }
+    }
+
+    private fun trimTrailingQuerySeparator(
+        raw: String,
+        delimiterIndex: Int,
+        isPercentPipe: Boolean = false,
+    ): Int {
         if (delimiterIndex > 0) {
+            if (isPercentPipe) {
+                dummyQueryKeySuffixRegex.find(
+                    raw.substring(
+                        startIndex = 0,
+                        endIndex = delimiterIndex,
+                    ),
+                )?.let { match ->
+                    return match.range.first
+                }
+            }
             val prev = raw[delimiterIndex - 1]
             if (prev == '?' || prev == '&') {
                 return delimiterIndex - 1

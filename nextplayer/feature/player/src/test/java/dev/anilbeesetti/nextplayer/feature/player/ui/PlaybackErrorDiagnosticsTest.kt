@@ -174,4 +174,49 @@ class PlaybackErrorDiagnosticsTest {
         val formatted = PlaybackErrorDiagnostics.format(error = error)!!
         assertTrue(formatted.technicalDetails.contains("RuntimeException: inner"))
     }
+
+    @Test
+    fun httpStatusErrorExposesRequestHeadersTokenExpiryAndServerMetadata() {
+        val url = "https://jiotvbpkmob.cdn.jio.com/bpk-tv/Star_Gold_Thrills_MOB/WDVLive/index.mpd" +
+            "?__hdnea__=st=1798382966~exp=1798404566~acl=/*~hmac=deadbeef"
+        val httpError = HttpDataSource.InvalidResponseCodeException(
+            403,
+            "Forbidden",
+            null,
+            mapOf(
+                "Server" to listOf("AkamaiGHost"),
+                "Date" to listOf("Sun, 27 Dec 2026 21:00:00 GMT"),
+                "Set-Cookie" to listOf("secret=should_not_appear"),
+            ),
+            DataSpec(Uri.parse(url)),
+            "<HTML><BODY>Access Denied</BODY></HTML>".toByteArray(Charsets.UTF_8),
+        )
+        val error = ExoPlaybackException.createForSource(
+            httpError,
+            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+        )
+
+        val formatted = PlaybackErrorDiagnostics.format(
+            error = error,
+            mediaUri = url,
+            requestHeaders = mapOf("User-Agent" to "plaYtv/7.1.5"),
+            nowEpochSeconds = 1798405166L,
+        )!!
+
+        assertTrue(formatted.technicalDetails.contains("Request User-Agent: plaYtv/7.1.5"))
+        assertTrue(formatted.technicalDetails.contains("Request Cookies: __hdnea__ (present)"))
+        assertTrue(
+            formatted.technicalDetails.contains(
+                "Auth token [__hdnea__ via URL + Cookie]: " +
+                    "st=2026-12-27T14:49:26Z, exp=2026-12-27T20:49:26Z (expired 10m 0s ago)",
+            ),
+        )
+        assertTrue(
+            formatted.technicalDetails.contains(
+                "Response headers: Server=AkamaiGHost, Date=Sun, 27 Dec 2026 21:00:00 GMT",
+            ),
+        )
+        assertTrue(formatted.technicalDetails.contains("Response body: Access Denied"))
+        assertTrue(!formatted.technicalDetails.contains("should_not_appear"))
+    }
 }

@@ -43,6 +43,7 @@ class PlayerViewModel(
         val setAudioDecoderMode: (DecoderMode) -> Unit,
         val tryDecoderFallback: () -> Unit,
         val retryYoutubePlaylistLoad: () -> Unit = {},
+        val refreshPlaylistAndRetry: () -> Unit = {},
     )
 
     private val stateInternal = MutableStateFlow(
@@ -111,6 +112,15 @@ class PlayerViewModel(
             }
 
             is PlayerAction.RetryYoutubePlaylistLoad -> output.retryYoutubePlaylistLoad()
+
+            is PlayerAction.UpdatePlaylistRefreshState -> stateInternal.update {
+                it.copy(
+                    isRefreshingPlaylist = action.isRefreshing,
+                    canRefreshPlaylist = action.canRefresh ?: it.canRefreshPlaylist,
+                )
+            }
+
+            is PlayerAction.RefreshPlaylistAndRetry -> output.refreshPlaylistAndRetry()
         }
     }
 
@@ -258,6 +268,8 @@ data class PlayerUiState(
     val mediaInfo: MediaInfo? = null,
     val isLoadingYoutubePlaylist: Boolean = false,
     val youtubePlaylistErrorMessage: String? = null,
+    val isRefreshingPlaylist: Boolean = false,
+    val canRefreshPlaylist: Boolean = false,
 )
 
 sealed interface PlayerAction {
@@ -283,4 +295,9 @@ sealed interface PlayerAction {
         val errorMessage: String? = null,
     ) : PlayerAction
     data object RetryYoutubePlaylistLoad : PlayerAction
+    data class UpdatePlaylistRefreshState(
+        val isRefreshing: Boolean,
+        val canRefresh: Boolean? = null,
+    ) : PlayerAction
+    data object RefreshPlaylistAndRetry : PlayerAction
 }
