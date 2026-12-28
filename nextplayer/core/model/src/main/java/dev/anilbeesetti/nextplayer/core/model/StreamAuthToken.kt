@@ -17,7 +17,6 @@ data class StreamTokenMetadata(
 }
 
 object StreamAuthToken {
-    // 2000-01-01T00:00:00Z — ignores small synthetic test timestamps such as exp=2.
     const val MIN_REAL_EPOCH_SECONDS = 946_684_800L
 
     private val MIRRORED_QUERY_TOKEN_NAMES = setOf(

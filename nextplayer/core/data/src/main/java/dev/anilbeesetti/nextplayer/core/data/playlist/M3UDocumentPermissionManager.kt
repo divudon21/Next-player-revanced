@@ -36,7 +36,6 @@ class M3UDocumentPermissionManager(private val context: Context) {
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
         } catch (_: SecurityException) {
-            // The document provider may already have revoked the grant.
         }
     }
 }

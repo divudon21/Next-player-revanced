@@ -110,7 +110,6 @@ class PlaylistCompletionTest {
                 uris,
             ->
             onMain {
-                // Opening a single folder video supplies an unmarked queue for manual next/previous navigation.
                 player.setMediaItems(
                     uris.map { MediaItem.Builder().setUri(it).setMediaId(it.toString()).build() },
                 )

@@ -47,6 +47,16 @@ import kotlinx.coroutines.flow.collectLatest
 
 val PlayerButtonBlackAlpha = Color.Black.copy(alpha = 0.3f)
 
+private val NormalPlayerRippleConfiguration = RippleConfiguration(
+    color = Color.White,
+    rippleAlpha = RippleAlpha(
+        pressedAlpha = 0.5f,
+        focusedAlpha = 0.5f,
+        draggedAlpha = 0.5f,
+        hoveredAlpha = 0.5f,
+    ),
+)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlayerButton(
@@ -166,15 +176,7 @@ fun PlayerButton(
     val rippleConfiguration = if (controlsStyle != PlayerControlsStyle.NORMAL) {
         LocalRippleConfiguration.current
     } else {
-        RippleConfiguration(
-            color = Color.White,
-            rippleAlpha = RippleAlpha(
-                pressedAlpha = 0.5f,
-                focusedAlpha = 0.5f,
-                draggedAlpha = 0.5f,
-                hoveredAlpha = 0.5f,
-            ),
-        )
+        NormalPlayerRippleConfiguration
     }
 
     CompositionLocalProvider(

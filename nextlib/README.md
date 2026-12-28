@@ -272,17 +272,7 @@ film-grain decoding, frame timestamps, draining delayed frames before EOS,
 and decoding again after a seek/flush. AV1 retains dav1d's frame threading;
 the video decoder handles outputs that arrive after their corresponding input.
 
-See [AV1 performance investigation](media3ext/AV1_PERFORMANCE.md) for the
-Next Player #2025 investigation and a repeatable Android decoder benchmark.
-
-See [AV1 verification](media3ext/AV1_VERIFICATION.md) for the Next Player playback
-checks and tested device coverage.
-
-See [FFmpeg and mbedTLS upgrade verification](ffmpeg/UPGRADE_VERIFICATION.md) for
-the current dependency build, TLS, rotation metadata, and playback checks.
-
 ## FFmpeg container compatibility
 
 Use `FfmpegMediaSourceFactory` for clear progressive media that needs libavformat
 probing/extraction, while retaining Media3's system or NextLib software renderers.
-See [the extraction contract and verification](media3ext/FFMPEG_EXTRACTION.md).

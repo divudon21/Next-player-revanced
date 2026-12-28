@@ -396,7 +396,6 @@ class YoutubeInnerTubeParserTest {
             }
         """.trimIndent()
 
-        // Intentionally list TVHTML5 first to verify VISIONOS client priority sorting
         val responses = listOf(
             CapturedInnerTubeResponse(
                 requestUrl = "https://www.youtube.com/youtubei/v1/player",

@@ -337,7 +337,6 @@ internal object ActiveStreamInfoResolver {
     private fun isDolbyVisionHdr10Compatible(codecs: String?): Boolean {
         if (codecs.isNullOrBlank()) return false
         val normalized = codecs.lowercase(Locale.US)
-        // Profile 5 uses proprietary IPTPQc2 without HDR10 compatibility layer.
         return !normalized.startsWith("dvhe.05") && !normalized.startsWith("dvh1.05")
     }
 

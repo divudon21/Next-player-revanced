@@ -27,6 +27,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,13 +36,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -193,9 +194,9 @@ private fun Material3ExpressiveSlider(
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "expressiveWaveAmplitude",
     )
-    val wavePhase = if (amplitudeFraction > 0.01f) {
+    val wavePhaseState: State<Float>? = if (amplitudeFraction > 0.01f) {
         val infiniteTransition = rememberInfiniteTransition(label = "expressiveWave")
-        val phase by infiniteTransition.animateFloat(
+        infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = TWO_PI,
             animationSpec = infiniteRepeatable(
@@ -206,11 +207,11 @@ private fun Material3ExpressiveSlider(
             ),
             label = "expressiveWavePhase",
         )
-        phase
     } else {
-        0f
+        null
     }
     val wavePath = remember { Path() }
+    val trackPath = remember { Path() }
 
     Slider(
         value = value,
@@ -229,6 +230,7 @@ private fun Material3ExpressiveSlider(
                         duration = valueRange.endInclusive,
                     ),
             ) {
+                val wavePhase = wavePhaseState?.value ?: 0f
                 val min = sliderState.valueRange.start
                 val max = sliderState.valueRange.endInclusive
                 val range = (max - min).takeIf { it > 0f } ?: 1f
@@ -267,6 +269,7 @@ private fun Material3ExpressiveSlider(
                         color = primaryColor.copy(alpha = 0.34f),
                         startCornerRadius = insideCornerRadius,
                         endCornerRadius = endCornerRadius,
+                        path = trackPath,
                     )
                     if (size.width - rightStart > 10.dp.toPx()) {
                         drawCircle(
@@ -296,6 +299,7 @@ private fun Material3ExpressiveSlider(
                             color = primaryColor,
                             startCornerRadius = endCornerRadius,
                             endCornerRadius = insideCornerRadius,
+                            path = trackPath,
                         )
                     } else {
                         val wavelengthPx = 28.dp.toPx()
@@ -388,6 +392,7 @@ private fun MaterialYouSlider(
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
     val interactionSource = remember { MutableInteractionSource() }
+    val trackPath = remember { Path() }
     val trackHeight = 8.dp
     val thumbWidth = 4.dp
     val trackThumbGapWidth = 12.dp
@@ -454,6 +459,7 @@ private fun MaterialYouSlider(
                         color = primaryColor.copy(alpha = disabledAlpha),
                         startCornerRadius = endCornerRadius,
                         endCornerRadius = insideCornerRadius,
+                        path = trackPath,
                     )
                 }
 
@@ -471,6 +477,7 @@ private fun MaterialYouSlider(
                         color = primaryColor.copy(alpha = disabledAlpha),
                         startCornerRadius = insideCornerRadius,
                         endCornerRadius = endCornerRadius,
+                        path = trackPath,
                     )
                 }
 
@@ -488,6 +495,7 @@ private fun MaterialYouSlider(
                         color = primaryColor,
                         startCornerRadius = endCornerRadius,
                         endCornerRadius = insideCornerRadius,
+                        path = trackPath,
                     )
                 }
             }
@@ -523,6 +531,7 @@ private fun DrawScope.drawRoundedRect(
     color: Color,
     startCornerRadius: Float,
     endCornerRadius: Float,
+    path: Path = Path(),
 ) {
     val startCorner = CornerRadius(
         x = startCornerRadius,
@@ -548,8 +557,10 @@ private fun DrawScope.drawRoundedRect(
         bottomRight = endCorner,
         bottomLeft = startCorner,
     )
+    path.rewind()
+    path.addRoundRect(roundRect = track)
     drawPath(
-        path = Path().apply { addRoundRect(roundRect = track) },
+        path = path,
         color = color,
     )
 }
@@ -565,6 +576,9 @@ private fun SimpleSlider(
     isFocused: Boolean = false,
     chapters: List<Chapter> = emptyList(),
 ) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val trackColor = remember { Color.White.copy(alpha = 0.5f) }
+    val interactionSource = remember { MutableInteractionSource() }
     val thumbSize by animateDpAsState(
         targetValue = if (isFocused) 22.dp else 16.dp,
         label = "thumbSize",
@@ -574,78 +588,122 @@ private fun SimpleSlider(
         valueRange = valueRange,
         onValueChange = onValueChange,
         onValueChangeFinished = onValueChangeFinished,
+        interactionSource = interactionSource,
         modifier = modifier.height(24.dp),
         thumb = {
-            Box(
-                modifier = Modifier
-                    .size(size = thumbSize)
-                    .shadow(
-                        4.dp,
-                        shape = CircleShape,
-                    )
-                    .background(Color.White)
-                    .then(
-                        other = if (isFocused) {
-                            Modifier.border(
-                                2.dp,
-                                MaterialTheme.colorScheme.primary,
-                                shape = CircleShape,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
+            SimpleSliderThumb(
+                thumbSize = thumbSize,
+                isFocused = isFocused,
+                focusBorderColor = primaryColor,
             )
         },
-        track = {
-            Box(
+        track = { sliderState ->
+            Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(4.dp)
                     .chapterGaps(
                         chapters = chapters,
-                        valueRange.endInclusive,
+                        duration = valueRange.endInclusive,
                     )
-                    .clip(MaterialTheme.shapes.extraSmall)
-                    .background(Color.White.copy(alpha = 0.5f)),
+                    .clip(MaterialTheme.shapes.extraSmall),
             ) {
-                if (valueRange.endInclusive > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(fraction = value / valueRange.endInclusive)
-                            .height(4.dp)
-                            .background(MaterialTheme.colorScheme.primary),
+                drawRect(color = trackColor)
+                val min = sliderState.valueRange.start
+                val max = sliderState.valueRange.endInclusive
+                val range = max - min
+                if (range > 0f) {
+                    val fraction = ((sliderState.value - min) / range).coerceIn(
+                        minimumValue = 0f,
+                        maximumValue = 1f,
                     )
+                    if (fraction > 0f) {
+                        drawRect(
+                            color = primaryColor,
+                            size = Size(
+                                width = size.width * fraction,
+                                height = size.height,
+                            ),
+                        )
+                    }
                 }
             }
         },
     )
 }
 
-@OptIn(UnstableApi::class)
-private fun Modifier.chapterGaps(chapters: List<Chapter>, duration: Float): Modifier =
-    drawWithCache {
-        val gaps = Path()
-        if (duration > 0f) {
-            val halfGap = 1.5.dp.toPx()
-            chapters.forEach { chapter ->
-                if (chapter.startTimeMs > 0 && chapter.startTimeMs < duration) {
-                    val x = size.width * (chapter.startTimeMs / duration)
-                    gaps.addRect(
-                        rect = Rect(
-                            left = x - halfGap,
-                            top = 0f,
-                            right = x + halfGap,
-                            size.height,
-                        ),
+@Composable
+private fun SimpleSliderThumb(thumbSize: Dp, isFocused: Boolean, focusBorderColor: Color) {
+    Box(
+        modifier = Modifier
+            .size(size = thumbSize)
+            .drawWithCache {
+                val radius = size.minDimension * 0.5f + 4.dp.toPx()
+                val center = Offset(
+                    x = size.width * 0.5f,
+                    y = size.height * 0.5f + 1.5.dp.toPx(),
+                )
+                val brush = Brush.radialGradient(
+                    0f to Color.Black.copy(alpha = 0.24f),
+                    0.55f to Color.Black.copy(alpha = 0.14f),
+                    1f to Color.Transparent,
+                    center = center,
+                    radius = radius,
+                )
+                onDrawBehind {
+                    drawCircle(
+                        brush = brush,
+                        radius = radius,
+                        center = center,
                     )
                 }
             }
+            .background(
+                color = Color.White,
+                shape = CircleShape,
+            )
+            .then(
+                other = if (isFocused) {
+                    Modifier.border(
+                        2.dp,
+                        focusBorderColor,
+                        shape = CircleShape,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+    )
+}
+
+@OptIn(UnstableApi::class)
+private fun Modifier.chapterGaps(chapters: List<Chapter>, duration: Float): Modifier {
+    if (chapters.isEmpty() || duration <= 0f) return this
+    return drawWithCache {
+        val gaps = Path()
+        val halfGap = 1.5.dp.toPx()
+        chapters.forEach { chapter ->
+            if (chapter.startTimeMs > 0 && chapter.startTimeMs < duration) {
+                val x = size.width * (chapter.startTimeMs / duration)
+                gaps.addRect(
+                    rect = Rect(
+                        left = x - halfGap,
+                        top = 0f,
+                        right = x + halfGap,
+                        size.height,
+                    ),
+                )
+            }
         }
-        onDrawWithContent {
-            clipPath(
-                path = gaps,
-                ClipOp.Difference,
-            ) { this@onDrawWithContent.drawContent() }
+        if (gaps.isEmpty) {
+            onDrawWithContent { drawContent() }
+        } else {
+            onDrawWithContent {
+                clipPath(
+                    path = gaps,
+                    ClipOp.Difference,
+                ) { this@onDrawWithContent.drawContent() }
+            }
         }
     }
+}

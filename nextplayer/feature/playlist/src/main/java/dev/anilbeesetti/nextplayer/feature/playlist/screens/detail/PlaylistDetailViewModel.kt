@@ -201,7 +201,6 @@ class PlaylistDetailViewModel(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Throwable) {
-                // Playback should still start if saving the resume item fails.
             }
         }
     }

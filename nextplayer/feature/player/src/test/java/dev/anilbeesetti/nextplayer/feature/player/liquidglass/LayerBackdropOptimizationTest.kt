@@ -3,15 +3,19 @@ package dev.anilbeesetti.nextplayer.feature.player.liquidglass
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -19,8 +23,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.backdrops.LayerBackdrop
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.backdrops.layerBackdrop
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.internal.ShapeProvider
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -127,5 +134,119 @@ class LayerBackdropOptimizationTest {
         assertNull(backdrop.sharedRenderEffect)
         assertNull(backdrop.sharedColorFilter)
         assertFalse(backdrop.sharedFrozen())
+    }
+
+    @Test
+    fun `frozen shared backdrop skips full-screen graphicsLayer recording`() {
+        var frozen by mutableStateOf(false)
+        var frameTick by mutableIntStateOf(0)
+        var capturedBackdrop: LayerBackdrop? = null
+
+        composeRule.setContent {
+            val frozenState = rememberUpdatedState(newValue = frozen)
+            val frozenBlock = remember { { frozenState.value } }
+            val backdrop = rememberLiquidGlassBackdrop(
+                enabled = true,
+                frozen = frozenBlock,
+            )
+            capturedBackdrop = backdrop
+            val bgColor = if (frameTick % 2 == 0) Color.Blue else Color.Red
+            CompositionLocalProvider(
+                LocalLiquidGlassControls provides true,
+                LocalLiquidGlassBackdrop provides backdrop,
+            ) {
+                Box(modifier = Modifier.size(200.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(200.dp)
+                            .layerBackdrop(backdrop)
+                            .background(bgColor),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .liquidGlassControl(shape = CircleShape),
+                    )
+                }
+            }
+        }
+
+        // First two draws establish sampler bounds and stabilize compact sharedLayerSize.
+        composeRule.onRoot().captureToImage()
+        composeRule.runOnIdle { frameTick++ }
+        composeRule.onRoot().captureToImage()
+
+        val backdrop = requireNotNull(capturedBackdrop)
+        val versionBeforeFreeze = backdrop.contentVersion
+        assertTrue(versionBeforeFreeze > 0)
+        assertNotNull(backdrop.sharedLayer)
+
+        composeRule.runOnIdle {
+            frozen = true
+            frameTick++
+        }
+        composeRule.onRoot().captureToImage()
+        assertEquals(
+            versionBeforeFreeze,
+            backdrop.contentVersion,
+        )
+
+        composeRule.runOnIdle {
+            frozen = false
+            frameTick++
+        }
+        composeRule.onRoot().captureToImage()
+        assertTrue(backdrop.contentVersion > versionBeforeFreeze)
+    }
+
+    @Test
+    fun `compact control uses bounded shared blur region and ShapeProvider compares shapeBlock`() {
+        var frameTick by mutableIntStateOf(0)
+        var capturedBackdrop: LayerBackdrop? = null
+
+        composeRule.setContent {
+            val backdrop = rememberLiquidGlassBackdrop(enabled = true)
+            capturedBackdrop = backdrop
+            val bgColor = if (frameTick % 2 == 0) Color.Blue else Color.Cyan
+            CompositionLocalProvider(
+                LocalLiquidGlassControls provides true,
+                LocalLiquidGlassBackdrop provides backdrop,
+            ) {
+                Box(modifier = Modifier.size(500.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(500.dp)
+                            .layerBackdrop(backdrop)
+                            .background(bgColor),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(16.dp)
+                            .size(48.dp)
+                            .liquidGlassControl(shape = CircleShape),
+                    )
+                }
+            }
+        }
+
+        composeRule.onRoot().captureToImage()
+        composeRule.runOnIdle { frameTick++ }
+        composeRule.onRoot().captureToImage()
+
+        val backdrop = requireNotNull(capturedBackdrop)
+        val fullWidthPx = 500f * composeRule.density.density
+        val fullScaledWidth = (fullWidthPx * backdrop.sharedScale).roundToInt()
+        assertNotEquals(
+            Offset.Zero,
+            backdrop.sharedOrigin,
+        )
+        assertTrue(backdrop.sharedLayerSize.width < fullScaledWidth)
+
+        val shapeBlock: () -> androidx.compose.ui.graphics.Shape = { CircleShape }
+        assertEquals(
+            ShapeProvider(shapeBlock),
+            ShapeProvider(shapeBlock),
+        )
     }
 }

@@ -1,8 +1,5 @@
 /*
- * Vendored from Kyant0/backdrop v2.0.0 (io.github.kyant0:backdrop)
- * https://github.com/Kyant0/backdrop — Copyright 2025 Kyant0, Apache License 2.0
- * Follows the backdrop resolution-scale change in Exhale (ozyern/exhale, GPL-3.0).
- * Android source set only; package renamed for Next Player.
+ * Copyright 2025 Kyant0 (Kyant0/backdrop), Apache License 2.0
  */
 package dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.internal
 
@@ -56,4 +53,9 @@ internal class ShapeProvider(val shapeBlock: () -> Shape) {
             return cachedOutline!!
         }
     }
+
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is ShapeProvider && shapeBlock == other.shapeBlock)
+
+    override fun hashCode(): Int = shapeBlock.hashCode()
 }

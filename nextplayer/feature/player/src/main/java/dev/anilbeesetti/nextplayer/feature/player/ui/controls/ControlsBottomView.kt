@@ -41,6 +41,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util.getStringForTime
+import androidx.media3.extractor.metadata.Chapter
 import androidx.media3.ui.compose.state.ProgressStateWithTickInterval
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberProgressStateWithTickInterval
@@ -315,12 +316,11 @@ fun ControlsBottomView(
                     }
                 }
             }
-            PlayerSeekbar(
-                position = progressState.currentPositionMs.toFloat(),
-                duration = progressState.durationMs.toFloat(),
+            ControlsBottomSeekbar(
+                progressState = progressState,
                 chapters = chaptersState.chapters,
-                onSeek = { onSeek(it.toLong()) },
-                onSeekFinished = { onSeekEnd() },
+                onSeek = onSeek,
+                onSeekEnd = onSeekEnd,
                 isPlaying = !playPauseState.showPlay,
             )
             if (bottomRowButtons.isNotEmpty()) {
@@ -367,6 +367,25 @@ fun ControlsBottomView(
             }
         }
     }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun ControlsBottomSeekbar(
+    progressState: ProgressStateWithTickInterval,
+    chapters: List<Chapter>,
+    onSeek: (Long) -> Unit,
+    onSeekEnd: () -> Unit,
+    isPlaying: Boolean,
+) {
+    PlayerSeekbar(
+        position = progressState.currentPositionMs.toFloat(),
+        duration = progressState.durationMs.toFloat(),
+        chapters = chapters,
+        onSeek = { onSeek(it.toLong()) },
+        onSeekFinished = onSeekEnd,
+        isPlaying = isPlaying,
+    )
 }
 
 @OptIn(UnstableApi::class)

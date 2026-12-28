@@ -208,10 +208,17 @@ internal fun rememberExpressiveButtonShape(
         animationSpec = motionSpec,
         label = "expressiveBottomStart",
     )
-    return RoundedCornerShape(
-        topStart = topStart,
-        topEnd = topEnd,
-        bottomEnd = bottomEnd,
-        bottomStart = bottomStart,
-    )
+    return remember(
+        topStart,
+        topEnd,
+        bottomEnd,
+        bottomStart,
+    ) {
+        RoundedCornerShape(
+            topStart = topStart,
+            topEnd = topEnd,
+            bottomEnd = bottomEnd,
+            bottomStart = bottomStart,
+        )
+    }
 }

@@ -265,7 +265,6 @@ object YoutubeHdrCodecUtils {
 
     private fun parseRfc6381Transfer(lowerCodec: String): Int? {
         val parts = lowerCodec.split('.')
-        // vp09.PP.LL.DD.CC.cp.tc.mc.rf (transfer at 6); av01.P.LLT.DD.M.CCC.cp.tc.mc.F (at 7)
         return when {
             lowerCodec.startsWith("vp09.") -> parts.getOrNull(6)?.toIntOrNull()
             lowerCodec.startsWith("av01.") -> parts.getOrNull(7)?.toIntOrNull()

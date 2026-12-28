@@ -1,8 +1,5 @@
 /*
- * Vendored from Kyant0/backdrop v2.0.0 (io.github.kyant0:backdrop)
- * https://github.com/Kyant0/backdrop — Copyright 2025 Kyant0, Apache License 2.0
- * Follows the backdrop resolution-scale change in Exhale (ozyern/exhale, GPL-3.0).
- * Android source set only; package renamed for Next Player.
+ * Copyright 2025 Kyant0 (Kyant0/backdrop), Apache License 2.0
  */
 package dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.shadow
 
@@ -104,9 +101,6 @@ internal class ShadowNode(var shapeProvider: ShapeProvider, var shadow: () -> Sh
 
             shadowLayer.alpha = shadow.alpha
             shadowLayer.blendMode = shadow.blendMode
-            // Vendored change: re-record only when something the shadow depends on moved.
-            // Every re-record dirtied the layer, and HWUI re-rasterized it (blur mask
-            // included) on each bar redraw -- scroll collapse, presses, colour fades.
             if (shadow != recordedShadow || shadowSize != recordedSize ||
                 outline != recordedOutline
             ) {
@@ -117,10 +111,6 @@ internal class ShadowNode(var shapeProvider: ShapeProvider, var shadow: () -> Sh
                         radius * 2f + offsetY,
                     ) {
                         val canvas = drawContext.canvas
-                        // Vendored change: cut the shape out with a difference clip instead
-                        // of a Clear-blended draw. Clear needed an offscreen buffer of its
-                        // own (one render target per glass surface); the clip leaves the
-                        // same pixels -- the blurred shape everywhere but under the surface.
                         canvas.save()
                         canvas.translate(
                             -offsetX,
@@ -157,8 +147,6 @@ internal class ShadowNode(var shapeProvider: ShapeProvider, var shadow: () -> Sh
     override fun onAttach() {
         val graphicsContext = requireGraphicsContext()
         shadowLayer = graphicsContext.createGraphicsLayer().apply {
-            // One draw, no overlap: alpha folds into it with no buffer. A non-SrcOver
-            // blendMode still gets its offscreen from GraphicsLayer itself.
             compositingStrategy = CompositingStrategy.ModulateAlpha
         }
     }

@@ -333,7 +333,6 @@ class YoutubePlaybackIntegrationTest {
                 captured[0].cpn,
             )
 
-            // Outside capture block nothing is recorded or leaked
             downloader.execute(
                 Request.Builder()
                     .post(
@@ -513,7 +512,6 @@ class YoutubePlaybackIntegrationTest {
         )
         assertTrue(sdrFallbackSource is DashMediaSource)
 
-        // Verify PlayerService runtime fallback prefers another HDR group first, then SDR
         val av1Hdr = Format.Builder()
             .setId("701")
             .setSampleMimeType(MimeTypes.VIDEO_AV1)
@@ -666,7 +664,6 @@ class YoutubePlaybackIntegrationTest {
                 resolveCalls,
             )
 
-            // Cached hit avoids re-extraction before expiration
             val cached = repo.resolve(canonicalUrl)
             assertEquals(
                 1,

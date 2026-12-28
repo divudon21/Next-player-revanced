@@ -93,7 +93,6 @@ internal fun MediaPlayerContent(
 ) {
     val playerPreferences = state.playerPreferences
     val isPreview = LocalInspectionMode.current
-    // Layout previews have neither a PlayerActivity nor a live video/audio session.
     val volumeState = if (!isPreview) {
         rememberVolumeState(
             player = player,

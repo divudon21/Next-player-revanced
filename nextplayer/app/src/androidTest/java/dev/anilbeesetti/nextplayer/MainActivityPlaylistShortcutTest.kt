@@ -61,7 +61,6 @@ class MainActivityPlaylistShortcutTest {
 
                 composeRule.onNodeWithContentDescription(label = "Navigate up").performClick()
                 awaitText(text = "Playlists")
-                // The consumed shortcut must not reopen when the activity is recreated on the list.
                 scenario.recreate()
                 awaitText(text = "Playlists")
 

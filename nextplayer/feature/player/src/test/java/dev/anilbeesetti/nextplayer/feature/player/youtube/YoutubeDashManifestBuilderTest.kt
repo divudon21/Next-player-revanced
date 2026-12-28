@@ -384,7 +384,6 @@ class YoutubeDashManifestBuilderTest {
         )
         assertTrue((sdrFormat.roleFlags and C.ROLE_FLAG_ALTERNATE) != 0)
 
-        // Feed parsed DASH AdaptationSets directly into Media3 DefaultTrackSelector
         val bandwidthMeter = object : BandwidthMeter {
             override fun getBitrateEstimate(): Long = 50_000_000L
 
@@ -447,7 +446,6 @@ class YoutubeDashManifestBuilderTest {
         )
         assertTrue(selectedFormat?.id?.startsWith("337_") == true)
 
-        // When only HLG and SDR are present, HLG promotes to ROLE_FLAG_MAIN and wins over SDR
         val hlgOnlyXml = YoutubeDashManifestBuilder.build(
             videoTracks = listOf(
                 sdr248,

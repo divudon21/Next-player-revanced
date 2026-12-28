@@ -1,8 +1,5 @@
 /*
- * Vendored from Kyant0/backdrop v2.0.0 (io.github.kyant0:backdrop)
- * https://github.com/Kyant0/backdrop — Copyright 2025 Kyant0, Apache License 2.0
- * Follows the backdrop resolution-scale change in Exhale (ozyern/exhale, GPL-3.0).
- * Android source set only; package renamed for Next Player.
+ * Copyright 2025 Kyant0 (Kyant0/backdrop), Apache License 2.0
  */
 /*
    Copyright 2025 Kyant
@@ -57,7 +54,6 @@ float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
 internal const val RoundedRectRefractionShaderString = """
 uniform shader content;
 
-// These values are computed once on the CPU instead of for every pixel.
 uniform float2 halfSize;
 uniform float minHalf;
 uniform float2 offset;
@@ -99,17 +95,66 @@ half4 main(float2 coord) {
     return content.eval(refractedCoord);
 }"""
 
-/** Upper bound of glass surfaces [MultiRefractionShaderString] refracts in one pass. */
+@Language("AGSL")
+internal const val FastRoundedRectRefractionShaderString = """
+uniform shader content;
+
+uniform float2 halfSize;
+uniform float minHalf;
+uniform float2 offset;
+uniform float4 cornerRadii;
+uniform float refractionHeight;
+uniform float refractionAmount;
+
+$RoundedRectSDF
+
+half4 main(float2 coord) {
+    float2 centeredCoord = (coord + offset) - halfSize;
+    float radius = radiusAt(coord, cornerRadii);
+
+    float sd = sdRoundedRect(centeredCoord, halfSize, radius);
+    if (-sd >= refractionHeight) {
+        return content.eval(coord);
+    }
+    sd = min(sd, 0.0);
+
+    float t = 1.0 - -sd / refractionHeight;
+    float d = (t * t) * refractionAmount;
+    float gradRadius = min(radius * 1.5, minHalf);
+    float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
+    return content.eval(coord + d * grad);
+}"""
+
+@Language("AGSL")
+internal const val FastCircleRefractionShaderString = """
+uniform shader content;
+
+uniform float2 halfSize;
+uniform float2 offset;
+uniform float cornerRadius;
+uniform float gradRadius;
+uniform float refractionHeight;
+uniform float refractionAmount;
+
+$RoundedRectSDF
+
+half4 main(float2 coord) {
+    float2 centeredCoord = (coord + offset) - halfSize;
+
+    float sd = sdRoundedRect(centeredCoord, halfSize, cornerRadius);
+    if (-sd >= refractionHeight) {
+        return content.eval(coord);
+    }
+    sd = min(sd, 0.0);
+
+    float t = 1.0 - -sd / refractionHeight;
+    float d = (t * t) * refractionAmount;
+    float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
+    return content.eval(coord + d * grad);
+}"""
+
 internal const val MultiRefractionMaxShapes = 8
 
-/**
- * [RoundedRectRefractionShaderString] for up to [MultiRefractionMaxShapes] rounded rects in ONE
- * pass over the shared glass pool, so each bar surface no longer needs its own offscreen layer
- * plus its own lens pass. Same per-pixel math as the single-shape shader; `lens` packs
- * (refractionHeight, refractionAmount (negative = inward), depthEffect, legibility). Legibility
- * pulls only what would fight a label towards the glass: bright content on dark glass (positive),
- * dark content on light glass (negative); colour in between passes through untouched.
- */
 @Language("AGSL")
 internal val MultiRefractionShaderString = """
 uniform shader content;
@@ -212,7 +257,6 @@ half4 main(float2 coord) {
 
 @Language("AGSL")
 internal const val DefaultHighlightShaderString = """
-// Compute these shared values once on the CPU instead of for every pixel.
 uniform float2 halfSize;
 uniform float minHalf;
 uniform float4 cornerRadii;
@@ -231,13 +275,11 @@ half4 main(float2 coord) {
     float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
     float d = dot(grad, lightDir);
     float intensity = pow(abs(d), falloff);
-    // The light comes from the top left, where the edge's normal faces away from lightDir.
     return mix(color, shade, half(smoothstep(-0.35, 0.35, d))) * intensity;
 }"""
 
 @Language("AGSL")
 internal const val AmbientHighlightShaderString = """
-// Compute these shared values once on the CPU instead of for every pixel.
 uniform float2 halfSize;
 uniform float minHalf;
 uniform float4 cornerRadii;
