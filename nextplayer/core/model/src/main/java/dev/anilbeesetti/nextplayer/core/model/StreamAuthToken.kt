@@ -52,11 +52,7 @@ object StreamAuthToken {
         val cookiePair: String,
     )
 
-    private data class TokenMergeKey(
-        val lowerName: String,
-        val st: Long?,
-        val exp: Long?,
-    )
+    private data class TokenMergeKey(val lowerName: String, val st: Long?, val exp: Long?)
 
     fun extractQueryAuthCookies(streamUri: String?): List<String> =
         extractQueryAuthCandidates(streamUri).map { it.cookiePair }

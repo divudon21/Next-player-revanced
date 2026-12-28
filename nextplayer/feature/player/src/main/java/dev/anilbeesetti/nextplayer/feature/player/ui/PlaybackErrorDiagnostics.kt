@@ -312,13 +312,12 @@ internal object PlaybackErrorDiagnostics {
         }
     }
 
-    private fun Map<String, String>.headerIgnoreCase(name: String): String? =
-        entries.firstOrNull {
-            it.key.equals(
-                name,
-                ignoreCase = true,
-            )
-        }?.value?.takeIf { it.isNotBlank() }
+    private fun Map<String, String>.headerIgnoreCase(name: String): String? = entries.firstOrNull {
+        it.key.equals(
+            name,
+            ignoreCase = true,
+        )
+    }?.value?.takeIf { it.isNotBlank() }
 
     private fun formatUtcIso(epochSeconds: Long): String =
         DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochSecond(epochSeconds))
