@@ -1,8 +1,5 @@
 /*
- * Vendored from Kyant0/backdrop v2.0.0 (io.github.kyant0:backdrop)
- * https://github.com/Kyant0/backdrop — Copyright 2025 Kyant0, Apache License 2.0
- * Follows the backdrop resolution-scale change in Exhale (ozyern/exhale, GPL-3.0).
- * Android source set only; package renamed for Next Player.
+ * Copyright 2025 Kyant0 (Kyant0/backdrop), Apache License 2.0
  */
 package dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop
 
@@ -56,7 +53,6 @@ private val DefaultShadow = { Shadow.Default }
 private val DefaultOnDrawBackdrop: DrawScope.(DrawScope.() -> Unit) -> Unit = { it() }
 private val NeverFrozen: () -> Boolean = { false }
 
-/** Defensive cap on a loop-bucket pool's size — see [DrawBackdropNode.drawBucketedLayer]. */
 private const val LoopPoolMaxSize = 64
 
 fun Modifier.drawPlainBackdrop(
@@ -69,9 +65,7 @@ fun Modifier.drawPlainBackdrop(
     onDrawBackdrop: DrawScope.(drawBackdrop: DrawScope.() -> Unit) -> Unit = DefaultOnDrawBackdrop,
     onDrawSurface: (DrawScope.() -> Unit)? = null,
     onDrawFront: (DrawScope.() -> Unit)? = null,
-    // Capture at a lower resolution to reduce effect cost; scale pixel-sized effects to match.
     backdropScale: Float = 1f,
-    // Reuse the last capture while the surface moves during a transition.
     frozen: () -> Boolean = NeverFrozen,
 ): Modifier {
     val shapeProvider = ShapeProvider(shape)
@@ -118,15 +112,9 @@ fun Modifier.drawBackdrop(
     onDrawBackdrop: DrawScope.(drawBackdrop: DrawScope.() -> Unit) -> Unit = DefaultOnDrawBackdrop,
     onDrawSurface: (DrawScope.() -> Unit)? = null,
     onDrawFront: (DrawScope.() -> Unit)? = null,
-    // Capture at a lower resolution to reduce effect cost; scale pixel-sized effects to match.
     backdropScale: Float = 1f,
-    // Reuse the last capture while the surface moves during a transition.
     frozen: () -> Boolean = NeverFrozen,
-    // Cache one processed layer per bucket for looping backdrops; null uses one layer.
     loopBucket: (() -> Int)? = null,
-    // Exhale addition: while true, reuse the existing capture even when the surface moves or
-    // scales (a menu captured once at its final size, held while it springs open). Unlike
-    // [frozen], geometry changes do not force a re-capture.
     held: () -> Boolean = NeverFrozen,
 ): Modifier {
     val shapeProvider = ShapeProvider(shape)
@@ -223,7 +211,6 @@ private class DrawBackdropElement(
     )
 
     override fun update(node: DrawBackdropNode) {
-        // Only capture inputs require a new recording; overlay changes need a redraw only.
         val backdropChanged = node.backdrop !== backdrop
         val captureChanged =
             backdropChanged ||
@@ -255,7 +242,6 @@ private class DrawBackdropElement(
         node.frozen = frozen
         node.held = held
         if (node.loopBucket !== loopBucket) {
-            // Bucket changes invalidate the pool and the current surface capture.
             node.loopBucket = loopBucket
             node.surfaceDirty = true
         }
@@ -263,7 +249,6 @@ private class DrawBackdropElement(
             node.surfaceDirty = true
             node.clearLoopPool()
         }
-        // Redraw overlays even when reusing the capture.
         node.invalidateDrawCache()
     }
 
@@ -341,20 +326,21 @@ private class DrawBackdropNode(
 
     private var graphicsLayer: GraphicsLayer? = null
 
-    // Processed layers keyed by loop bucket; evicted buckets are recorded again on demand.
     private var loopPool: HashMap<Int, GraphicsLayer>? = null
 
     internal fun clearLoopPool() {
         val pool = loopPool ?: return
+        if (!isAttached) {
+            pool.clear()
+            return
+        }
         val graphicsContext = requireGraphicsContext()
         pool.values.forEach { graphicsContext.releaseGraphicsLayer(it) }
         pool.clear()
     }
 
-    // Auto avoids an extra offscreen pass for opaque surfaces; Compose adds one if alpha needs it.
     private val layoutLayerBlock: GraphicsLayerScope.() -> Unit = {
         clip = true
-        // The pooled sampler already clips to its shape; path clipping adds a CPU mask upload.
         shape = if ((backdrop as? LayerBackdrop)?.masksSamplers == true) {
             androidx.compose.ui.graphics.RectangleShape
         } else {
@@ -370,34 +356,27 @@ private class DrawBackdropNode(
 
     private var padding by mutableFloatStateOf(0f)
 
-    // Re-record after element/effect changes; else reuse until content or geometry changes.
     internal var surfaceDirty = true
 
     private var recordedBackdropVersion: Int? = null
     private var recordedBackdropOffset: Offset? = null
     private var recordedBackdropSize: IntSize = IntSize.Zero
 
-    // A plain frozen lambda does not invalidate drawing when it becomes false.
     private var thawJob: kotlinx.coroutines.Job? = null
 
     private fun scheduleThawRedraw() {
         if (thawJob?.isActive == true) return
         thawJob = coroutineScope.launch {
-            // Poll without requesting a frame on every display refresh.
             while (frozen()) kotlinx.coroutines.delay(ThawPollMs)
             invalidateDraw()
         }
     }
 
-    // LayerBackdrop content redraws live via its RenderNode; geometry changes invalidate it.
     private fun currentBackdropVersion(): Int? = (backdrop as? LayerBackdrop)?.geometryVersion
 
-    /** True if [rect] falls entirely inside a region [backdrop] declared static
-     *  this generation — see [LayerBackdrop.isFullyStatic]. */
     private fun isFullyStatic(rect: Rect): Boolean =
         (backdrop as? LayerBackdrop)?.isFullyStatic(rect) == true
 
-    /** Position of this surface within the backdrop source's coordinate space. */
     private fun currentBackdropOffset(): Offset? {
         val source = backdrop as? LayerBackdrop ?: return null
         val sourceCoordinates = source.layerCoordinates ?: return null
@@ -420,7 +399,6 @@ private class DrawBackdropNode(
                 padding,
             )
         }
-        // Downscale the captured layer to reduce RenderEffect work.
         if (scale != 1f) {
             canvas.scale(
                 scale,
@@ -450,7 +428,6 @@ private class DrawBackdropNode(
         }
     }
 
-    /** Records one layer per loop bucket and reuses it until this surface's geometry changes. */
     private fun DrawScope.drawBucketedLayer(bucket: Int): Boolean {
         val padding = padding
         val scale = backdropScale
@@ -526,15 +503,11 @@ private class DrawBackdropNode(
             val version = currentBackdropVersion()
             val offset = currentBackdropOffset()
 
-            // Re-record when source pixels or geometry change. Non-layer backdrops have no
-            // version, so they keep recording every draw. A frozen surface needs an existing
-            // capture to reuse; otherwise it would draw an empty layer.
             val hasRecording = recordedBackdropSize != IntSize.Zero
             val geometryChanged = surfaceDirty ||
                 offset != recordedBackdropOffset ||
                 recordSize != recordedBackdropSize
             val versionChanged = version == null || version != recordedBackdropVersion
-            // Reuse when this capture sits inside a static region, so the bump came elsewhere.
             val versionChangeIsElsewhere = versionChanged && !geometryChanged &&
                 offset != null && isFullyStatic(
                     Rect(
@@ -545,8 +518,6 @@ private class DrawBackdropNode(
             val needsRecord = if (held() && hasRecording) {
                 false
             } else if (frozen() && hasRecording) {
-                // The freeze only holds back source-content changes. A surface that moved or
-                // resized must re-capture now, or it shows the region it used to sit over.
                 if (geometryChanged) {
                     true
                 } else {
@@ -578,8 +549,6 @@ private class DrawBackdropNode(
                     IntOffset.Zero
                 }
             if (scale != 1f) {
-                // Vendored addition: stretch the low resolution layer back over the
-                // full surface; the blur in the effect chain masks the upscaling.
                 scale(
                     1f / scale,
                     pivot = Offset.Zero,
@@ -691,6 +660,8 @@ private class DrawBackdropNode(
     }
 
     override fun onDetach() {
+        thawJob?.cancel()
+        thawJob = null
         (backdrop as? LayerBackdrop)?.detachSampler()
         val graphicsContext = requireGraphicsContext()
         graphicsLayer?.let { layer ->
@@ -699,7 +670,6 @@ private class DrawBackdropNode(
         }
         clearLoopPool()
 
-        // A pooled source refracting this surface must stop once it is gone.
         (backdrop as? LayerBackdrop)?.lensRequest?.invoke(
             effectScope,
             Rect.Zero,
@@ -716,5 +686,4 @@ private class DrawBackdropNode(
     }
 }
 
-/** How often a frozen glass surface checks whether its freeze has lifted. */
 private const val ThawPollMs = 48L

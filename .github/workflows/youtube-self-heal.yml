@@ -15,7 +15,7 @@ on:
           - probe_only
   push:
     branches:
-      - arena/2f9ab787-next-player-revanced
+      - main
     paths:
       - '.github/workflows/youtube-self-heal.yml'
       - '.github/scripts/youtube_*.py'

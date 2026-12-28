@@ -1,8 +1,5 @@
 /*
- * Vendored from Kyant0/backdrop v2.0.0 (io.github.kyant0:backdrop)
- * https://github.com/Kyant0/backdrop — Copyright 2025 Kyant0, Apache License 2.0
- * Follows the backdrop resolution-scale change in Exhale (ozyern/exhale, GPL-3.0).
- * Android source set only; package renamed for Next Player.
+ * Copyright 2025 Kyant0 (Kyant0/backdrop), Apache License 2.0
  */
 package dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.backdrops
 
@@ -23,10 +20,6 @@ import androidx.compose.ui.unit.IntSize
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.internal.recordLayer
 import kotlin.math.roundToInt
 
-/**
- * @param frozen no longer read by the source (see [LayerBackdropNode.draw]); kept so
- *   callers need not change. Samplers still take their own `frozen`.
- */
 fun Modifier.layerBackdrop(backdrop: LayerBackdrop, frozen: () -> Boolean = { false }): Modifier =
     this then LayerBackdropElement(
         backdrop,
@@ -90,11 +83,8 @@ private class LayerBackdropNode(var backdrop: LayerBackdrop, var frozen: () -> B
     }
 
     override fun ContentDrawScope.draw() {
-        // Cleared every generation, before children (backdropStaticRegion among
-        // them) redraw and repopulate it below — see LayerBackdrop.staticRegions.
         backdrop.staticRegions.clear()
 
-        // Skip offscreen capture completely when no glass sampler is attached on screen.
         if (!backdrop.hasAttachedSamplers) {
             backdrop.markCaptureSkipped()
             backdrop.onDraw(this)
@@ -103,7 +93,6 @@ private class LayerBackdropNode(var backdrop: LayerBackdrop, var frozen: () -> B
 
         val resumedAfterSkip = backdrop.consumeCaptureSkipped()
 
-        // Record once and composite to the screen; glass samplers reuse this layer.
         recordLayer(
             this@LayerBackdropNode,
             backdrop.graphicsLayer,
@@ -157,8 +146,6 @@ private class LayerBackdropNode(var backdrop: LayerBackdrop, var frozen: () -> B
         if (resumedAfterSkip || sharedLayerSwapped) {
             backdrop.geometryChanged()
         }
-        // Notify sampling glass surfaces that the source pixels changed, so they
-        // re-record their own layers. When the source is static they skip it.
         backdrop.contentRecorded()
     }
 

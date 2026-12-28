@@ -1,8 +1,5 @@
 /*
- * Vendored from Kyant0/backdrop v2.0.0 (io.github.kyant0:backdrop)
- * https://github.com/Kyant0/backdrop — Copyright 2025 Kyant0, Apache License 2.0
- * Follows the backdrop resolution-scale change in Exhale (ozyern/exhale, GPL-3.0).
- * Android source set only; package renamed for Next Player.
+ * Copyright 2025 Kyant0 (Kyant0/backdrop), Apache License 2.0
  */
 package dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.highlight
 
@@ -85,8 +82,6 @@ internal class HighlightNode(var shapeProvider: ShapeProvider, var highlight: ()
 
     private val runtimeShaderCache = RuntimeShaderCacheImpl()
 
-    private var prevStyle: HighlightStyle? = null
-
     private var recordedHighlight: Highlight? = null
     private var recordedSize = IntSize.Zero
     private var recordedOutline: Outline? = null
@@ -125,8 +120,6 @@ internal class HighlightNode(var shapeProvider: ShapeProvider, var highlight: ()
 
             highlightLayer.alpha = highlight.alpha
             highlightLayer.blendMode = highlight.style.blendMode
-            // Re-record the offscreen rim only when its inputs change; alpha is composited
-            // separately.
             val prev = recordedHighlight
             if (prev == null || prev.width != highlight.width ||
                 prev.blurRadius != highlight.blurRadius || prev.style != highlight.style ||
@@ -180,7 +173,6 @@ internal class HighlightNode(var shapeProvider: ShapeProvider, var highlight: ()
         }
         clipPath = null
         runtimeShaderCache.clear()
-        prevStyle = null
         recordedHighlight = null
         recordedSize = IntSize.Zero
         recordedOutline = null
