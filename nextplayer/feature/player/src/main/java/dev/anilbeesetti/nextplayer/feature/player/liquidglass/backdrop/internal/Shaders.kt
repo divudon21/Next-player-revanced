@@ -95,6 +95,64 @@ half4 main(float2 coord) {
     return content.eval(refractedCoord);
 }"""
 
+@Language("AGSL")
+internal const val FastRoundedRectRefractionShaderString = """
+uniform shader content;
+
+uniform float2 halfSize;
+uniform float minHalf;
+uniform float2 offset;
+uniform float4 cornerRadii;
+uniform float refractionHeight;
+uniform float refractionAmount;
+
+$RoundedRectSDF
+
+half4 main(float2 coord) {
+    float2 centeredCoord = (coord + offset) - halfSize;
+    float radius = radiusAt(coord, cornerRadii);
+
+    float sd = sdRoundedRect(centeredCoord, halfSize, radius);
+    if (-sd >= refractionHeight) {
+        return content.eval(coord);
+    }
+    sd = min(sd, 0.0);
+
+    float t = 1.0 - -sd / refractionHeight;
+    float d = (t * t) * refractionAmount;
+    float gradRadius = min(radius * 1.5, minHalf);
+    float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
+    return content.eval(coord + d * grad);
+}"""
+
+@Language("AGSL")
+internal const val FastCircleRefractionShaderString = """
+uniform shader content;
+
+uniform float2 halfSize;
+uniform float2 offset;
+uniform float cornerRadius;
+uniform float gradRadius;
+uniform float refractionHeight;
+uniform float refractionAmount;
+
+$RoundedRectSDF
+
+half4 main(float2 coord) {
+    float2 centeredCoord = (coord + offset) - halfSize;
+
+    float sd = sdRoundedRect(centeredCoord, halfSize, cornerRadius);
+    if (-sd >= refractionHeight) {
+        return content.eval(coord);
+    }
+    sd = min(sd, 0.0);
+
+    float t = 1.0 - -sd / refractionHeight;
+    float d = (t * t) * refractionAmount;
+    float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
+    return content.eval(coord + d * grad);
+}"""
+
 internal const val MultiRefractionMaxShapes = 8
 
 @Language("AGSL")

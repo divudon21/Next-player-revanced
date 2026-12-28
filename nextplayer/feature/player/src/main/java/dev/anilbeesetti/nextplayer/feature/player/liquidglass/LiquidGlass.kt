@@ -148,19 +148,18 @@ fun Modifier.liquidGlassControl(shape: CornerBasedShape): Modifier {
             }
         }
     }
-    val highlightBlock: () -> Highlight = remember(rimColor) {
-        {
-            Highlight(
-                width = RimWidthDp.dp,
-                blurRadius = RimBlurDp.dp,
-                style = HighlightStyle.Default(
-                    color = rimColor,
-                    angle = RimAngleDegrees,
-                    falloff = RimFalloff,
-                ),
-            )
-        }
+    val cachedHighlight = remember(rimColor) {
+        Highlight(
+            width = RimWidthDp.dp,
+            blurRadius = RimBlurDp.dp,
+            style = HighlightStyle.Default(
+                color = rimColor,
+                angle = RimAngleDegrees,
+                falloff = RimFalloff,
+            ),
+        )
     }
+    val highlightBlock: () -> Highlight = remember(cachedHighlight) { { cachedHighlight } }
     val surfaceBlock: DrawScope.() -> Unit = remember {
         {
             drawRect(

@@ -4,6 +4,7 @@
 package dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.highlight
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PaintingStyle
@@ -86,6 +87,8 @@ internal class HighlightNode(var shapeProvider: ShapeProvider, var highlight: ()
     private var recordedSize = IntSize.Zero
     private var recordedOutline: Outline? = null
     private var recordedDensity = Float.NaN
+    private var recordedAlpha = Float.NaN
+    private var recordedBlendMode: BlendMode? = null
 
     override fun ContentDrawScope.draw() {
         val highlight = highlight()
@@ -118,8 +121,14 @@ internal class HighlightNode(var shapeProvider: ShapeProvider, var highlight: ()
                     null
                 }
 
-            highlightLayer.alpha = highlight.alpha
-            highlightLayer.blendMode = highlight.style.blendMode
+            if (recordedAlpha != highlight.alpha) {
+                highlightLayer.alpha = highlight.alpha
+                recordedAlpha = highlight.alpha
+            }
+            if (recordedBlendMode != highlight.style.blendMode) {
+                highlightLayer.blendMode = highlight.style.blendMode
+                recordedBlendMode = highlight.style.blendMode
+            }
             val prev = recordedHighlight
             if (prev == null || prev.width != highlight.width ||
                 prev.blurRadius != highlight.blurRadius || prev.style != highlight.style ||
@@ -177,6 +186,8 @@ internal class HighlightNode(var shapeProvider: ShapeProvider, var highlight: ()
         recordedSize = IntSize.Zero
         recordedOutline = null
         recordedDensity = Float.NaN
+        recordedAlpha = Float.NaN
+        recordedBlendMode = null
     }
 
     private fun DrawScope.configurePaint(highlight: Highlight) {

@@ -367,6 +367,20 @@ jobs:
           git push -f origin "refs/tags/$RELEASE_TAG"
           if [ -s RELEASE_NOTES.md ]; then
             NOTES="$(cat RELEASE_NOTES.md)"
+          elif [ "$RELEASE_TAG" = "v1.0.22" ]; then
+            NOTES=$(cat <<'EOF' | sed "s/__VERSION_NAME__/${VERSION_NAME}/g; s/__VERSION_CODE__/${VERSION_CODE}/g"
+          ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
+
+          ### Changelog
+          - **Fixed playback jitter with Default & Material 3 Expressive player controls**:
+            - Isolated seekbar position ticks into a narrow `ControlsBottomSeekbar` scope and stabilized `PlayerControlActions` / `ChaptersState` / click lambdas so `ControlsBottomView` buttons stop recomposing every playback tick.
+            - Replaced layout-phase `fillMaxWidth(fraction)` and dynamic elevation shadow passes in `SimpleSlider` (`Default`) with draw-phase `Canvas` rendering, remembered `interactionSource`, and static top-level `RippleConfiguration` on `PlayerButton`.
+            - Kept the animated `Material3ExpressiveSlider` (`Material 3 Expressive`) wave phase inside `Canvas`, cached track `Path` instances, short-circuited empty chapter gap clipping, and remembered `RoundedCornerShape` instances in `ExpressiveButtonGroup`.
+          - **Liquid glass performance & GPU optimizations** (identical visual look with lower GPU/CPU load):
+            - Added structural equality on `ShapeProvider` and cached relative layout offsets in `DrawBackdropNode` to avoid redundant layer re-recording and tree walks across frames.
+            - Bounded the shared downscaled blur pass to active glass bounds when controls occupy a small screen region (e.g. Locked mode), skipped full-screen `backdrop.graphicsLayer` recording while `sharedFrozen()` is active during fade-out, remembered `Highlight` instances with guarded layer property writes, and added branchless AGSL refraction fast-paths (`FastCircleRefraction` / `FastRoundedRectRefraction`).
+          EOF
+            )
           elif [ "$RELEASE_TAG" = "v1.0.21" ]; then
             NOTES=$(cat <<'EOF' | sed "s/__VERSION_NAME__/${VERSION_NAME}/g; s/__VERSION_CODE__/${VERSION_CODE}/g"
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)

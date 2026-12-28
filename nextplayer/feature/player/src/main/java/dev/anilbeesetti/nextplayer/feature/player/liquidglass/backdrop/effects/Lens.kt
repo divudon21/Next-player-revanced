@@ -10,10 +10,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.compose.ui.util.fastCoerceAtMost
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.BackdropEffectScope
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.internal.FastCircleRefractionShaderString
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.internal.FastRoundedRectRefractionShaderString
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.internal.RoundedRectRefractionShaderString
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.internal.RoundedRectRefractionWithDispersionShaderString
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.internal.RuntimeShaderEffect
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.isRuntimeShaderSupported
+import kotlin.math.abs
 
 fun BackdropEffectScope.lens(
     @FloatRange(from = 0.0) refractionHeight: Float,
@@ -41,65 +44,159 @@ fun BackdropEffectScope.lens(
                 0f,
                 1f,
             )
-            val shader =
-                if (dispersion <= 0f) {
-                    obtainRuntimeShader(
-                        "Refraction",
-                        RoundedRectRefractionShaderString,
-                    )
+            val w = size.width
+            val h = size.height
+            val halfW = w * 0.5f
+            val halfH = h * 0.5f
+            val minHalf = minOf(
+                w,
+                h,
+            ) * 0.5f
+            val useFastPath = !depthEffect && fastCircleMap && dispersion <= 0f
+            val uniformRadius = if (useFastPath) {
+                val r0 = cornerRadii[0]
+                if (
+                    abs(cornerRadii[1] - r0) < 0.01f &&
+                    abs(cornerRadii[2] - r0) < 0.01f &&
+                    abs(cornerRadii[3] - r0) < 0.01f
+                ) {
+                    r0
                 } else {
-                    obtainRuntimeShader(
-                        "RefractionWithDispersion",
-                        RoundedRectRefractionWithDispersionShaderString,
-                    )
-                } ?: return
-            shader.apply {
-                val w = size.width
-                val h = size.height
-                setFloatUniform(
-                    "halfSize",
-                    w * 0.5f,
-                    h * 0.5f,
-                )
-                setFloatUniform(
-                    "minHalf",
-                    minOf(
-                        w,
-                        h,
-                    ) * 0.5f,
-                )
-                setFloatUniform(
-                    "offset",
-                    -padding,
-                    -padding,
-                )
-                setFloatUniform(
-                    "cornerRadii",
-                    cornerRadii,
-                )
-                setFloatUniform(
-                    "refractionHeight",
-                    refractionHeight,
-                )
-                setFloatUniform(
-                    "refractionAmount",
-                    -refractionAmount,
-                )
-                setFloatUniform(
-                    "depthEffect",
-                    if (depthEffect) 1f else 0f,
-                )
-                setIntUniform(
-                    "circleMapMode",
-                    if (fastCircleMap) 1 else 0,
-                )
-                if (dispersion > 0f) {
-                    setFloatUniform(
-                        "chromaticAberration",
-                        dispersion,
-                    )
+                    null
                 }
+            } else {
+                null
             }
+            val shader =
+                when {
+                    uniformRadius != null -> {
+                        obtainRuntimeShader(
+                            "FastCircleRefraction",
+                            FastCircleRefractionShaderString,
+                        )?.apply {
+                            setFloatUniform(
+                                "halfSize",
+                                halfW,
+                                halfH,
+                            )
+                            setFloatUniform(
+                                "offset",
+                                -padding,
+                                -padding,
+                            )
+                            setFloatUniform(
+                                "cornerRadius",
+                                uniformRadius,
+                            )
+                            setFloatUniform(
+                                "gradRadius",
+                                minOf(
+                                    uniformRadius * 1.5f,
+                                    minHalf,
+                                ),
+                            )
+                            setFloatUniform(
+                                "refractionHeight",
+                                refractionHeight,
+                            )
+                            setFloatUniform(
+                                "refractionAmount",
+                                -refractionAmount,
+                            )
+                        }
+                    }
+
+                    useFastPath -> {
+                        obtainRuntimeShader(
+                            "FastRoundedRectRefraction",
+                            FastRoundedRectRefractionShaderString,
+                        )?.apply {
+                            setFloatUniform(
+                                "halfSize",
+                                halfW,
+                                halfH,
+                            )
+                            setFloatUniform(
+                                "minHalf",
+                                minHalf,
+                            )
+                            setFloatUniform(
+                                "offset",
+                                -padding,
+                                -padding,
+                            )
+                            setFloatUniform(
+                                "cornerRadii",
+                                cornerRadii,
+                            )
+                            setFloatUniform(
+                                "refractionHeight",
+                                refractionHeight,
+                            )
+                            setFloatUniform(
+                                "refractionAmount",
+                                -refractionAmount,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        val baseShader =
+                            if (dispersion <= 0f) {
+                                obtainRuntimeShader(
+                                    "Refraction",
+                                    RoundedRectRefractionShaderString,
+                                )
+                            } else {
+                                obtainRuntimeShader(
+                                    "RefractionWithDispersion",
+                                    RoundedRectRefractionWithDispersionShaderString,
+                                )
+                            }
+                        baseShader?.apply {
+                            setFloatUniform(
+                                "halfSize",
+                                halfW,
+                                halfH,
+                            )
+                            setFloatUniform(
+                                "minHalf",
+                                minHalf,
+                            )
+                            setFloatUniform(
+                                "offset",
+                                -padding,
+                                -padding,
+                            )
+                            setFloatUniform(
+                                "cornerRadii",
+                                cornerRadii,
+                            )
+                            setFloatUniform(
+                                "refractionHeight",
+                                refractionHeight,
+                            )
+                            setFloatUniform(
+                                "refractionAmount",
+                                -refractionAmount,
+                            )
+                            setFloatUniform(
+                                "depthEffect",
+                                if (depthEffect) 1f else 0f,
+                            )
+                            setIntUniform(
+                                "circleMapMode",
+                                if (fastCircleMap) 1 else 0,
+                            )
+                            if (dispersion > 0f) {
+                                setFloatUniform(
+                                    "chromaticAberration",
+                                    dispersion,
+                                )
+                            }
+                        }
+                    }
+                } ?: return
             RuntimeShaderEffect(
                 shader,
                 "content",

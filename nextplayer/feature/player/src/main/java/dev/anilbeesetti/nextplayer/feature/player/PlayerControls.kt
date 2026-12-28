@@ -62,22 +62,34 @@ fun PlayerControls(
     ) {
         PlayerControlLayout.from(preferences = playerPreferences)
     }
-    val onDecoderClick = { onShowOverlay(OverlayView.DECODER_SELECTOR) }
-    val onVideoQualityClick = { onShowOverlay(OverlayView.VIDEO_QUALITY_SELECTOR) }
-    val onAudioClick = { onShowOverlay(OverlayView.AUDIO_SELECTOR) }
-    val onSubtitleClick = { onShowOverlay(OverlayView.SUBTITLE_SELECTOR) }
-    val onPlaylistClick = { onShowOverlay(OverlayView.PLAYLIST) }
-    val onPlaybackSpeedClick = { onShowOverlay(OverlayView.PLAYBACK_SPEED) }
-    val onInfoClick = { onShowOverlay(OverlayView.MEDIA_INFO) }
-    val onLockControlsClick = {
-        controlsVisibilityState.showControls()
-        controlsVisibilityState.lockControls()
+    val onDecoderClick = remember(onShowOverlay) { { onShowOverlay(OverlayView.DECODER_SELECTOR) } }
+    val onVideoQualityClick =
+        remember(onShowOverlay) { { onShowOverlay(OverlayView.VIDEO_QUALITY_SELECTOR) } }
+    val onAudioClick = remember(onShowOverlay) { { onShowOverlay(OverlayView.AUDIO_SELECTOR) } }
+    val onSubtitleClick =
+        remember(onShowOverlay) { { onShowOverlay(OverlayView.SUBTITLE_SELECTOR) } }
+    val onPlaylistClick = remember(onShowOverlay) { { onShowOverlay(OverlayView.PLAYLIST) } }
+    val onPlaybackSpeedClick =
+        remember(onShowOverlay) { { onShowOverlay(OverlayView.PLAYBACK_SPEED) } }
+    val onChaptersClick = remember(onShowOverlay) { { onShowOverlay(OverlayView.CHAPTERS) } }
+    val onInfoClick = remember(onShowOverlay) { { onShowOverlay(OverlayView.MEDIA_INFO) } }
+    val onLockControlsClick = remember(controlsVisibilityState) {
+        {
+            controlsVisibilityState.showControls()
+            controlsVisibilityState.lockControls()
+        }
     }
-    val onVideoContentScaleClick = {
-        controlsVisibilityState.showControls()
-        videoZoomAndContentScaleState.switchToNextVideoContentScale()
+    val onVideoContentScaleClick = remember(
+        controlsVisibilityState,
+        videoZoomAndContentScaleState,
+    ) {
+        {
+            controlsVisibilityState.showControls()
+            videoZoomAndContentScaleState.switchToNextVideoContentScale()
+        }
     }
-    val onVideoContentScaleLongClick = { onShowOverlay(OverlayView.VIDEO_CONTENT_SCALE) }
+    val onVideoContentScaleLongClick =
+        remember(onShowOverlay) { { onShowOverlay(OverlayView.VIDEO_CONTENT_SCALE) } }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -123,7 +135,7 @@ fun PlayerControls(
                     player = player,
                     progressState = progressState,
                     chaptersState = chaptersState,
-                    onChaptersClick = { onShowOverlay(OverlayView.CHAPTERS) },
+                    onChaptersClick = onChaptersClick,
                     controlsAlignment = when (playerPreferences.controlButtonsPosition) {
                         ControlButtonsPosition.LEFT -> Alignment.Start
                         ControlButtonsPosition.RIGHT -> Alignment.End

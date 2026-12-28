@@ -32,6 +32,9 @@ import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.Backdrop
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.BackdropEffectScope
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.PoolLens
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.internal.InverseLayerScope
+import java.util.IdentityHashMap
+import kotlin.math.ceil
+import kotlin.math.floor
 
 private val DefaultOnDraw: ContentDrawScope.() -> Unit = { drawContent() }
 
@@ -97,6 +100,7 @@ class LayerBackdrop internal constructor(
 
     private var attachedSamplers: Int = 0
     private var captureSkipped: Boolean = false
+    private val samplerBounds = IdentityHashMap<Any, Rect>()
 
     internal val hasAttachedSamplers: Boolean
         get() = attachedSamplers > 0
@@ -115,8 +119,86 @@ class LayerBackdrop internal constructor(
         if (attachedSamplers <= 0) return
         attachedSamplers--
         if (attachedSamplers == 0) {
+            samplerBounds.clear()
             onSamplersPresenceChanged?.invoke()
         }
+    }
+
+    internal fun updateSamplerBounds(key: Any, rect: Rect) {
+        if (rect.width > 0f && rect.height > 0f) {
+            samplerBounds[key] = rect
+        }
+    }
+
+    internal fun removeSamplerBounds(key: Any) {
+        samplerBounds.remove(key)
+    }
+
+    internal fun computeSharedBand(fullWidth: Float, fullHeight: Float, padPx: Float): Rect {
+        if (
+            fullWidth <= 0f ||
+            fullHeight <= 0f ||
+            attachedSamplers <= 0 ||
+            samplerBounds.size != attachedSamplers
+        ) {
+            return Rect(
+                0f,
+                0f,
+                fullWidth,
+                fullHeight,
+            )
+        }
+        var minLeft = Float.POSITIVE_INFINITY
+        var minTop = Float.POSITIVE_INFINITY
+        var maxRight = Float.NEGATIVE_INFINITY
+        var maxBottom = Float.NEGATIVE_INFINITY
+        for (rect in samplerBounds.values) {
+            if (rect.left < minLeft) minLeft = rect.left
+            if (rect.top < minTop) minTop = rect.top
+            if (rect.right > maxRight) maxRight = rect.right
+            if (rect.bottom > maxBottom) maxBottom = rect.bottom
+        }
+        if (!minLeft.isFinite() || !minTop.isFinite()) {
+            return Rect(
+                0f,
+                0f,
+                fullWidth,
+                fullHeight,
+            )
+        }
+        val grid = SharedBandGridPx
+        val bandLeft = (floor((minLeft - padPx) / grid) * grid).coerceIn(
+            0f,
+            fullWidth,
+        )
+        val bandTop = (floor((minTop - padPx) / grid) * grid).coerceIn(
+            0f,
+            fullHeight,
+        )
+        val bandRight = (ceil((maxRight + padPx) / grid) * grid).coerceIn(
+            bandLeft,
+            fullWidth,
+        )
+        val bandBottom = (ceil((maxBottom + padPx) / grid) * grid).coerceIn(
+            bandTop,
+            fullHeight,
+        )
+        val bandArea = (bandRight - bandLeft) * (bandBottom - bandTop)
+        val fullArea = fullWidth * fullHeight
+        if (bandArea <= 0f || bandArea >= fullArea * CompactBandMaxAreaFraction) {
+            return Rect(
+                0f,
+                0f,
+                fullWidth,
+                fullHeight,
+            )
+        }
+        return Rect(
+            bandLeft,
+            bandTop,
+            bandRight,
+            bandBottom,
+        )
     }
 
     internal fun markCaptureSkipped() {
@@ -130,6 +212,7 @@ class LayerBackdrop internal constructor(
     }
 
     internal var sharedScale: Float = 1f
+    internal var sharedOrigin: Offset = Offset.Zero
     internal var sharedRenderEffect: RenderEffect? = null
     internal var sharedColorFilter: ColorFilter? = null
     internal var sharedFrozen: () -> Boolean = { false }
@@ -153,7 +236,7 @@ class LayerBackdrop internal constructor(
         }
         val effectiveLayer = activeSharedLayer ?: graphicsLayer
         val effectiveScale = if (activeSharedLayer != null) sharedScale else sourceScale
-        val effectiveOrigin = if (activeSharedLayer != null) Offset.Zero else sourceOrigin
+        val effectiveOrigin = if (activeSharedLayer != null) sharedOrigin else sourceOrigin
         withTransform({
             if (layerBlock != null) {
                 with(obtainInverseLayerScope()) {
@@ -173,6 +256,12 @@ class LayerBackdrop internal constructor(
                 offset,
                 coordinates.size.toSize(),
             )
+            (density as? BackdropEffectScope)?.let { scope ->
+                updateSamplerBounds(
+                    scope,
+                    sampled,
+                )
+            }
             coverageRequest?.invoke(sampled)
             lensRequest?.let { request ->
                 val scope = density as? BackdropEffectScope
@@ -250,3 +339,6 @@ class LayerBackdrop internal constructor(
     private fun obtainInverseLayerScope(): InverseLayerScope = inverseLayerScope?.apply { reset() }
         ?: InverseLayerScope().also { inverseLayerScope = it }
 }
+
+private const val SharedBandGridPx = 32f
+private const val CompactBandMaxAreaFraction = 0.60f

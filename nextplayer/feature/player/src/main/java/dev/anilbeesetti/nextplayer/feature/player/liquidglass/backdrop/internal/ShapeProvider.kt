@@ -53,4 +53,9 @@ internal class ShapeProvider(val shapeBlock: () -> Shape) {
             return cachedOutline!!
         }
     }
+
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is ShapeProvider && shapeBlock == other.shapeBlock)
+
+    override fun hashCode(): Int = shapeBlock.hashCode()
 }

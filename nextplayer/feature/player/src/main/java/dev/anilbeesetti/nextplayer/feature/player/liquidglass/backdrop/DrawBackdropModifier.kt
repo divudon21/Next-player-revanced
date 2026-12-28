@@ -214,18 +214,22 @@ private class DrawBackdropElement(
         val backdropChanged = node.backdrop !== backdrop
         val captureChanged =
             backdropChanged ||
-                node.shapeProvider !== shapeProvider ||
+                node.shapeProvider != shapeProvider ||
                 node.effects !== effects ||
                 node.layerBlock !== layerBlock ||
                 node.onDrawBackdrop !== onDrawBackdrop ||
                 node.backdropScale != backdropScale
 
         if (backdropChanged && node.isAttached) {
+            (node.backdrop as? LayerBackdrop)?.removeSamplerBounds(node.samplerKey)
             (node.backdrop as? LayerBackdrop)?.detachSampler()
         }
         node.backdrop = backdrop
         if (backdropChanged && node.isAttached) {
             (backdrop as? LayerBackdrop)?.attachSampler()
+        }
+        if (backdropChanged) {
+            node.invalidateOffsetCache()
         }
         node.shapeProvider = shapeProvider
         node.effects = effects
@@ -324,9 +328,23 @@ private class DrawBackdropNode(
             override val shape: Shape get() = shapeProvider.innerShape
         }
 
+    internal val samplerKey: Any get() = effectScope
+
     private var graphicsLayer: GraphicsLayer? = null
 
     private var loopPool: HashMap<Int, GraphicsLayer>? = null
+
+    private var cachedBackdropOffset: Offset? = null
+    private var cachedOffsetVersion: Int = -1
+    private var cachedOffsetSelfCoords: LayoutCoordinates? = null
+    private var cachedOffsetLayerCoords: LayoutCoordinates? = null
+
+    internal fun invalidateOffsetCache() {
+        cachedBackdropOffset = null
+        cachedOffsetVersion = -1
+        cachedOffsetSelfCoords = null
+        cachedOffsetLayerCoords = null
+    }
 
     internal fun clearLoopPool() {
         val pool = loopPool ?: return
@@ -381,11 +399,24 @@ private class DrawBackdropNode(
         val source = backdrop as? LayerBackdrop ?: return null
         val sourceCoordinates = source.layerCoordinates ?: return null
         val selfCoordinates = layoutCoordinates ?: return null
-        return try {
+        val version = source.geometryVersion
+        if (
+            version == cachedOffsetVersion &&
+            cachedOffsetSelfCoords === selfCoordinates &&
+            cachedOffsetLayerCoords === sourceCoordinates
+        ) {
+            return cachedBackdropOffset
+        }
+        val computed = try {
             sourceCoordinates.localPositionOf(selfCoordinates)
         } catch (_: Exception) {
             null
         }
+        cachedBackdropOffset = computed
+        cachedOffsetVersion = version
+        cachedOffsetSelfCoords = selfCoordinates
+        cachedOffsetLayerCoords = sourceCoordinates
+        return computed
     }
 
     private val recordBackdropBlock: (DrawScope.() -> Unit) = {
@@ -615,9 +646,11 @@ private class DrawBackdropNode(
         if (coordinates.isAttached) {
             if (backdrop.isCoordinatesDependent) {
                 layoutCoordinates = coordinates
+                invalidateOffsetCache()
             } else {
                 if (layoutCoordinates != null) {
                     layoutCoordinates = null
+                    invalidateOffsetCache()
                 }
             }
             exportedBackdrop?.layerCoordinates = coordinates
@@ -662,7 +695,10 @@ private class DrawBackdropNode(
     override fun onDetach() {
         thawJob?.cancel()
         thawJob = null
-        (backdrop as? LayerBackdrop)?.detachSampler()
+        (backdrop as? LayerBackdrop)?.let { layerBackdrop ->
+            layerBackdrop.removeSamplerBounds(effectScope)
+            layerBackdrop.detachSampler()
+        }
         val graphicsContext = requireGraphicsContext()
         graphicsLayer?.let { layer ->
             graphicsContext.releaseGraphicsLayer(layer)
@@ -677,6 +713,7 @@ private class DrawBackdropNode(
             null,
             null,
         )
+        invalidateOffsetCache()
         effectScope.reset()
         layoutCoordinates = null
         exportedBackdrop?.layerCoordinates = null
