@@ -15,8 +15,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -26,6 +28,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toSize
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.Backdrop
@@ -150,6 +153,50 @@ class LayerBackdrop internal constructor(
      */
     internal var masksSamplers: Boolean = false
 
+    private var attachedSamplers: Int = 0
+    private var captureSkipped: Boolean = false
+
+    internal val hasAttachedSamplers: Boolean
+        get() = attachedSamplers > 0
+
+    internal var onSamplersPresenceChanged: (() -> Unit)? = null
+
+    internal fun attachSampler() {
+        val wasEmpty = attachedSamplers == 0
+        attachedSamplers++
+        if (wasEmpty) {
+            onSamplersPresenceChanged?.invoke()
+        }
+    }
+
+    internal fun detachSampler() {
+        if (attachedSamplers <= 0) return
+        attachedSamplers--
+        if (attachedSamplers == 0) {
+            onSamplersPresenceChanged?.invoke()
+        }
+    }
+
+    internal fun markCaptureSkipped() {
+        captureSkipped = true
+    }
+
+    internal fun consumeCaptureSkipped(): Boolean {
+        val wasSkipped = captureSkipped
+        captureSkipped = false
+        return wasSkipped
+    }
+
+    internal var sharedScale: Float = 1f
+    internal var sharedRenderEffect: RenderEffect? = null
+    internal var sharedColorFilter: ColorFilter? = null
+    internal var sharedFrozen: () -> Boolean = { false }
+    internal var sharedLayer: GraphicsLayer? = null
+    internal var sharedLayerSize: IntSize = IntSize.Zero
+
+    internal val hasSharedBlur: Boolean
+        get() = sharedRenderEffect != null || sharedColorFilter != null
+
     private var inverseLayerScope: InverseLayerScope? = null
 
     override fun DrawScope.drawBackdrop(
@@ -159,7 +206,12 @@ class LayerBackdrop internal constructor(
     ) {
         val coordinates = coordinates ?: return
         val layerCoordinates = layerCoordinates ?: return
-        val sourceScale = sourceScale
+        val activeSharedLayer = sharedLayer?.takeIf {
+            hasSharedBlur && sharedLayerSize != IntSize.Zero
+        }
+        val effectiveLayer = activeSharedLayer ?: graphicsLayer
+        val effectiveScale = if (activeSharedLayer != null) sharedScale else sourceScale
+        val effectiveOrigin = if (activeSharedLayer != null) Offset.Zero else sourceOrigin
         withTransform({
             if (layerBlock != null) {
                 with(obtainInverseLayerScope()) {
@@ -201,23 +253,22 @@ class LayerBackdrop internal constructor(
                 )
             }
             // Read after the requests above: a coverage request may just have moved it.
-            val origin = sourceOrigin
             translate(
-                origin.x - offset.x,
-                origin.y - offset.y,
+                effectiveOrigin.x - offset.x,
+                effectiveOrigin.y - offset.y,
             )
-            if (sourceScale != 1f) {
+            if (effectiveScale != 1f) {
                 // Concatenated after the translate, so a layer pixel p lands at p / scale
                 // - offset: scale up to screen space first, then shift. The offset is in
                 // screen pixels and must not be scaled itself.
                 scale(
-                    1f / sourceScale,
-                    1f / sourceScale,
+                    1f / effectiveScale,
+                    1f / effectiveScale,
                     androidx.compose.ui.geometry.Offset.Zero,
                 )
             }
         }) {
-            drawLayer(graphicsLayer)
+            drawLayer(effectiveLayer)
         }
     }
 

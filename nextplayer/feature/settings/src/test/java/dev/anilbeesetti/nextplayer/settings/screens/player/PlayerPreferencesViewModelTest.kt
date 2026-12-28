@@ -221,7 +221,7 @@ class PlayerPreferencesViewModelTest {
     }
 
     @Test
-    fun toggleControlsStyleIsMutuallyExclusive() = runTest(context = dispatcher) {
+    fun updateControlsStyleSetsMutuallyExclusiveStyleFlags() = runTest(context = dispatcher) {
         val shizukuController = FakeShizukuPermissionController(
             initialStatus = ShizukuStatus(
                 isBinderAlive = false,
@@ -240,7 +240,11 @@ class PlayerPreferencesViewModelTest {
             viewModel.state.value.preferences.controlsStyle,
         )
 
-        viewModel.onAction(action = PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls)
+        viewModel.onAction(
+            action = PlayerPreferencesUiEvent.UpdateControlsStyle(
+                value = PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
+            ),
+        )
         advanceUntilIdle()
         assertTrue(repository.playerPreferences.value.useMaterial3ExpressiveControls)
         assertFalse(repository.playerPreferences.value.useMaterialYouControls)
@@ -249,7 +253,11 @@ class PlayerPreferencesViewModelTest {
             viewModel.state.value.preferences.controlsStyle,
         )
 
-        viewModel.onAction(action = PlayerPreferencesUiEvent.ToggleUseMaterialYouControls)
+        viewModel.onAction(
+            action = PlayerPreferencesUiEvent.UpdateControlsStyle(
+                value = PlayerControlsStyle.MATERIAL_YOU,
+            ),
+        )
         advanceUntilIdle()
         assertTrue(repository.playerPreferences.value.useMaterialYouControls)
         assertFalse(repository.playerPreferences.value.useMaterial3ExpressiveControls)
@@ -258,24 +266,13 @@ class PlayerPreferencesViewModelTest {
             viewModel.state.value.preferences.controlsStyle,
         )
 
-        viewModel.onAction(action = PlayerPreferencesUiEvent.ToggleUseMaterialYouControls)
+        viewModel.onAction(
+            action = PlayerPreferencesUiEvent.UpdateControlsStyle(
+                value = PlayerControlsStyle.NORMAL,
+            ),
+        )
         advanceUntilIdle()
         assertFalse(repository.playerPreferences.value.useMaterialYouControls)
-        assertFalse(repository.playerPreferences.value.useMaterial3ExpressiveControls)
-        assertEquals(
-            PlayerControlsStyle.NORMAL,
-            viewModel.state.value.preferences.controlsStyle,
-        )
-
-        viewModel.onAction(action = PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls)
-        advanceUntilIdle()
-        assertEquals(
-            PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
-            viewModel.state.value.preferences.controlsStyle,
-        )
-
-        viewModel.onAction(action = PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls)
-        advanceUntilIdle()
         assertFalse(repository.playerPreferences.value.useMaterial3ExpressiveControls)
         assertEquals(
             PlayerControlsStyle.NORMAL,

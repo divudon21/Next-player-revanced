@@ -4,20 +4,26 @@ import android.app.ActivityManager
 import android.os.Build
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.Backdrop
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.BackdropEffectScope
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.backdrops.LayerBackdrop
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.backdrops.rememberLayerBackdrop
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.drawBackdrop
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.effects.blur
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.effects.colorControls
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.effects.colorControlsColorFilter
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.effects.lens
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.highlight.Highlight
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.highlight.HighlightStyle
@@ -26,6 +32,8 @@ import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.isRenderE
 val LocalLiquidGlassControls = staticCompositionLocalOf { false }
 
 val LocalLiquidGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+val LocalLiquidGlassFrozen = staticCompositionLocalOf<() -> Boolean> { { false } }
 
 fun isLiquidGlassControlsSupported(
     sdkInt: Int = Build.VERSION.SDK_INT,
@@ -42,11 +50,74 @@ fun rememberLiquidGlassControlsSupported(): Boolean {
 }
 
 @Composable
+fun rememberLiquidGlassBackdrop(
+    enabled: Boolean,
+    frozen: () -> Boolean = { false },
+): LayerBackdrop {
+    val backdrop = rememberLayerBackdrop()
+    val density = LocalDensity.current
+    val resolutionScale = GlassResolutionScale
+    val blurPx = with(density) { FrostRadiusDp.dp.toPx() } * resolutionScale
+    val sharedBlurEffect = remember(
+        enabled,
+        blurPx,
+    ) {
+        if (enabled && isRenderEffectSupported() && blurPx > 0f) {
+            BlurEffect(
+                radiusX = blurPx,
+                radiusY = blurPx,
+                edgeTreatment = TileMode.Clamp,
+            )
+        } else {
+            null
+        }
+    }
+    val sharedSaturationFilter = remember(enabled) {
+        if (enabled && isRenderEffectSupported()) {
+            colorControlsColorFilter(saturation = Saturation)
+        } else {
+            null
+        }
+    }
+
+    val syncSharedConfig = {
+        if (enabled && isRenderEffectSupported()) {
+            backdrop.sharedScale = resolutionScale
+            backdrop.sharedRenderEffect = sharedBlurEffect
+            backdrop.sharedColorFilter = sharedSaturationFilter
+            backdrop.sharedFrozen = frozen
+        } else {
+            backdrop.sharedScale = 1f
+            backdrop.sharedRenderEffect = null
+            backdrop.sharedColorFilter = null
+            backdrop.sharedFrozen = { false }
+        }
+    }
+
+    remember(
+        backdrop,
+        enabled,
+        resolutionScale,
+        sharedBlurEffect,
+        sharedSaturationFilter,
+    ) {
+        syncSharedConfig()
+        backdrop
+    }
+
+    SideEffect { syncSharedConfig() }
+
+    return backdrop
+}
+
+@Composable
 fun Modifier.liquidGlassControl(shape: CornerBasedShape): Modifier {
     if (!LocalLiquidGlassControls.current) return this
     val backdrop = LocalLiquidGlassBackdrop.current ?: return this
     if (!isRenderEffectSupported()) return this
 
+    val frozen = LocalLiquidGlassFrozen.current
+    val usesSharedBlur = (backdrop as? LayerBackdrop)?.hasSharedBlur == true
     val density = LocalDensity.current
     val resolutionScale = GlassResolutionScale
     val blurPx = with(density) { FrostRadiusDp.dp.toPx() } * resolutionScale
@@ -59,16 +130,20 @@ fun Modifier.liquidGlassControl(shape: CornerBasedShape): Modifier {
         blurPx,
         lensHeightPx,
         lensAmountPx,
+        usesSharedBlur,
     ) {
         {
-            colorControls(saturation = Saturation)
-            blur(blurPx)
+            if (!usesSharedBlur) {
+                colorControls(saturation = Saturation)
+                blur(blurPx)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 lens(
                     refractionHeight = lensHeightPx,
                     refractionAmount = lensAmountPx,
                     depthEffect = false,
                     chromaticAberration = false,
+                    fastCircleMap = true,
                 )
             }
         }
@@ -103,6 +178,7 @@ fun Modifier.liquidGlassControl(shape: CornerBasedShape): Modifier {
         shadow = null,
         onDrawSurface = surfaceBlock,
         backdropScale = resolutionScale,
+        frozen = frozen,
     )
 }
 

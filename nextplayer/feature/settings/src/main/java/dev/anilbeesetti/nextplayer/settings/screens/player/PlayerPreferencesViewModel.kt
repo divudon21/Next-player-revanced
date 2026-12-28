@@ -8,6 +8,7 @@ import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuRequestOutcome
 import dev.anilbeesetti.nextplayer.core.common.shizuku.ShizukuStatus
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
 import dev.anilbeesetti.nextplayer.core.model.ControlButtonsPosition
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import dev.anilbeesetti.nextplayer.core.model.Resume
 import dev.anilbeesetti.nextplayer.core.model.ScreenOrientation
@@ -115,11 +116,8 @@ class PlayerPreferencesViewModel(
                     action.value,
                 )
 
-            is PlayerPreferencesUiEvent.ToggleUseMaterialYouControls ->
-                toggleUseMaterialYouControls()
-
-            is PlayerPreferencesUiEvent.ToggleUseMaterial3ExpressiveControls ->
-                toggleUseMaterial3ExpressiveControls()
+            is PlayerPreferencesUiEvent.UpdateControlsStyle ->
+                updateControlsStyle(action.value)
 
             is PlayerPreferencesUiEvent.ToggleLiquidGlass -> toggleLiquidGlass()
         }
@@ -242,28 +240,25 @@ class PlayerPreferencesViewModel(
         }
     }
 
-    private fun toggleUseMaterialYouControls() {
+    private fun updateControlsStyle(value: PlayerControlsStyle) {
         viewModelScope.launch {
             preferencesRepository.updatePlayerPreferences {
-                val enableMaterialYou = !it.useMaterialYouControls
-                it.copy(
-                    useMaterialYouControls = enableMaterialYou,
-                    useMaterial3ExpressiveControls =
-                        if (enableMaterialYou) false else it.useMaterial3ExpressiveControls,
-                )
-            }
-        }
-    }
+                when (value) {
+                    PlayerControlsStyle.NORMAL -> it.copy(
+                        useMaterialYouControls = false,
+                        useMaterial3ExpressiveControls = false,
+                    )
 
-    private fun toggleUseMaterial3ExpressiveControls() {
-        viewModelScope.launch {
-            preferencesRepository.updatePlayerPreferences {
-                val enableExpressive = !it.useMaterial3ExpressiveControls
-                it.copy(
-                    useMaterial3ExpressiveControls = enableExpressive,
-                    useMaterialYouControls =
-                        if (enableExpressive) false else it.useMaterialYouControls,
-                )
+                    PlayerControlsStyle.MATERIAL_YOU -> it.copy(
+                        useMaterialYouControls = true,
+                        useMaterial3ExpressiveControls = false,
+                    )
+
+                    PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> it.copy(
+                        useMaterialYouControls = false,
+                        useMaterial3ExpressiveControls = true,
+                    )
+                }
             }
         }
     }
@@ -315,7 +310,6 @@ sealed interface PlayerPreferencesUiEvent {
     data class UpdateDefaultPlaybackSpeed(val value: Float) : PlayerPreferencesUiEvent
     data class UpdateBackBufferDuration(val value: Int) : PlayerPreferencesUiEvent
     data class UpdateControlAutoHideTimeout(val value: Int) : PlayerPreferencesUiEvent
-    data object ToggleUseMaterialYouControls : PlayerPreferencesUiEvent
-    data object ToggleUseMaterial3ExpressiveControls : PlayerPreferencesUiEvent
+    data class UpdateControlsStyle(val value: PlayerControlsStyle) : PlayerPreferencesUiEvent
     data object ToggleLiquidGlass : PlayerPreferencesUiEvent
 }
