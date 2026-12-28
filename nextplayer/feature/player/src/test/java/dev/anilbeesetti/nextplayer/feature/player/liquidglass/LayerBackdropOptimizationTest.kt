@@ -13,7 +13,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.backdrops.LayerBackdrop
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.backdrops.layerBackdrop
@@ -27,9 +29,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LayerBackdropOptimizationTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -64,22 +68,24 @@ class LayerBackdropOptimizationTest {
             }
         }
 
-        composeRule.waitForIdle()
+        composeRule.onRoot().captureToImage()
         val backdrop = requireNotNull(capturedBackdrop)
         assertFalse(backdrop.hasAttachedSamplers)
         assertEquals(
             0,
             backdrop.contentVersion,
         )
+        assertNull(backdrop.sharedLayer)
 
-        showControls = true
-        composeRule.waitForIdle()
+        composeRule.runOnIdle { showControls = true }
+        composeRule.onRoot().captureToImage()
         assertTrue(backdrop.hasAttachedSamplers)
         assertTrue(backdrop.contentVersion > 0)
+        assertNotNull(backdrop.sharedLayer)
         val recordedVersion = backdrop.contentVersion
 
-        showControls = false
-        composeRule.waitForIdle()
+        composeRule.runOnIdle { showControls = false }
+        composeRule.onRoot().captureToImage()
         assertFalse(backdrop.hasAttachedSamplers)
         assertEquals(
             recordedVersion,
@@ -111,11 +117,11 @@ class LayerBackdropOptimizationTest {
         assertNotNull(backdrop.sharedColorFilter)
         assertFalse(backdrop.sharedFrozen())
 
-        controlsVisible = false
+        composeRule.runOnIdle { controlsVisible = false }
         composeRule.waitForIdle()
         assertTrue(backdrop.sharedFrozen())
 
-        glassEnabled = false
+        composeRule.runOnIdle { glassEnabled = false }
         composeRule.waitForIdle()
         assertFalse(backdrop.hasSharedBlur)
         assertNull(backdrop.sharedRenderEffect)
