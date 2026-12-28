@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -30,6 +31,8 @@ import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.observeState
 import androidx.media3.ui.compose.state.rememberPresentationState
 import dev.anilbeesetti.nextplayer.feature.player.extensions.toContentScale
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.SurfaceBackdropCaptureEffect
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.backdrops.LayerBackdrop
 import dev.anilbeesetti.nextplayer.feature.player.state.CuesState
 import dev.anilbeesetti.nextplayer.feature.player.state.PictureInPictureState
 import dev.anilbeesetti.nextplayer.feature.player.state.SubtitlePositionState
@@ -52,8 +55,11 @@ fun PlayerContentFrame(
     displayAspectRatio: Float? = null,
     useTextureView: Boolean = false,
     backdropModifier: Modifier = Modifier,
+    liquidGlassBackdrop: LayerBackdrop? = null,
+    liquidGlassFrozen: () -> Boolean = { false },
 ) {
     val presentationState = rememberPresentationState(player = player)
+    var surfaceCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var videoTrackDisabled by remember(player) {
         mutableStateOf(
             value = player.trackSelectionParameters.disabledTrackTypes.contains(
@@ -105,6 +111,7 @@ fun PlayerContentFrame(
                     },
                     modifier = videoModifier
                         .onGloballyPositioned {
+                            surfaceCoordinates = it
                             val bounds = it.boundsInWindow()
                             val rect = Rect(
                                 bounds.left.toInt(),
@@ -114,6 +121,18 @@ fun PlayerContentFrame(
                             )
                             pictureInPictureState.setVideoViewRect(rect)
                         },
+                )
+            }
+
+            if (!useTextureView && liquidGlassBackdrop != null) {
+                SurfaceBackdropCaptureEffect(
+                    backdrop = liquidGlassBackdrop,
+                    player = player,
+                    videoVisible = videoVisible,
+                    controlsVisible = subtitleConfiguration.controlsVisible,
+                    coverSurface = presentationState.coverSurface || videoTrackDisabled,
+                    frozen = liquidGlassFrozen,
+                    surfaceCoordinates = surfaceCoordinates,
                 )
             }
 

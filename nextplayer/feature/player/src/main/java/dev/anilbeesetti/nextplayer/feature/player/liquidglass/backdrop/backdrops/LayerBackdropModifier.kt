@@ -6,6 +6,7 @@ package dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.backdrop
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.CompositingStrategy
@@ -74,13 +75,50 @@ private class LayerBackdropNode(var backdrop: LayerBackdrop, var frozen: () -> B
     DrawModifierNode,
     GlobalPositionAwareModifierNode {
 
+    private var lastExternalVersion: Int = -1
+
     internal fun releaseSharedLayer() {
         val layer = backdrop.sharedLayer ?: return
         backdrop.sharedLayer = null
         backdrop.sharedOrigin = Offset.Zero
         backdrop.sharedLayerSize = IntSize.Zero
+        lastExternalVersion = -1
         if (isAttached) {
             requireGraphicsContext().releaseGraphicsLayer(layer)
+        }
+    }
+
+    private fun DrawScope.drawScaledTranslated(
+        scale: Float,
+        origin: Offset,
+        content: DrawScope.() -> Unit,
+    ) {
+        if (scale != 1f) {
+            scale(
+                scaleX = scale,
+                scaleY = scale,
+                pivot = Offset.Zero,
+            ) {
+                if (origin != Offset.Zero) {
+                    translate(
+                        left = -origin.x,
+                        top = -origin.y,
+                    ) {
+                        content()
+                    }
+                } else {
+                    content()
+                }
+            }
+        } else if (origin != Offset.Zero) {
+            translate(
+                left = -origin.x,
+                top = -origin.y,
+            ) {
+                content()
+            }
+        } else {
+            content()
         }
     }
 
@@ -94,6 +132,9 @@ private class LayerBackdropNode(var backdrop: LayerBackdrop, var frozen: () -> B
         }
 
         val resumedAfterSkip = backdrop.consumeCaptureSkipped()
+        val extDraw = backdrop.externalDraw
+        val extVersion = backdrop.externalContentVersion
+        val extChanged = extDraw != null && extVersion != lastExternalVersion
 
         if (backdrop.hasSharedBlur) {
             val scale = backdrop.sharedScale.coerceIn(
@@ -125,11 +166,16 @@ private class LayerBackdropNode(var backdrop: LayerBackdrop, var frozen: () -> B
                 return
             }
 
-            recordLayer(
-                this@LayerBackdropNode,
-                backdrop.graphicsLayer,
-            ) { backdrop.onDraw(this@draw) }
-            drawLayer(backdrop.graphicsLayer)
+            if (extDraw != null) {
+                backdrop.onDraw(this)
+            } else {
+                recordLayer(
+                    this@LayerBackdropNode,
+                    backdrop.graphicsLayer,
+                ) { backdrop.onDraw(this@draw) }
+                backdrop.markFullScreenRecorded()
+                drawLayer(backdrop.graphicsLayer)
+            }
 
             var sharedLayerSwapped = false
             val targetShared = backdrop.sharedLayer ?: requireGraphicsContext()
@@ -141,59 +187,73 @@ private class LayerBackdropNode(var backdrop: LayerBackdrop, var frozen: () -> B
                 }
             targetShared.renderEffect = backdrop.sharedRenderEffect
             targetShared.colorFilter = backdrop.sharedColorFilter
-            if (sizeChanged || originChanged || !isFrozen) {
+            val shouldRecordShared = if (extDraw != null) {
+                sharedLayerSwapped || sizeChanged || originChanged || extChanged || resumedAfterSkip
+            } else {
+                sizeChanged || originChanged || !isFrozen
+            }
+            if (shouldRecordShared) {
                 backdrop.sharedOrigin = newOrigin
                 recordLayer(
                     this@LayerBackdropNode,
                     targetShared,
                     size = scaledSize,
                 ) {
-                    if (scale != 1f) {
-                        scale(
-                            scaleX = scale,
-                            scaleY = scale,
-                            pivot = Offset.Zero,
-                        ) {
-                            if (newOrigin != Offset.Zero) {
-                                translate(
-                                    left = -newOrigin.x,
-                                    top = -newOrigin.y,
-                                ) {
-                                    drawLayer(backdrop.graphicsLayer)
-                                }
-                            } else {
-                                drawLayer(backdrop.graphicsLayer)
-                            }
-                        }
-                    } else if (newOrigin != Offset.Zero) {
-                        translate(
-                            left = -newOrigin.x,
-                            top = -newOrigin.y,
+                    if (extDraw != null) {
+                        drawScaledTranslated(
+                            scale = scale,
+                            origin = newOrigin,
+                            content = extDraw,
+                        )
+                    } else {
+                        drawScaledTranslated(
+                            scale = scale,
+                            origin = newOrigin,
                         ) {
                             drawLayer(backdrop.graphicsLayer)
                         }
-                    } else {
-                        drawLayer(backdrop.graphicsLayer)
                     }
                 }
                 backdrop.sharedLayerSize = scaledSize
+                if (extDraw != null) {
+                    lastExternalVersion = extVersion
+                }
             }
-            if (resumedAfterSkip || sharedLayerSwapped || originChanged) {
+            val geometryNotify = resumedAfterSkip ||
+                sharedLayerSwapped ||
+                originChanged ||
+                (extDraw != null && sizeChanged)
+            if (geometryNotify) {
                 backdrop.geometryChanged()
             }
+            if (shouldRecordShared) {
+                backdrop.contentRecorded()
+            }
         } else {
-            recordLayer(
-                this@LayerBackdropNode,
-                backdrop.graphicsLayer,
-            ) { backdrop.onDraw(this@draw) }
-            drawLayer(backdrop.graphicsLayer)
+            if (extDraw != null) {
+                backdrop.onDraw(this)
+                if (extChanged || resumedAfterSkip || !backdrop.hasRecording) {
+                    recordLayer(
+                        this@LayerBackdropNode,
+                        backdrop.graphicsLayer,
+                    ) { extDraw() }
+                    lastExternalVersion = extVersion
+                    backdrop.contentRecorded()
+                }
+            } else {
+                recordLayer(
+                    this@LayerBackdropNode,
+                    backdrop.graphicsLayer,
+                ) { backdrop.onDraw(this@draw) }
+                backdrop.markFullScreenRecorded()
+                drawLayer(backdrop.graphicsLayer)
+                backdrop.contentRecorded()
+            }
             releaseSharedLayer()
             if (resumedAfterSkip) {
                 backdrop.geometryChanged()
             }
         }
-
-        backdrop.contentRecorded()
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {

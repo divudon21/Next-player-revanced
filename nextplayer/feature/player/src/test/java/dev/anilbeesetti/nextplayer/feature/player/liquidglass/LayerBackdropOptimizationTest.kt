@@ -121,7 +121,7 @@ class LayerBackdropOptimizationTest {
         val backdrop = requireNotNull(capturedBackdrop)
         assertTrue(backdrop.hasSharedBlur)
         assertNotNull(backdrop.sharedRenderEffect)
-        assertNotNull(backdrop.sharedColorFilter)
+        assertNull(backdrop.sharedColorFilter)
         assertFalse(backdrop.sharedFrozen())
 
         composeRule.runOnIdle { controlsVisible = false }
@@ -247,6 +247,148 @@ class LayerBackdropOptimizationTest {
         assertEquals(
             ShapeProvider(shapeBlock),
             ShapeProvider(shapeBlock),
+        )
+    }
+
+    @Test
+    fun `externalDraw skips full-screen recording and blurs only on external updates`() {
+        var uiTick by mutableIntStateOf(0)
+        var externalDraws = 0
+        var capturedBackdrop: LayerBackdrop? = null
+
+        composeRule.setContent {
+            val backdrop = rememberLiquidGlassBackdrop(enabled = true)
+            capturedBackdrop = backdrop
+            remember(backdrop) {
+                backdrop.externalDraw = {
+                    externalDraws++
+                    drawRect(color = Color.Black)
+                }
+                backdrop
+            }
+            val uiAccent = if (uiTick % 2 == 0) Color.White else Color.Gray
+            CompositionLocalProvider(
+                LocalLiquidGlassControls provides true,
+                LocalLiquidGlassBackdrop provides backdrop,
+            ) {
+                Box(modifier = Modifier.size(200.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(200.dp)
+                            .layerBackdrop(backdrop)
+                            .background(uiAccent),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .liquidGlassControl(shape = CircleShape),
+                    )
+                }
+            }
+        }
+
+        composeRule.onRoot().captureToImage()
+        val backdrop = requireNotNull(capturedBackdrop)
+        assertEquals(
+            0,
+            backdrop.fullScreenRecordCount,
+        )
+        assertTrue(backdrop.contentVersion > 0)
+        assertTrue(externalDraws > 0)
+
+        // Stabilize sampler bounds across one layout/draw pass.
+        composeRule.runOnIdle { uiTick++ }
+        composeRule.onRoot().captureToImage()
+        val drawsAfterSettle = externalDraws
+        val versionAfterSettle = backdrop.contentVersion
+
+        // UI-only redraw without new PixelCopy frame must NOT re-record shared blur layer.
+        composeRule.runOnIdle { uiTick++ }
+        composeRule.onRoot().captureToImage()
+        assertEquals(
+            0,
+            backdrop.fullScreenRecordCount,
+        )
+        assertEquals(
+            drawsAfterSettle,
+            externalDraws,
+        )
+        assertEquals(
+            versionAfterSettle,
+            backdrop.contentVersion,
+        )
+
+        // New external frame invalidation records shared blur layer exactly once.
+        composeRule.runOnIdle { backdrop.invalidateExternalContent() }
+        composeRule.onRoot().captureToImage()
+        assertEquals(
+            drawsAfterSettle + 1,
+            externalDraws,
+        )
+        assertEquals(
+            versionAfterSettle + 1,
+            backdrop.contentVersion,
+        )
+    }
+
+    @Test
+    fun `computeBackdropBitmapSize scales down and preserves aspect ratio within cap`() {
+        val landscape1080p = computeBackdropBitmapSize(
+            surfaceWidth = 1920,
+            surfaceHeight = 1080,
+            scale = 0.3333f,
+            maxDimension = 448,
+        )
+        assertEquals(
+            448,
+            landscape1080p.width,
+        )
+        assertEquals(
+            252,
+            landscape1080p.height,
+        )
+
+        val portrait = computeBackdropBitmapSize(
+            surfaceWidth = 1080,
+            surfaceHeight = 1920,
+            scale = 0.3333f,
+            maxDimension = 448,
+        )
+        assertEquals(
+            252,
+            portrait.width,
+        )
+        assertEquals(
+            448,
+            portrait.height,
+        )
+
+        val smallVideo = computeBackdropBitmapSize(
+            surfaceWidth = 640,
+            surfaceHeight = 360,
+            scale = 0.3333f,
+            maxDimension = 448,
+        )
+        assertEquals(
+            213,
+            smallVideo.width,
+        )
+        assertEquals(
+            120,
+            smallVideo.height,
+        )
+
+        val invalid = computeBackdropBitmapSize(
+            surfaceWidth = 0,
+            surfaceHeight = 1080,
+        )
+        assertEquals(
+            0,
+            invalid.width,
+        )
+        assertEquals(
+            0,
+            invalid.height,
         )
     }
 }

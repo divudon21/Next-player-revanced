@@ -63,7 +63,10 @@ internal fun MediaPlayerControls(
     val playerPreferences = state.playerPreferences
     val metadataState = rememberMetadataState(player = player)
     val mediaPresentationState = rememberMediaPresentationState(player = player)
-    val progressState = rememberProgressStateWithTickInterval(player = player)
+    val progressState = rememberProgressStateWithTickInterval(
+        player = player,
+        tickIntervalMs = PROGRESS_TICK_INTERVAL_MS,
+    )
     val chaptersState = rememberChaptersState(
         player = player,
         progressState = progressState,
@@ -242,3 +245,5 @@ internal fun MediaPlayerControls(
         }
     }
 }
+
+private const val PROGRESS_TICK_INTERVAL_MS = 150L

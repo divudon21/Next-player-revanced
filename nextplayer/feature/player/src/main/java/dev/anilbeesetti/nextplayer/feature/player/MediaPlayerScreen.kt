@@ -242,12 +242,14 @@ internal fun MediaPlayerContent(
                     controlsVisible = controlsVisibilityState.controlsVisible &&
                         !controlsVisibilityState.controlsLocked,
                 ),
-                useTextureView = liquidGlassActive,
+                useTextureView = false,
                 backdropModifier = if (liquidGlassActive) {
                     Modifier.layerBackdrop(liquidGlassBackdrop)
                 } else {
                     Modifier
                 },
+                liquidGlassBackdrop = liquidGlassBackdrop.takeIf { liquidGlassActive },
+                liquidGlassFrozen = liquidGlassFrozen,
             )
             if (volumeAndBrightnessGestureState != null) {
                 PlayerGestures(

@@ -27,7 +27,9 @@ import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.effects.c
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.effects.lens
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.highlight.Highlight
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.highlight.HighlightStyle
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.internal.ColorFilterEffect
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.isRenderEffectSupported
+import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.isRuntimeShaderSupported
 
 val LocalLiquidGlassControls = staticCompositionLocalOf { false }
 
@@ -58,23 +60,26 @@ fun rememberLiquidGlassBackdrop(
     val density = LocalDensity.current
     val resolutionScale = GlassResolutionScale
     val blurPx = with(density) { FrostRadiusDp.dp.toPx() } * resolutionScale
+    val runtimeShaderSupported = isRuntimeShaderSupported()
     val sharedBlurEffect = remember(
         enabled,
         blurPx,
+        runtimeShaderSupported,
     ) {
         if (enabled && isRenderEffectSupported() && blurPx > 0f) {
-            BlurEffect(
+            val blur = BlurEffect(
                 radiusX = blurPx,
                 radiusY = blurPx,
                 edgeTreatment = TileMode.Clamp,
             )
-        } else {
-            null
-        }
-    }
-    val sharedSaturationFilter = remember(enabled) {
-        if (enabled && isRenderEffectSupported()) {
-            colorControlsColorFilter(saturation = Saturation)
+            if (runtimeShaderSupported) {
+                blur
+            } else {
+                ColorFilterEffect(
+                    blur,
+                    colorControlsColorFilter(saturation = Saturation),
+                )
+            }
         } else {
             null
         }
@@ -84,7 +89,7 @@ fun rememberLiquidGlassBackdrop(
         if (enabled && isRenderEffectSupported()) {
             backdrop.sharedScale = resolutionScale
             backdrop.sharedRenderEffect = sharedBlurEffect
-            backdrop.sharedColorFilter = sharedSaturationFilter
+            backdrop.sharedColorFilter = null
             backdrop.sharedFrozen = frozen
         } else {
             backdrop.sharedScale = 1f
@@ -99,7 +104,6 @@ fun rememberLiquidGlassBackdrop(
         enabled,
         resolutionScale,
         sharedBlurEffect,
-        sharedSaturationFilter,
     ) {
         syncSharedConfig()
         backdrop
@@ -144,6 +148,7 @@ fun Modifier.liquidGlassControl(shape: CornerBasedShape): Modifier {
                     depthEffect = false,
                     chromaticAberration = false,
                     fastCircleMap = true,
+                    saturation = if (usesSharedBlur) Saturation else 1f,
                 )
             }
         }
@@ -185,9 +190,9 @@ private const val Saturation = 2f
 private const val BlurRadiusDp = 2f
 private const val BarFrost = 4.5f
 private const val FrostRadiusDp = BlurRadiusDp * BarFrost
-private const val FullQualityBlurDp = 2.5f
-private const val MinGlassResolutionScale = 0.30f
-private val GlassResolutionScale =
+private const val FullQualityBlurDp = 2.25f
+private const val MinGlassResolutionScale = 0.25f
+internal val GlassResolutionScale =
     1f - (
         (BlurRadiusDp / FullQualityBlurDp).coerceIn(
             0f,
