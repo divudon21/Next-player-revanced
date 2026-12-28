@@ -78,7 +78,7 @@ internal fun PlaylistRecord.findMatchingItem(
         ?: if (anchorVolatileBase != null && anchorTitle != null) {
             items.firstOrNull {
                 StreamAuthToken.stripVolatileAuthParams(it.uri) == anchorVolatileBase &&
-                    it.title.trim().equals(
+                    it.title?.trim().equals(
                         anchorTitle,
                         ignoreCase = true,
                     )
@@ -94,7 +94,7 @@ internal fun PlaylistRecord.findMatchingItem(
         }
         ?: anchorTitle?.let { title ->
             items.firstOrNull {
-                it.title.trim().equals(
+                it.title?.trim().equals(
                     title,
                     ignoreCase = true,
                 )
