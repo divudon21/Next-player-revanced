@@ -61,6 +61,7 @@ import dev.anilbeesetti.nextplayer.feature.player.ui.PlayerVerticalGestureIndica
 import dev.anilbeesetti.nextplayer.feature.player.ui.SubtitleConfiguration
 import dev.anilbeesetti.nextplayer.feature.player.ui.preview.rememberPreviewPlayer
 import dev.anilbeesetti.nextplayer.feature.player.utils.PlayerApi
+import dev.anilbeesetti.nextplayer.feature.player.utils.resolvedStreamHeaders
 import kotlin.time.Duration.Companion.seconds
 
 val LocalControlsVisibilityState = compositionLocalOf<ControlsVisibilityState?> { null }
@@ -105,7 +106,14 @@ internal fun MediaPlayerContent(
                 .fillMaxSize()
                 .background(Color.Black),
         ) {
-            YoutubePlaylistLoadingOverlay(isVisible = state.isLoadingYoutubePlaylist)
+            PlaylistLoadingOverlay(
+                isVisible = state.isLoadingYoutubePlaylist || state.isRefreshingPlaylist,
+                messageRes = if (state.isRefreshingPlaylist) {
+                    R.string.refreshing_playlist
+                } else {
+                    R.string.loading_youtube_playlist
+                },
+            )
         }
         return
     }
@@ -296,10 +304,17 @@ internal fun MediaPlayerContent(
                 controlsStyle = playerPreferences.controlsStyle,
             )
         }
-        YoutubePlaylistLoadingOverlay(isVisible = state.isLoadingYoutubePlaylist)
+        PlaylistLoadingOverlay(
+            isVisible = state.isLoadingYoutubePlaylist || state.isRefreshingPlaylist,
+            messageRes = if (state.isRefreshingPlaylist) {
+                R.string.refreshing_playlist
+            } else {
+                R.string.loading_youtube_playlist
+            },
+        )
     }
 
-    if (api?.suppressErrorMessage != true) {
+    if (api?.suppressErrorMessage != true && !state.isRefreshingPlaylist) {
         PlayerErrorDialogs(
             decoderRecoveryState = state.decoderServiceState.recoveryState,
             playbackError = errorState.playbackError,
@@ -315,6 +330,17 @@ internal fun MediaPlayerContent(
                 onAction(PlayerAction.NavigateUp)
             },
             currentMediaUri = player.currentMediaItem?.localConfiguration?.uri?.toString(),
+            currentRequestHeaders = player.currentMediaItem?.resolvedStreamHeaders().orEmpty(),
+            canRefreshPlaylist = state.canRefreshPlaylist,
+            onRetryPlayback = {
+                if (state.canRefreshPlaylist) {
+                    onAction(PlayerAction.RefreshPlaylistAndRetry)
+                } else {
+                    errorState.dismiss()
+                    player.prepare()
+                    player.play()
+                }
+            },
             youtubePlaylistErrorMessage = state.youtubePlaylistErrorMessage,
             onRetryYoutubePlaylist = { onAction(PlayerAction.RetryYoutubePlaylistLoad) },
         )
@@ -322,7 +348,7 @@ internal fun MediaPlayerContent(
 }
 
 @Composable
-private fun YoutubePlaylistLoadingOverlay(isVisible: Boolean) {
+private fun PlaylistLoadingOverlay(isVisible: Boolean, messageRes: Int) {
     if (!isVisible) return
     Box(
         modifier = Modifier
@@ -337,7 +363,7 @@ private fun YoutubePlaylistLoadingOverlay(isVisible: Boolean) {
         ) {
             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             Text(
-                text = stringResource(R.string.loading_youtube_playlist),
+                text = stringResource(messageRes),
                 color = Color.White,
                 style = MaterialTheme.typography.bodyMedium,
             )

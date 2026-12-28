@@ -6,6 +6,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import dev.anilbeesetti.nextplayer.core.model.HttpHeaderSanitizer
+import dev.anilbeesetti.nextplayer.core.model.StreamAuthToken
 import dev.anilbeesetti.nextplayer.core.model.StreamDrmScheme
 import dev.anilbeesetti.nextplayer.core.model.StreamPlaybackSpec
 import dev.anilbeesetti.nextplayer.core.model.StreamUriParser
@@ -23,6 +24,18 @@ internal val MediaItem.apiHeaders: Map<String, String>
     get() = requestMetadata.extras?.getBundle(API_HEADERS_KEY)?.let { headers ->
         headers.keySet().associateWith { headers.getString(it).orEmpty() }
     }.orEmpty()
+
+internal fun MediaItem.resolvedStreamHeaders(): Map<String, String> {
+    val mergedHeaders = HttpHeaderSanitizer.mergeHeaders(
+        streamPlaybackSpec?.headers.orEmpty(),
+        apiHeaders,
+    )
+    val rawStreamUrl = localConfiguration?.uri?.toString() ?: mediaId
+    return StreamAuthToken.withMirroredQueryAuthCookies(
+        streamUri = rawStreamUrl,
+        headers = mergedHeaders,
+    )
+}
 
 internal val MediaItem.hasApiPosition: Boolean
     get() = requestMetadata.extras?.getBoolean(API_POSITION_KEY) == true

@@ -319,4 +319,64 @@ class StreamPlaybackSpecTest {
         )
         assertTrue(emptyHeaderSlot.licenseHeaders.isEmpty())
     }
+
+    @Test
+    fun stripsDummyQueryCarrierBeforePercentPipeOptions() {
+        val raw = "https://jiotvmblive.cdn.jio.com/bpk-tv/Star_Gold_Thrills_MOB/WDVLive/index.mpd" +
+            "?__hdnea__=st=1798382966~exp=1798404566~acl=/*~hmac=deadbeef" +
+            "&xxx=%7Ccookie=__hdnea__=st=1798382966~exp=1798404566~acl=/*~hmac=deadbeef" +
+            "&User-Agent=plaYtv/7.1.5"
+        val spec = StreamUriParser.parse(raw)
+
+        assertEquals(
+            "https://jiotvmblive.cdn.jio.com/bpk-tv/Star_Gold_Thrills_MOB/WDVLive/index.mpd" +
+                "?__hdnea__=st=1798382966~exp=1798404566~acl=/*~hmac=deadbeef",
+            spec.streamUri,
+        )
+        assertEquals(
+            "__hdnea__=st=1798382966~exp=1798404566~acl=/*~hmac=deadbeef",
+            spec.headers["Cookie"],
+        )
+        assertEquals(
+            "plaYtv/7.1.5",
+            spec.headers["User-Agent"],
+        )
+
+        val questionCarrier = StreamUriParser.parse(
+            "https://cdn.example.com/live/index.mpd?xxx=%7CUser-Agent=Custom/1.0",
+        )
+        assertEquals(
+            "https://cdn.example.com/live/index.mpd",
+            questionCarrier.streamUri,
+        )
+        assertEquals(
+            "Custom/1.0",
+            questionCarrier.headers["User-Agent"],
+        )
+    }
+
+    @Test
+    fun decodeHeaderValueDecodesUserAgentWhilePreservingRawCookiePercentEscapes() {
+        assertEquals(
+            "plaYtv/7.1.5 (Linux;Android 15) ExoPlayerLib/2.11.6",
+            StreamUriParser.decodeHeaderValue(
+                rawValue = "\"plaYtv/7.1.5%20(Linux%3BAndroid%2015)%20ExoPlayerLib/2.11.6\"",
+                headerName = "User-Agent",
+            ),
+        )
+        assertEquals(
+            "__hdnea__=st=1~acl=%2f*~hmac=abc",
+            StreamUriParser.decodeHeaderValue(
+                rawValue = "__hdnea__=st=1~acl=%2f*~hmac=abc",
+                headerName = "Cookie",
+            ),
+        )
+        assertEquals(
+            "__hdnea__=st=1~acl=/*~hmac=abc",
+            StreamUriParser.decodeHeaderValue(
+                rawValue = "__hdnea__%3Dst%3D1~acl%3D/*~hmac%3Dabc",
+                headerName = "Cookie",
+            ),
+        )
+    }
 }

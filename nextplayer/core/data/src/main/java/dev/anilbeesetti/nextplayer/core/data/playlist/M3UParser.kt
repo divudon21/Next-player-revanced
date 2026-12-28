@@ -267,6 +267,7 @@ class M3UParser(
         for (hop in 0..MAX_REDIRECT_HOPS) {
             val connection = URL(currentUri.toString()).openConnection() as HttpURLConnection
             try {
+                connection.useCaches = false
                 connection.connectTimeout = NETWORK_TIMEOUT_MILLIS
                 connection.readTimeout = NETWORK_TIMEOUT_MILLIS
                 connection.instanceFollowRedirects = false
@@ -281,6 +282,18 @@ class M3UParser(
                             value,
                         )
                     }
+                }
+                if (headers.keys.none {
+                        it.equals(
+                            "Cache-Control",
+                            ignoreCase = true,
+                        )
+                    }
+                ) {
+                    connection.setRequestProperty(
+                        "Cache-Control",
+                        "no-cache",
+                    )
                 }
                 accumulatedCookie?.let {
                     connection.setRequestProperty(
@@ -408,14 +421,36 @@ private fun PendingEntryMetadata.withExtVlcOpt(line: String): PendingEntryMetada
         "http-referer",
         "http-user-referer",
         "http-origin",
-        -> mapOf(
-            (if (rawKey == "http-user-referer") "http-referer" else rawKey) to
-                value.stripMatchingQuotes(),
-        )
+        -> {
+            val headerName = if (rawKey == "http-user-referer") "http-referer" else rawKey
+            val decoded = StreamUriParser.decodeHeaderValue(
+                rawValue = value,
+                headerName = headerName,
+            )
+            if (decoded.isEmpty()) return this
+            mapOf(headerName to decoded)
+        }
 
-        "http-cookie" -> mapOf(rawKey to value)
+        "http-cookie" -> {
+            val decoded = StreamUriParser.decodeHeaderValue(
+                rawValue = value,
+                headerName = "Cookie",
+            )
+            if (decoded.isEmpty()) return this
+            mapOf("Cookie" to decoded)
+        }
 
-        "http-header" -> HttpHeaderSanitizer.parseHeaderBlock(value)
+        "http-header",
+        "http-headers",
+        "http-extra-headers",
+        -> {
+            val headerBlockInput = if (':' !in value && '=' !in value && '%' in value) {
+                StreamUriParser.decodeHeaderValue(value)
+            } else {
+                value
+            }
+            HttpHeaderSanitizer.parseHeaderBlock(headerBlockInput)
+        }
 
         else -> return this
     }
@@ -427,31 +462,14 @@ private fun PendingEntryMetadata.withExtVlcOpt(line: String): PendingEntryMetada
     )
 }
 
+private val extHttpKeyValueFallbackRegex = Regex(
+    pattern = """["']([A-Za-z0-9_.-]+)["']\s*:\s*["']([^"'\r\n]*)(?:["']|$)""",
+)
+
 private fun PendingEntryMetadata.withExtHttp(line: String): PendingEntryMetadata {
     val body = line.substringAfter(delimiter = ':').trim()
     if (!body.startsWith(char = '{')) return this
-    val obj = runCatching {
-        directiveJson.parseToJsonElement(body) as? JsonObject
-    }.getOrNull() ?: return this
-    val added = linkedMapOf<String, String>()
-    obj.forEach { (key, element) ->
-        when (element) {
-            is JsonPrimitive -> added[key] = element.content
-
-            is JsonObject -> if (key.equals(
-                    "headers",
-                    ignoreCase = true,
-                )
-            ) {
-                element.forEach { (nestedKey, nestedValue) ->
-                    val primitive = nestedValue as? JsonPrimitive ?: return@forEach
-                    added[nestedKey] = primitive.content
-                }
-            }
-
-            else -> Unit
-        }
-    }
+    val added = parseExtHttpHeaders(body)
     if (added.isEmpty()) return this
     return copy(
         headers = HttpHeaderSanitizer.mergeHeaders(
@@ -459,6 +477,59 @@ private fun PendingEntryMetadata.withExtHttp(line: String): PendingEntryMetadata
             added,
         ),
     )
+}
+
+private fun parseExtHttpHeaders(body: String): Map<String, String> {
+    val obj = parseExtHttpJsonObject(body)
+    if (obj != null) {
+        val added = linkedMapOf<String, String>()
+        obj.forEach { (key, element) ->
+            when (element) {
+                is JsonPrimitive -> added[key] = element.content
+
+                is JsonObject -> if (key.equals(
+                        "headers",
+                        ignoreCase = true,
+                    )
+                ) {
+                    element.forEach { (nestedKey, nestedValue) ->
+                        val primitive = nestedValue as? JsonPrimitive ?: return@forEach
+                        added[nestedKey] = primitive.content
+                    }
+                }
+
+                else -> Unit
+            }
+        }
+        return added
+    }
+    return extHttpKeyValueFallbackRegex.findAll(body)
+        .associate { match ->
+            match.groupValues[1] to match.groupValues[2]
+        }
+        .filterKeys {
+            !it.equals(
+                "headers",
+                ignoreCase = true,
+            )
+        }
+}
+
+private fun parseExtHttpJsonObject(body: String): JsonObject? {
+    val trimmed = body.trim()
+    val withoutTrailingComma = trimmed.trimEnd().removeSuffix(",")
+    val candidates = listOf(
+        trimmed,
+        "$withoutTrailingComma}",
+        "$withoutTrailingComma\"}",
+    )
+    for (candidate in candidates) {
+        val obj = runCatching {
+            directiveJson.parseToJsonElement(candidate) as? JsonObject
+        }.getOrNull()
+        if (obj != null) return obj
+    }
+    return null
 }
 
 private fun PendingEntryMetadata.withKodiProp(line: String): PendingEntryMetadata {
@@ -614,26 +685,38 @@ private fun String.parseExtM3uDefaultHeaders(): Map<String, String> {
     val attrs = parseAttributes()
     val result = linkedMapOf<String, String>()
     val ua = attrs["http-user-agent"] ?: attrs["user-agent"]
-    if (!ua.isNullOrBlank()) result["User-Agent"] = ua.trim()
-    val referer = attrs["http-referer"] ?: attrs["http-referrer"] ?: attrs["referer"]
-    if (!referer.isNullOrBlank()) result["Referer"] = referer.trim()
-    val origin = attrs["http-origin"] ?: attrs["origin"]
-    if (!origin.isNullOrBlank()) result["Origin"] = origin.trim()
-    return result
-}
-
-private fun String.stripMatchingQuotes(): String = if (length >= 2 &&
-    (
-        (first() == '"' && last() == '"') ||
-            (first() == '\'' && last() == '\'')
+    if (!ua.isNullOrBlank()) {
+        val decoded = StreamUriParser.decodeHeaderValue(
+            rawValue = ua,
+            headerName = "User-Agent",
         )
-) {
-    substring(
-        startIndex = 1,
-        endIndex = length - 1,
-    ).trim()
-} else {
-    this
+        if (decoded.isNotEmpty()) result["User-Agent"] = decoded
+    }
+    val referer = attrs["http-referer"] ?: attrs["http-referrer"] ?: attrs["referer"]
+    if (!referer.isNullOrBlank()) {
+        val decoded = StreamUriParser.decodeHeaderValue(
+            rawValue = referer,
+            headerName = "Referer",
+        )
+        if (decoded.isNotEmpty()) result["Referer"] = decoded
+    }
+    val origin = attrs["http-origin"] ?: attrs["origin"]
+    if (!origin.isNullOrBlank()) {
+        val decoded = StreamUriParser.decodeHeaderValue(
+            rawValue = origin,
+            headerName = "Origin",
+        )
+        if (decoded.isNotEmpty()) result["Origin"] = decoded
+    }
+    val cookie = attrs["http-cookie"] ?: attrs["cookie"]
+    if (!cookie.isNullOrBlank()) {
+        val decoded = StreamUriParser.decodeHeaderValue(
+            rawValue = cookie,
+            headerName = "Cookie",
+        )
+        if (decoded.isNotEmpty()) result["Cookie"] = decoded
+    }
+    return HttpHeaderSanitizer.sanitizeHeaders(result)
 }
 
 private fun String.parseAttributes(): Map<String, String> =
