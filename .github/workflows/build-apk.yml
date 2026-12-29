@@ -369,7 +369,7 @@ jobs:
                   v3 = bool(re.search(r"Verified using v3 scheme.*:\s*true", sig))
                   certs = [
                       m.replace(":", "").lower()
-                      for m in re.findall(r"\b([0-9a-fA-F]{64}|(?:[0-9a-fA-F]{2}:){31}[0-9a-fA-F]{2})\b", sig)
+                      for m in re.findall(r"certificate SHA-256 digest:\s*([0-9a-fA-F:]{64,95})", sig, re.I)
                   ]
                   if not certs:
                       with zipfile.ZipFile(path) as zf:
