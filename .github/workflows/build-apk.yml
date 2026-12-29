@@ -344,6 +344,89 @@ jobs:
           echo "=== Release APKs ==="
           ls -la release-apks
 
+      - name: Verify APKs (signing v1+v2+v3, 16 KiB alignment, manifest badging)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          python3 - <<'PY'
+          import os, pathlib, re, subprocess, tempfile, zipfile, hashlib
+
+          sdk = pathlib.Path(os.environ.get("ANDROID_HOME", os.environ.get("ANDROID_SDK_ROOT", "")))
+          tools = sorted((sdk / "build-tools").iterdir(), key=lambda p: [int(x) for x in re.findall(r"\d+", p.name)])[-1]
+          apksigner = str(tools / "apksigner")
+          zipalign = str(tools / "zipalign")
+          aapt2 = str(tools / "aapt2")
+          readelf = str(sorted((sdk / "ndk").glob("*/toolchains/llvm/prebuilt/*/bin/llvm-readelf"))[-1])
+          expected_sha256 = "7e85d25c11613bb51e36beb2afd643f28a163a0982af8d6890118a8717e0187d"
+          expected_vc = os.environ["VERSION_CODE"]
+
+          def inspect_apk(path, enforce=True):
+              sig_res = subprocess.run([apksigner, "verify", "-v", "--print-certs", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+              sig = sig_res.stdout
+              sig21 = subprocess.run([apksigner, "verify", "--min-sdk-version", "21", "-v", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
+              v1 = bool(re.search(r"Verified using v1 scheme.*:\s*true", sig21))
+              v2 = bool(re.search(r"Verified using v2 scheme.*:\s*true", sig))
+              v3 = bool(re.search(r"Verified using v3 scheme.*:\s*true", sig))
+              cert = re.search(r"Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]+)", sig)
+              cert_hex = cert.group(1).lower() if cert else "missing"
+              za = subprocess.run([zipalign, "-c", "-P", "16", "-v", "4", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+              badging = subprocess.check_output([aapt2, "dump", "badging", path], text=True)
+              pkg_line = next((l for l in badging.splitlines() if l.startswith("package:")), "")
+              sdk_lines = [l for l in badging.splitlines() if l.startswith(("sdkVersion:", "targetSdkVersion:", "native-code:", "application-debuggable", "testOnly"))]
+              misaligned_so = []
+              with tempfile.TemporaryDirectory() as td, zipfile.ZipFile(path) as zf:
+                  for name in zf.namelist():
+                      if name.startswith(("lib/arm64-v8a/", "lib/x86_64/")) and name.endswith(".so"):
+                          tmp = pathlib.Path(td) / pathlib.Path(name).name
+                          tmp.write_bytes(zf.read(name))
+                          elf = subprocess.check_output([readelf, "-l", str(tmp)], text=True)
+                          for line in elf.splitlines():
+                              if line.strip().startswith("LOAD"):
+                                  align = int(line.split()[-1], 16)
+                                  if align < 16384:
+                                      misaligned_so.append(f"{name}:{hex(align)}")
+              if enforce:
+                  assert sig_res.returncode == 0 and "Verifies" in sig, f"{path}: apksigner failed\n{sig}"
+                  assert v1 and v2 and v3, f"{path}: expected v1+v2+v3 signing, got v1={v1} v2={v2} v3={v3}\n{sig}"
+                  assert cert_hex == expected_sha256, f"{path}: cert {cert_hex} != {expected_sha256}"
+                  assert za.returncode == 0, f"{path}: zipalign -P 16 failed:\n{za.stdout[-1000:]}"
+                  assert not misaligned_so, f"{path}: misaligned 64-bit .so: {misaligned_so}"
+                  assert "name='dev.anilbeesetti.nextplayer.release'" in pkg_line, pkg_line
+                  assert f"versionCode='{expected_vc}'" in pkg_line, pkg_line
+                  assert "testOnly" not in badging and "application-debuggable" not in badging, sdk_lines
+              return {
+                  "ok": sig_res.returncode == 0, "v1": v1, "v2": v2, "v3": v3, "cert": cert_hex[:12],
+                  "zipalign16": za.returncode == 0, "misaligned": misaligned_so,
+                  "pkg": pkg_line, "sdk": " ".join(sdk_lines),
+              }
+
+          rows = []
+          built_summary = []
+          for apk in sorted(pathlib.Path("release-apks").glob("*.apk")):
+              info = inspect_apk(str(apk), enforce=True)
+              digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+              size = apk.stat().st_size
+              rows.append((apk.name, size, digest))
+              built_summary.append(f"{apk.name}(v1={info['v1']},v2={info['v2']},v3={info['v3']},za16={info['zipalign16']})")
+              print(f"VERIFIED {apk.name}: {info} sha256={digest}")
+          print("::notice::built APKs verified: " + "; ".join(built_summary))
+
+          lines = ["### APK SHA-256 Checksums", "| File | Size (bytes) | SHA-256 |", "| --- | ---: | --- |"]
+          for name, size, digest in rows:
+              lines.append(f"| `{name}` | {size:,} | `{digest}` |")
+          pathlib.Path("RELEASE_SHA256.md").write_text("\n".join(lines) + "\n")
+
+          # Diagnostic inspection of published v1.0.22 vs v1.0.23 arm64-v8a APKs on PRs
+          if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
+              with tempfile.TemporaryDirectory() as pd:
+                  for tag in ("v1.0.22", "v1.0.23"):
+                      subprocess.run(["gh", "release", "download", tag, "-p", "*arm64-v8a*", "-D", pd, "--clobber"], check=True)
+                      p = next(pathlib.Path(pd).glob(f"*{tag}*arm64-v8a*.apk"))
+                      d = inspect_apk(str(p), enforce=False)
+                      print(f"::notice::{tag} arm64: ok={d['ok']} v1={d['v1']} v2={d['v2']} v3={d['v3']} za16={d['zipalign16']} cert={d['cert']} mis={d['misaligned']} {d['pkg']} {d['sdk']}")
+          PY
+
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -367,6 +450,16 @@ jobs:
           git push -f origin "refs/tags/$RELEASE_TAG"
           if [ -s RELEASE_NOTES.md ]; then
             NOTES="$(cat RELEASE_NOTES.md)"
+          elif [ "$RELEASE_TAG" = "v1.0.24" ]; then
+            NOTES=$(cat <<'EOF' | sed "s/__VERSION_NAME__/${VERSION_NAME}/g; s/__VERSION_CODE__/${VERSION_CODE}/g"
+          ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
+
+          ### Changelog
+          - **Fixed Android 17 / ColorOS 17 APK installation compatibility ("App not installed")**:
+            - Explicitly enabled **APK Signature Schemes v1 + v2 + v3** (`enableV1Signing = true`, `enableV2Signing = true`, `enableV3Signing = true`) in `signingConfigs.debug` using the exact same `app/debug.keystore` signing key so Android 17 / ColorOS 17 package verification succeeds while keeping in-place updates over `v1.0.22` and earlier releases intact.
+            - Added CI release APK verification (`apksigner verify` v1+v2+v3, `zipalign -c -P 16`, 16 KiB `.so` ELF `LOAD` alignment check across all packaged 64-bit native libraries, and `aapt2 dump badging` checks) plus SHA-256 checksums in release notes to detect partial/corrupted downloads.
+          EOF
+            )
           elif [ "$RELEASE_TAG" = "v1.0.23" ]; then
             NOTES=$(cat <<'EOF' | sed "s/__VERSION_NAME__/${VERSION_NAME}/g; s/__VERSION_CODE__/${VERSION_CODE}/g"
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
@@ -465,6 +558,11 @@ jobs:
             )
           else
             NOTES="## NextPlayer ${VERSION_NAME} (build ${VERSION_CODE})\n\nAutomated release built from commit ${GITHUB_SHA}."
+          fi
+          if [ -s RELEASE_SHA256.md ]; then
+            NOTES="${NOTES}
+
+          $(cat RELEASE_SHA256.md)"
           fi
           if [ "$IS_PRERELEASE" = "true" ]; then
             PRERELEASE_FLAG="--prerelease"
