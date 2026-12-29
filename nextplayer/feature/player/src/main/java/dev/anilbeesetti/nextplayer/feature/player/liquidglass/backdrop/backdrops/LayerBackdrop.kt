@@ -151,71 +151,143 @@ class LayerBackdrop internal constructor(
         samplerBounds.remove(key)
     }
 
-    internal fun computeSharedBand(fullWidth: Float, fullHeight: Float, padPx: Float): Rect {
+    internal fun computeSharedBands(
+        fullWidth: Float,
+        fullHeight: Float,
+        padPx: Float,
+    ): List<Rect> {
+        val fullRect = Rect(
+            0f,
+            0f,
+            fullWidth,
+            fullHeight,
+        )
         if (
             fullWidth <= 0f ||
             fullHeight <= 0f ||
             attachedSamplers <= 0 ||
             samplerBounds.size != attachedSamplers
         ) {
-            return Rect(
-                0f,
-                0f,
-                fullWidth,
-                fullHeight,
-            )
+            return listOf(fullRect)
         }
-        var minLeft = Float.POSITIVE_INFINITY
-        var minTop = Float.POSITIVE_INFINITY
-        var maxRight = Float.NEGATIVE_INFINITY
-        var maxBottom = Float.NEGATIVE_INFINITY
-        for (rect in samplerBounds.values) {
-            if (rect.left < minLeft) minLeft = rect.left
-            if (rect.top < minTop) minTop = rect.top
-            if (rect.right > maxRight) maxRight = rect.right
-            if (rect.bottom > maxBottom) maxBottom = rect.bottom
+        val sorted = samplerBounds.values
+            .filter { it.width > 0f && it.height > 0f }
+            .sortedBy { it.top }
+        if (sorted.isEmpty()) return listOf(fullRect)
+
+        // Group samplers that belong to the same control cluster (for example the
+        // top bar and the bottom bar) so each cluster records its own band instead
+        // of one union box that spans the whole screen height.
+        val clusters = ArrayList<Rect>()
+        var cluster = sorted.first()
+        for (index in 1 until sorted.size) {
+            val rect = sorted[index]
+            if (rect.top <= cluster.bottom + padPx) {
+                cluster = Rect(
+                    minOf(
+                        cluster.left,
+                        rect.left,
+                    ),
+                    minOf(
+                        cluster.top,
+                        rect.top,
+                    ),
+                    maxOf(
+                        cluster.right,
+                        rect.right,
+                    ),
+                    maxOf(
+                        cluster.bottom,
+                        rect.bottom,
+                    ),
+                )
+            } else {
+                clusters.add(cluster)
+                cluster = rect
+            }
         }
-        if (!minLeft.isFinite() || !minTop.isFinite()) {
-            return Rect(
-                0f,
-                0f,
-                fullWidth,
-                fullHeight,
-            )
-        }
+        clusters.add(cluster)
+
         val grid = SharedBandGridPx
-        val bandLeft = (floor((minLeft - padPx) / grid) * grid).coerceIn(
-            0f,
-            fullWidth,
-        )
-        val bandTop = (floor((minTop - padPx) / grid) * grid).coerceIn(
-            0f,
-            fullHeight,
-        )
-        val bandRight = (ceil((maxRight + padPx) / grid) * grid).coerceIn(
-            bandLeft,
-            fullWidth,
-        )
-        val bandBottom = (ceil((maxBottom + padPx) / grid) * grid).coerceIn(
-            bandTop,
-            fullHeight,
-        )
-        val bandArea = (bandRight - bandLeft) * (bandBottom - bandTop)
+        val paddedBands = clusters
+            .map { clusterRect ->
+                val bandLeft = (floor((clusterRect.left - padPx) / grid) * grid).coerceIn(
+                    0f,
+                    fullWidth,
+                )
+                val bandTop = (floor((clusterRect.top - padPx) / grid) * grid).coerceIn(
+                    0f,
+                    fullHeight,
+                )
+                val bandRight = (ceil((clusterRect.right + padPx) / grid) * grid).coerceIn(
+                    bandLeft,
+                    fullWidth,
+                )
+                val bandBottom = (ceil((clusterRect.bottom + padPx) / grid) * grid).coerceIn(
+                    bandTop,
+                    fullHeight,
+                )
+                Rect(
+                    bandLeft,
+                    bandTop,
+                    bandRight,
+                    bandBottom,
+                )
+            }
+            .filter { it.width > 0f && it.height > 0f }
+        if (paddedBands.isEmpty()) return listOf(fullRect)
+
+        val bands = mergeOverlappingBands(paddedBands)
+        val bandArea = bands.fold(0f) { total, band -> total + band.width * band.height }
         val fullArea = fullWidth * fullHeight
         if (bandArea <= 0f || bandArea >= fullArea * CompactBandMaxAreaFraction) {
-            return Rect(
-                0f,
-                0f,
-                fullWidth,
-                fullHeight,
-            )
+            return listOf(fullRect)
         }
-        return Rect(
-            bandLeft,
-            bandTop,
-            bandRight,
-            bandBottom,
-        )
+        return bands
+    }
+
+    private fun mergeOverlappingBands(bands: List<Rect>): List<Rect> {
+        val result = bands.toMutableList()
+        var index = 0
+        while (index < result.size) {
+            val current = result[index]
+            var mergedIndex = -1
+            for (otherIndex in index + 1 until result.size) {
+                val other = result[otherIndex]
+                val overlaps = current.left < other.right &&
+                    other.left < current.right &&
+                    current.top < other.bottom &&
+                    other.top < current.bottom
+                if (overlaps) {
+                    mergedIndex = otherIndex
+                    break
+                }
+            }
+            if (mergedIndex >= 0) {
+                val other = result.removeAt(mergedIndex)
+                result[index] = Rect(
+                    minOf(
+                        current.left,
+                        other.left,
+                    ),
+                    minOf(
+                        current.top,
+                        other.top,
+                    ),
+                    maxOf(
+                        current.right,
+                        other.right,
+                    ),
+                    maxOf(
+                        current.bottom,
+                        other.bottom,
+                    ),
+                )
+            } else {
+                index++
+            }
+        }
+        return result
     }
 
     internal fun markCaptureSkipped() {
@@ -229,12 +301,19 @@ class LayerBackdrop internal constructor(
     }
 
     internal var sharedScale: Float = 1f
-    internal var sharedOrigin: Offset = Offset.Zero
     internal var sharedRenderEffect: RenderEffect? = null
     internal var sharedColorFilter: ColorFilter? = null
     internal var sharedFrozen: () -> Boolean = { false }
-    internal var sharedLayer: GraphicsLayer? = null
-    internal var sharedLayerSize: IntSize = IntSize.Zero
+    internal val sharedBands = ArrayList<SharedBand>()
+
+    internal val sharedLayer: GraphicsLayer?
+        get() = sharedBands.firstOrNull { it.layer != null }?.layer
+
+    internal val sharedOrigin: Offset
+        get() = sharedBands.firstOrNull { it.layer != null }?.rect?.topLeft ?: Offset.Zero
+
+    internal val sharedLayerSize: IntSize
+        get() = sharedBands.firstOrNull { it.layer != null }?.scaledSize ?: IntSize.Zero
 
     internal val hasSharedBlur: Boolean
         get() = sharedRenderEffect != null || sharedColorFilter != null
@@ -248,12 +327,9 @@ class LayerBackdrop internal constructor(
     ) {
         val coordinates = coordinates ?: return
         val layerCoordinates = layerCoordinates ?: return
-        val activeSharedLayer = sharedLayer?.takeIf {
-            hasSharedBlur && sharedLayerSize != IntSize.Zero
-        }
-        val effectiveLayer = activeSharedLayer ?: graphicsLayer
-        val effectiveScale = if (activeSharedLayer != null) sharedScale else sourceScale
-        val effectiveOrigin = if (activeSharedLayer != null) sharedOrigin else sourceOrigin
+        var effectiveLayer = graphicsLayer
+        var effectiveScale = sourceScale
+        var effectiveOrigin = sourceOrigin
         withTransform({
             if (layerBlock != null) {
                 with(obtainInverseLayerScope()) {
@@ -273,6 +349,14 @@ class LayerBackdrop internal constructor(
                 offset,
                 coordinates.size.toSize(),
             )
+            if (hasSharedBlur) {
+                val band = findSharedBand(sampled)
+                if (band != null) {
+                    effectiveLayer = band.layer ?: graphicsLayer
+                    effectiveScale = sharedScale
+                    effectiveOrigin = band.rect.topLeft
+                }
+            }
             (density as? BackdropEffectScope)?.let { scope ->
                 updateSamplerBounds(
                     scope,
@@ -315,6 +399,38 @@ class LayerBackdrop internal constructor(
         }
     }
 
+    private fun findSharedBand(sampled: Rect): SharedBand? {
+        var best: SharedBand? = null
+        var bestOverlap = 0f
+        for (band in sharedBands) {
+            if (band.layer == null || band.scaledSize == IntSize.Zero) continue
+            val bandRect = band.rect
+            val overlapWidth =
+                minOf(
+                    bandRect.right,
+                    sampled.right,
+                ) - maxOf(
+                    bandRect.left,
+                    sampled.left,
+                )
+            val overlapHeight =
+                minOf(
+                    bandRect.bottom,
+                    sampled.bottom,
+                ) - maxOf(
+                    bandRect.top,
+                    sampled.top,
+                )
+            if (overlapWidth <= 0f || overlapHeight <= 0f) continue
+            val overlap = overlapWidth * overlapHeight
+            if (overlap > bestOverlap) {
+                bestOverlap = overlap
+                best = band
+            }
+        }
+        return best
+    }
+
     private fun BackdropEffectScope.cornerRadii(): FloatArray {
         val size = size
         val max = size.minDimension / 2f
@@ -355,6 +471,11 @@ class LayerBackdrop internal constructor(
 
     private fun obtainInverseLayerScope(): InverseLayerScope = inverseLayerScope?.apply { reset() }
         ?: InverseLayerScope().also { inverseLayerScope = it }
+}
+
+internal class SharedBand(val rect: Rect) {
+    var layer: GraphicsLayer? = null
+    var scaledSize: IntSize = IntSize.Zero
 }
 
 private const val SharedBandGridPx = 32f

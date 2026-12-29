@@ -78,13 +78,14 @@ private class LayerBackdropNode(var backdrop: LayerBackdrop, var frozen: () -> B
     private var lastExternalVersion: Int = -1
 
     internal fun releaseSharedLayer() {
-        val layer = backdrop.sharedLayer ?: return
-        backdrop.sharedLayer = null
-        backdrop.sharedOrigin = Offset.Zero
-        backdrop.sharedLayerSize = IntSize.Zero
         lastExternalVersion = -1
+        val bands = backdrop.sharedBands
+        if (bands.isEmpty()) return
+        val layers = bands.mapNotNull { it.layer }
+        bands.clear()
         if (isAttached) {
-            requireGraphicsContext().releaseGraphicsLayer(layer)
+            val graphicsContext = requireGraphicsContext()
+            layers.forEach { graphicsContext.releaseGraphicsLayer(it) }
         }
     }
 
@@ -142,24 +143,20 @@ private class LayerBackdropNode(var backdrop: LayerBackdrop, var frozen: () -> B
                 1f,
             )
             val padPx = (SharedBandPadDp * density).coerceAtLeast(SharedBandMinPadPx)
-            val band = backdrop.computeSharedBand(
+            val bands = backdrop.computeSharedBands(
                 fullWidth = size.width,
                 fullHeight = size.height,
                 padPx = padPx,
             )
-            val scaledSize = IntSize(
-                (band.width * scale).roundToInt().coerceAtLeast(1),
-                (band.height * scale).roundToInt().coerceAtLeast(1),
-            )
-            val newOrigin = band.topLeft
-            val sizeChanged = backdrop.sharedLayerSize != scaledSize
-            val originChanged = backdrop.sharedOrigin != newOrigin
+            val bandsChanged = bands.size != backdrop.sharedBands.size ||
+                bands.indices.any { index ->
+                    backdrop.sharedBands[index].rect != bands[index]
+                }
             val isFrozen = backdrop.sharedFrozen()
 
             if (!resumedAfterSkip &&
                 backdrop.sharedLayer != null &&
-                !sizeChanged &&
-                !originChanged &&
+                !bandsChanged &&
                 isFrozen
             ) {
                 backdrop.onDraw(this)
@@ -177,56 +174,83 @@ private class LayerBackdropNode(var backdrop: LayerBackdrop, var frozen: () -> B
                 drawLayer(backdrop.graphicsLayer)
             }
 
-            var sharedLayerSwapped = false
-            val targetShared = backdrop.sharedLayer ?: requireGraphicsContext()
-                .createGraphicsLayer()
-                .also { layer ->
-                    layer.compositingStrategy = CompositingStrategy.Offscreen
-                    backdrop.sharedLayer = layer
-                    sharedLayerSwapped = true
-                }
-            targetShared.renderEffect = backdrop.sharedRenderEffect
-            targetShared.colorFilter = backdrop.sharedColorFilter
-            val shouldRecordShared = if (extDraw != null) {
-                sharedLayerSwapped || sizeChanged || originChanged || extChanged || resumedAfterSkip
-            } else {
-                sizeChanged || originChanged || !isFrozen
+            val graphicsContext = requireGraphicsContext()
+            val staleBands = backdrop.sharedBands.filter { existing ->
+                bands.none { band -> band == existing.rect }
             }
-            if (shouldRecordShared) {
-                backdrop.sharedOrigin = newOrigin
-                recordLayer(
-                    this@LayerBackdropNode,
-                    targetShared,
-                    size = scaledSize,
-                ) {
-                    if (extDraw != null) {
-                        drawScaledTranslated(
-                            scale = scale,
-                            origin = newOrigin,
-                            content = extDraw,
-                        )
-                    } else {
-                        drawScaledTranslated(
-                            scale = scale,
-                            origin = newOrigin,
-                        ) {
-                            drawLayer(backdrop.graphicsLayer)
+            if (staleBands.isNotEmpty()) {
+                backdrop.sharedBands.removeAll(staleBands)
+                staleBands.forEach { stale ->
+                    stale.layer?.let { graphicsContext.releaseGraphicsLayer(it) }
+                }
+            }
+
+            var recordedAny = false
+            var createdAny = false
+            var sizeChangedAny = false
+            for (band in bands) {
+                val scaledSize = IntSize(
+                    (band.width * scale).roundToInt().coerceAtLeast(1),
+                    (band.height * scale).roundToInt().coerceAtLeast(1),
+                )
+                val existingSlot = backdrop.sharedBands.firstOrNull { it.rect == band }
+                val createdBand = existingSlot == null
+                val slot = existingSlot ?: SharedBand(band).also {
+                    backdrop.sharedBands.add(it)
+                    createdAny = true
+                }
+                if (slot.layer == null) {
+                    slot.layer = graphicsContext.createGraphicsLayer().also { layer ->
+                        layer.compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                    createdAny = true
+                }
+                val targetLayer = slot.layer ?: continue
+                targetLayer.renderEffect = backdrop.sharedRenderEffect
+                targetLayer.colorFilter = backdrop.sharedColorFilter
+                val sizeChanged = slot.scaledSize != scaledSize
+                if (sizeChanged) sizeChangedAny = true
+                val shouldRecord = if (extDraw != null) {
+                    createdBand || sizeChanged || extChanged || resumedAfterSkip
+                } else {
+                    createdBand || sizeChanged || !isFrozen
+                }
+                if (shouldRecord) {
+                    recordLayer(
+                        this@LayerBackdropNode,
+                        targetLayer,
+                        size = scaledSize,
+                    ) {
+                        if (extDraw != null) {
+                            drawScaledTranslated(
+                                scale = scale,
+                                origin = band.topLeft,
+                                content = extDraw,
+                            )
+                        } else {
+                            drawScaledTranslated(
+                                scale = scale,
+                                origin = band.topLeft,
+                            ) {
+                                drawLayer(backdrop.graphicsLayer)
+                            }
                         }
                     }
-                }
-                backdrop.sharedLayerSize = scaledSize
-                if (extDraw != null) {
-                    lastExternalVersion = extVersion
+                    slot.scaledSize = scaledSize
+                    recordedAny = true
                 }
             }
+            if (extDraw != null && recordedAny) {
+                lastExternalVersion = extVersion
+            }
             val geometryNotify = resumedAfterSkip ||
-                sharedLayerSwapped ||
-                originChanged ||
-                (extDraw != null && sizeChanged)
+                createdAny ||
+                staleBands.isNotEmpty() ||
+                (extDraw != null && sizeChangedAny)
             if (geometryNotify) {
                 backdrop.geometryChanged()
             }
-            if (shouldRecordShared) {
+            if (recordedAny) {
                 backdrop.contentRecorded()
             }
         } else {

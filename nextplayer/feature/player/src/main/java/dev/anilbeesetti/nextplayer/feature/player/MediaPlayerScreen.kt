@@ -212,8 +212,10 @@ internal fun MediaPlayerContent(
 
     val liquidGlassSupported = rememberLiquidGlassControlsSupported()
     val liquidGlassActive = playerPreferences.liquidGlass && liquidGlassSupported
+    val liquidGlassControlsShown = controlsVisibilityState.controlsVisible &&
+        !controlsVisibilityState.controlsLocked
     val liquidGlassFrozenState = rememberUpdatedState(
-        newValue = !controlsVisibilityState.controlsVisible,
+        newValue = !liquidGlassControlsShown,
     )
     val liquidGlassFrozen = remember { { liquidGlassFrozenState.value } }
     val liquidGlassBackdrop = rememberLiquidGlassBackdrop(

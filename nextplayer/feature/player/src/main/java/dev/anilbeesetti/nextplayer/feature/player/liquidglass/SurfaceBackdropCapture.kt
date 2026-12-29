@@ -1,7 +1,7 @@
 package dev.anilbeesetti.nextplayer.feature.player.liquidglass
 
 import android.graphics.Bitmap
-import android.os.Build
+import android.graphics.Rect
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -30,16 +30,14 @@ import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.backdrops.LayerBackdrop
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 
-private const val BACKDROP_MAX_BITMAP_DIM = 448
+private const val BACKDROP_MAX_BITMAP_DIM = 224
 private const val BACKDROP_MIN_BITMAP_DIM = 2
-private const val BACKDROP_CAPTURE_INTERVAL_MS = 48L
-private const val PAUSED_SEEK_SETTLE_DELAY_MS = 80L
+private const val SNAPSHOT_SETTLE_DELAY_MS = 80L
 private const val SURFACE_ATTACH_RETRY_MS = 16L
+private const val MAX_SURFACE_ATTACH_ATTEMPTS = 20
 private const val MAX_CONSECUTIVE_HARD_FAILURES = 3
 private const val CONTROLS_SCRIM_ALPHA = 0.3f
 
@@ -99,18 +97,21 @@ private fun findSurfaceView(root: View): SurfaceView? {
     return null
 }
 
+/**
+ * Captures single video snapshots for the glass backdrop. Captures are requested
+ * on discrete events (controls shown, seek, pause, resize, media change) and
+ * chained through the PixelCopy callback, so no capture loop runs during playback.
+ */
 internal class SurfaceBackdropSampler(private val backdrop: LayerBackdrop) {
     private val bitmaps = arrayOfNulls<Bitmap>(2)
     private val images = arrayOfNulls<ImageBitmap>(2)
     private var activeSlot = 0
 
-    @Volatile
     private var currentImage: ImageBitmap? = null
-
-    @Volatile
     private var disposed = false
-
-    private val copyInFlight = AtomicBoolean(false)
+    private var copyInFlight = false
+    private var pendingSnapshot = false
+    private var pendingSurfaceView: SurfaceView? = null
     private var consecutiveHardFailures = 0
 
     var cachedSurfaceView: SurfaceView? = null
@@ -175,32 +176,38 @@ internal class SurfaceBackdropSampler(private val backdrop: LayerBackdrop) {
         consecutiveHardFailures = 0
     }
 
-    fun canAttemptCopy(): Boolean = consecutiveHardFailures < MAX_CONSECUTIVE_HARD_FAILURES
+    private fun canAttemptCopy(): Boolean =
+        !disposed && consecutiveHardFailures < MAX_CONSECUTIVE_HARD_FAILURES
 
-    fun requestCopy(surfaceView: SurfaceView): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
-        if (disposed || !canAttemptCopy()) return false
-        if (!surfaceView.isAttachedToWindow ||
-            surfaceView.width <= 0 ||
-            surfaceView.height <= 0
-        ) {
-            return false
-        }
+    private fun isSurfaceReady(surfaceView: SurfaceView): Boolean {
         val surface = surfaceView.holder.surface
-        if (surface == null || !surface.isValid) return false
+        return surfaceView.isAttachedToWindow &&
+            surfaceView.width > 0 &&
+            surfaceView.height > 0 &&
+            surface != null &&
+            surface.isValid
+    }
+
+    fun requestSnapshot(surfaceView: SurfaceView) {
+        if (!canAttemptCopy()) return
+        cachedSurfaceView = surfaceView
+        pendingSurfaceView = surfaceView
+        pendingSnapshot = true
+        drainPendingSnapshot()
+    }
+
+    private fun drainPendingSnapshot() {
+        if (!pendingSnapshot || copyInFlight || disposed) return
+        val surfaceView = pendingSurfaceView
+        pendingSnapshot = false
+        pendingSurfaceView = null
+        if (surfaceView == null || !canAttemptCopy() || !isSurfaceReady(surfaceView)) return
 
         val targetSize = computeBackdropBitmapSize(
             surfaceWidth = surfaceView.width,
             surfaceHeight = surfaceView.height,
         )
-        if (targetSize.width <= 0 || targetSize.height <= 0) return false
-        if (!copyInFlight.compareAndSet(
-                false,
-                true,
-            )
-        ) {
-            return false
-        }
+        if (targetSize.width <= 0 || targetSize.height <= 0) return
 
         val writeSlot = 1 - activeSlot
         val existing = bitmaps[writeSlot]
@@ -222,45 +229,61 @@ internal class SurfaceBackdropSampler(private val backdrop: LayerBackdrop) {
             created
         }
 
+        copyInFlight = true
+        val sourceRect = Rect(
+            0,
+            0,
+            surfaceView.width,
+            surfaceView.height,
+        )
         val scheduled = runCatching {
             PixelCopy.request(
                 surfaceView,
+                sourceRect,
                 destBitmap,
                 { result ->
-                    if (disposed) {
-                        copyInFlight.set(false)
-                        return@request
-                    }
-                    if (result == PixelCopy.SUCCESS) {
-                        consecutiveHardFailures = 0
-                        destBitmap.prepareToDraw()
-                        PixelCopyWorker.mainHandler.post {
-                            if (!disposed) {
-                                activeSlot = writeSlot
-                                currentImage = images[writeSlot]
-                                backdrop.invalidateExternalContent()
-                            }
-                            copyInFlight.set(false)
-                        }
-                    } else {
-                        if (result != PixelCopy.ERROR_SOURCE_NO_DATA) {
-                            consecutiveHardFailures++
-                        }
-                        copyInFlight.set(false)
-                    }
+                    onCopyFinished(
+                        writeSlot,
+                        result,
+                    )
                 },
                 PixelCopyWorker.handler,
             )
         }
         if (scheduled.isFailure) {
-            copyInFlight.set(false)
-            return false
+            copyInFlight = false
         }
-        return true
+    }
+
+    private fun onCopyFinished(writeSlot: Int, result: Int) {
+        PixelCopyWorker.mainHandler.post {
+            if (disposed) {
+                copyInFlight = false
+                return@post
+            }
+            if (result == PixelCopy.SUCCESS) {
+                consecutiveHardFailures = 0
+                val completed = bitmaps[writeSlot]
+                if (completed != null && !completed.isRecycled &&
+                    bitmaps[writeSlot] === completed
+                ) {
+                    completed.prepareToDraw()
+                    activeSlot = writeSlot
+                    currentImage = images[writeSlot]
+                    backdrop.invalidateExternalContent()
+                }
+            } else if (result != PixelCopy.ERROR_SOURCE_NO_DATA) {
+                consecutiveHardFailures++
+            }
+            copyInFlight = false
+            drainPendingSnapshot()
+        }
     }
 
     fun dispose() {
         disposed = true
+        pendingSnapshot = false
+        pendingSurfaceView = null
         cachedSurfaceView = null
         surfaceCoordinates = null
         currentImage = null
@@ -269,6 +292,28 @@ internal class SurfaceBackdropSampler(private val backdrop: LayerBackdrop) {
         images[0] = null
         images[1] = null
     }
+}
+
+private suspend fun awaitReadySurfaceView(
+    sampler: SurfaceBackdropSampler,
+    rootView: View,
+): SurfaceView? {
+    var surfaceView = sampler.resolveSurfaceView(rootView)
+    var attempts = 0
+    while (attempts < MAX_SURFACE_ATTACH_ATTEMPTS) {
+        if (
+            surfaceView != null &&
+            surfaceView.isAttachedToWindow &&
+            surfaceView.width > 0 &&
+            surfaceView.height > 0
+        ) {
+            return surfaceView
+        }
+        delay(SURFACE_ATTACH_RETRY_MS)
+        surfaceView = sampler.resolveSurfaceView(rootView)
+        attempts++
+    }
+    return null
 }
 
 @Composable
@@ -284,6 +329,7 @@ internal fun SurfaceBackdropCaptureEffect(
     val rootView = LocalView.current
     val sampler = remember(backdrop) { SurfaceBackdropSampler(backdrop) }
     val isFrozen = frozen()
+    val surfaceSize = surfaceCoordinates?.takeIf { it.isAttached }?.size
 
     var isPlaying by remember(player) { mutableStateOf(player.isPlaying) }
     var mediaGeneration by remember(player) { mutableIntStateOf(0) }
@@ -364,44 +410,41 @@ internal fun SurfaceBackdropCaptureEffect(
         sampler.resetErrorBackoff()
     }
 
+    // No capture work while the controller is hidden, locked, or covered.
+    if (!controlsVisible) return
+
     LaunchedEffect(
         sampler,
         videoVisible,
         isFrozen,
-        isPlaying,
         coverSurface,
-        seekPulse,
         mediaGeneration,
+        surfaceSize,
+        player,
     ) {
         if (!videoVisible || isFrozen || coverSurface) return@LaunchedEffect
+        val activeSurfaceView = awaitReadySurfaceView(
+            sampler,
+            rootView,
+        ) ?: return@LaunchedEffect
+        sampler.requestSnapshot(activeSurfaceView)
+    }
 
-        var surfaceView = sampler.resolveSurfaceView(rootView)
-        var attachAttempts = 0
-        while (isActive && attachAttempts < 20) {
-            val ready = surfaceView != null &&
-                surfaceView.isAttachedToWindow &&
-                surfaceView.width > 0 &&
-                surfaceView.height > 0
-            if (ready) break
-            delay(SURFACE_ATTACH_RETRY_MS)
-            surfaceView = sampler.resolveSurfaceView(rootView)
-            attachAttempts++
-        }
-        val activeSurfaceView = surfaceView ?: return@LaunchedEffect
-
-        sampler.requestCopy(activeSurfaceView)
-        if (!isPlaying) {
-            if (seekPulse > 0) {
-                delay(PAUSED_SEEK_SETTLE_DELAY_MS)
-                sampler.requestCopy(activeSurfaceView)
-            }
-            return@LaunchedEffect
-        }
-
-        while (isActive && sampler.canAttemptCopy()) {
-            delay(BACKDROP_CAPTURE_INTERVAL_MS)
-            val currentSurface = sampler.resolveSurfaceView(rootView) ?: break
-            sampler.requestCopy(currentSurface)
-        }
+    LaunchedEffect(
+        sampler,
+        videoVisible,
+        isFrozen,
+        coverSurface,
+        seekPulse,
+        isPlaying,
+    ) {
+        if (!videoVisible || isFrozen || coverSurface) return@LaunchedEffect
+        if (seekPulse == 0 && isPlaying) return@LaunchedEffect
+        delay(SNAPSHOT_SETTLE_DELAY_MS)
+        val activeSurfaceView = awaitReadySurfaceView(
+            sampler,
+            rootView,
+        ) ?: return@LaunchedEffect
+        sampler.requestSnapshot(activeSurfaceView)
     }
 }

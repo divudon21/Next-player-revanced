@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -46,6 +47,7 @@ import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.shadow.In
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.shadow.InnerShadowElement
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.shadow.Shadow
 import dev.anilbeesetti.nextplayer.feature.player.liquidglass.backdrop.shadow.ShadowElement
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private val DefaultHighlight = { Highlight.Default }
@@ -385,7 +387,7 @@ private class DrawBackdropNode(
     private fun scheduleThawRedraw() {
         if (thawJob?.isActive == true) return
         thawJob = coroutineScope.launch {
-            while (frozen()) kotlinx.coroutines.delay(ThawPollMs)
+            snapshotFlow { frozen() }.first { isFrozen -> !isFrozen }
             invalidateDraw()
         }
     }
@@ -722,5 +724,3 @@ private class DrawBackdropNode(
         recordedBackdropSize = IntSize.Zero
     }
 }
-
-private const val ThawPollMs = 48L

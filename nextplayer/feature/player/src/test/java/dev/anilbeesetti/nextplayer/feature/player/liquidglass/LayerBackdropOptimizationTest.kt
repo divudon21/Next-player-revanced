@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -332,6 +333,123 @@ class LayerBackdropOptimizationTest {
     }
 
     @Test
+    fun `computeSharedBands splits top and bottom control clusters instead of full-height union`() {
+        var capturedBackdrop: LayerBackdrop? = null
+
+        composeRule.setContent {
+            capturedBackdrop = rememberLiquidGlassBackdrop(enabled = true)
+        }
+        composeRule.waitForIdle()
+        val backdrop = requireNotNull(capturedBackdrop)
+
+        backdrop.attachSampler()
+        backdrop.updateSamplerBounds(
+            "top",
+            Rect(
+                0f,
+                0f,
+                1000f,
+                120f,
+            ),
+        )
+        backdrop.attachSampler()
+        backdrop.updateSamplerBounds(
+            "bottom",
+            Rect(
+                0f,
+                900f,
+                1000f,
+                1080f,
+            ),
+        )
+
+        val bands = backdrop.computeSharedBands(
+            fullWidth = 1000f,
+            fullHeight = 1080f,
+            padPx = 64f,
+        )
+        assertEquals(
+            2,
+            bands.size,
+        )
+        assertTrue(bands.all { it.height < 1080f })
+        val totalArea = bands.sumOf { band -> (band.width * band.height).toDouble() }
+        assertTrue(totalArea < 1000.0 * 1080.0 * 0.60)
+        assertTrue(bands.any { it.top == 0f && it.bottom >= 120f })
+        assertTrue(bands.any { it.bottom == 1080f && it.top <= 900f })
+
+        backdrop.attachSampler()
+        backdrop.updateSamplerBounds(
+            "middle",
+            Rect(
+                0f,
+                500f,
+                1000f,
+                580f,
+            ),
+        )
+        assertEquals(
+            listOf(
+                Rect(
+                    0f,
+                    0f,
+                    1000f,
+                    1080f,
+                ),
+            ),
+            backdrop.computeSharedBands(
+                fullWidth = 1000f,
+                fullHeight = 1080f,
+                padPx = 64f,
+            ),
+        )
+    }
+
+    @Test
+    fun `computeSharedBands falls back to full screen when sampler bounds are incomplete`() {
+        var capturedBackdrop: LayerBackdrop? = null
+
+        composeRule.setContent {
+            capturedBackdrop = rememberLiquidGlassBackdrop(enabled = true)
+        }
+        composeRule.waitForIdle()
+        val backdrop = requireNotNull(capturedBackdrop)
+
+        assertEquals(
+            listOf(
+                Rect(
+                    0f,
+                    0f,
+                    500f,
+                    800f,
+                ),
+            ),
+            backdrop.computeSharedBands(
+                fullWidth = 500f,
+                fullHeight = 800f,
+                padPx = 64f,
+            ),
+        )
+
+        backdrop.attachSampler()
+        assertEquals(
+            listOf(
+                Rect(
+                    0f,
+                    0f,
+                    500f,
+                    800f,
+                ),
+            ),
+            backdrop.computeSharedBands(
+                fullWidth = 500f,
+                fullHeight = 800f,
+                padPx = 64f,
+            ),
+        )
+    }
+
+    @Test
     fun `computeBackdropBitmapSize scales down and preserves aspect ratio within cap`() {
         val landscape1080p = computeBackdropBitmapSize(
             surfaceWidth = 1920,
@@ -389,6 +507,19 @@ class LayerBackdropOptimizationTest {
         assertEquals(
             0,
             invalid.height,
+        )
+
+        val defaultCapped = computeBackdropBitmapSize(
+            surfaceWidth = 1920,
+            surfaceHeight = 1080,
+        )
+        assertEquals(
+            224,
+            defaultCapped.width,
+        )
+        assertEquals(
+            126,
+            defaultCapped.height,
         )
     }
 }
