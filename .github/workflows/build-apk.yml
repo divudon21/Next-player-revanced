@@ -345,8 +345,6 @@ jobs:
           ls -la release-apks
 
       - name: Verify APKs (signing v1+v2+v3, 16 KiB alignment, manifest badging)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
           python3 - <<'PY'
@@ -369,8 +367,18 @@ jobs:
                   v1 = bool(re.search(r"Verified using v1 scheme.*:\s*true", sig21))
                   v2 = bool(re.search(r"Verified using v2 scheme.*:\s*true", sig))
                   v3 = bool(re.search(r"Verified using v3 scheme.*:\s*true", sig))
-                  cert = re.search(r"Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]+)", sig)
-                  cert_hex = cert.group(1).lower() if cert else "missing"
+                  certs = [
+                      m.replace(":", "").lower()
+                      for m in re.findall(r"\b([0-9a-fA-F]{64}|(?:[0-9a-fA-F]{2}:){31}[0-9a-fA-F]{2})\b", sig)
+                  ]
+                  if not certs:
+                      with zipfile.ZipFile(path) as zf:
+                          rsa = next((n for n in zf.namelist() if n.startswith("META-INF/") and n.endswith((".RSA", ".DSA", ".EC"))), None)
+                          if rsa:
+                              p7 = subprocess.run(["openssl", "pkcs7", "-inform", "DER", "-print_certs"], input=zf.read(rsa), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                              fp = subprocess.run(["openssl", "x509", "-noout", "-fingerprint", "-sha256"], input=p7.stdout, stdout=subprocess.PIPE, text=True).stdout
+                              certs = [m.replace(":", "").lower() for m in re.findall(r"(?:[0-9a-fA-F]{2}:){31}[0-9a-fA-F]{2}", fp)]
+                  cert_hex = certs[0] if certs else "missing"
                   za = subprocess.run([zipalign, "-c", "-P", "16", "-v", "4", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
                   za_fail = [l.strip() for l in za.stdout.splitlines() if "FAILED" in l or "Verification" in l][-5:]
                   badg_res = subprocess.run([aapt2, "dump", "badging", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
@@ -391,11 +399,11 @@ jobs:
                                           misaligned_so.append(f"{name}:{hex(align)}")
                   return {
                       "ok": sig_res.returncode == 0 and "Verifies" in sig,
-                      "v1": v1, "v2": v2, "v3": v3, "cert": cert_hex,
+                      "v1": v1, "v2": v2, "v3": v3, "cert": cert_hex, "certs": set(certs),
                       "za16": za.returncode == 0, "za_tail": " | ".join(za_fail),
                       "mis": misaligned_so, "badg_rc": badg_res.returncode,
                       "pkg": pkg_line, "sdk": " ".join(sdk_lines),
-                      "sig_tail": " | ".join(sig.strip().splitlines()[-6:]), "err": None,
+                      "sig_tail": " | ".join(sig.strip().splitlines()[-8:]), "err": None,
                   }
               except Exception as exc:
                   return {"ok": False, "err": repr(exc)}
@@ -417,8 +425,8 @@ jobs:
                       failures.append(f"{apk.name}: apksigner failed ({d['sig_tail']})")
                   if not (d["v1"] and d["v2"] and d["v3"]):
                       failures.append(f"{apk.name}: v1={d['v1']} v2={d['v2']} v3={d['v3']}")
-                  if d["cert"] != expected_sha256:
-                      failures.append(f"{apk.name}: cert={d['cert']}")
+                  if d["certs"] != {expected_sha256}:
+                      failures.append(f"{apk.name}: certs={sorted(d['certs'])} ({d['sig_tail']})")
                   if not d["za16"]:
                       failures.append(f"{apk.name}: zipalign16 failed ({d['za_tail']})")
                   if d["mis"]:
@@ -442,19 +450,6 @@ jobs:
           for name, size, digest in rows:
               lines.append(f"| `{name}` | {size:,} | `{digest}` |")
           pathlib.Path("RELEASE_SHA256.md").write_text("\n".join(lines) + "\n")
-
-          # Diagnostic inspection of published v1.0.22 vs v1.0.23 arm64-v8a APKs on PRs
-          if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
-              prev_msgs = []
-              with tempfile.TemporaryDirectory() as pd:
-                  for tag in ("v1.0.22", "v1.0.23"):
-                      try:
-                          subprocess.run(["gh", "release", "download", tag, "-p", "*arm64-v8a*", "-D", pd, "--clobber"], check=True)
-                          p = next(pathlib.Path(pd).glob(f"*{tag}*arm64-v8a*.apk"))
-                          prev_msgs.append(fmt(f"{tag}-arm64", inspect_apk(str(p))))
-                      except Exception as exc:
-                          prev_msgs.append(f"{tag}-arm64: ERR={exc!r}")
-              print("::notice::" + " || ".join(prev_msgs))
 
           if failures:
               for f in failures[:5]:
