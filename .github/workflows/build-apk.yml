@@ -361,56 +361,82 @@ jobs:
           expected_sha256 = "7e85d25c11613bb51e36beb2afd643f28a163a0982af8d6890118a8717e0187d"
           expected_vc = os.environ["VERSION_CODE"]
 
-          def inspect_apk(path, enforce=True):
-              sig_res = subprocess.run([apksigner, "verify", "-v", "--print-certs", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-              sig = sig_res.stdout
-              sig21 = subprocess.run([apksigner, "verify", "--min-sdk-version", "21", "-v", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
-              v1 = bool(re.search(r"Verified using v1 scheme.*:\s*true", sig21))
-              v2 = bool(re.search(r"Verified using v2 scheme.*:\s*true", sig))
-              v3 = bool(re.search(r"Verified using v3 scheme.*:\s*true", sig))
-              cert = re.search(r"Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]+)", sig)
-              cert_hex = cert.group(1).lower() if cert else "missing"
-              za = subprocess.run([zipalign, "-c", "-P", "16", "-v", "4", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-              badging = subprocess.check_output([aapt2, "dump", "badging", path], text=True)
-              pkg_line = next((l for l in badging.splitlines() if l.startswith("package:")), "")
-              sdk_lines = [l for l in badging.splitlines() if l.startswith(("sdkVersion:", "targetSdkVersion:", "native-code:", "application-debuggable", "testOnly"))]
-              misaligned_so = []
-              with tempfile.TemporaryDirectory() as td, zipfile.ZipFile(path) as zf:
-                  for name in zf.namelist():
-                      if name.startswith(("lib/arm64-v8a/", "lib/x86_64/")) and name.endswith(".so"):
-                          tmp = pathlib.Path(td) / pathlib.Path(name).name
-                          tmp.write_bytes(zf.read(name))
-                          elf = subprocess.check_output([readelf, "-l", str(tmp)], text=True)
-                          for line in elf.splitlines():
-                              if line.strip().startswith("LOAD"):
-                                  align = int(line.split()[-1], 16)
-                                  if align < 16384:
-                                      misaligned_so.append(f"{name}:{hex(align)}")
-              if enforce:
-                  assert sig_res.returncode == 0 and "Verifies" in sig, f"{path}: apksigner failed\n{sig}"
-                  assert v1 and v2 and v3, f"{path}: expected v1+v2+v3 signing, got v1={v1} v2={v2} v3={v3}\n{sig}"
-                  assert cert_hex == expected_sha256, f"{path}: cert {cert_hex} != {expected_sha256}"
-                  assert za.returncode == 0, f"{path}: zipalign -P 16 failed:\n{za.stdout[-1000:]}"
-                  assert not misaligned_so, f"{path}: misaligned 64-bit .so: {misaligned_so}"
-                  assert "name='dev.anilbeesetti.nextplayer.release'" in pkg_line, pkg_line
-                  assert f"versionCode='{expected_vc}'" in pkg_line, pkg_line
-                  assert "testOnly" not in badging and "application-debuggable" not in badging, sdk_lines
-              return {
-                  "ok": sig_res.returncode == 0, "v1": v1, "v2": v2, "v3": v3, "cert": cert_hex[:12],
-                  "zipalign16": za.returncode == 0, "misaligned": misaligned_so,
-                  "pkg": pkg_line, "sdk": " ".join(sdk_lines),
-              }
+          def inspect_apk(path):
+              try:
+                  sig_res = subprocess.run([apksigner, "verify", "-v", "--print-certs", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+                  sig = sig_res.stdout
+                  sig21 = subprocess.run([apksigner, "verify", "--min-sdk-version", "21", "-v", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace").stdout
+                  v1 = bool(re.search(r"Verified using v1 scheme.*:\s*true", sig21))
+                  v2 = bool(re.search(r"Verified using v2 scheme.*:\s*true", sig))
+                  v3 = bool(re.search(r"Verified using v3 scheme.*:\s*true", sig))
+                  cert = re.search(r"Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]+)", sig)
+                  cert_hex = cert.group(1).lower() if cert else "missing"
+                  za = subprocess.run([zipalign, "-c", "-P", "16", "-v", "4", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+                  za_fail = [l.strip() for l in za.stdout.splitlines() if "FAILED" in l or "Verification" in l][-5:]
+                  badg_res = subprocess.run([aapt2, "dump", "badging", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+                  badging = badg_res.stdout
+                  pkg_line = next((l for l in badging.splitlines() if l.startswith("package:")), "")
+                  sdk_lines = [l for l in badging.splitlines() if l.startswith(("sdkVersion:", "targetSdkVersion:", "native-code:", "application-debuggable", "testOnly"))]
+                  misaligned_so = []
+                  with tempfile.TemporaryDirectory() as td, zipfile.ZipFile(path) as zf:
+                      for name in zf.namelist():
+                          if name.startswith(("lib/arm64-v8a/", "lib/x86_64/")) and name.endswith(".so"):
+                              tmp = pathlib.Path(td) / pathlib.Path(name).name
+                              tmp.write_bytes(zf.read(name))
+                              elf = subprocess.check_output([readelf, "-l", str(tmp)], text=True, errors="replace")
+                              for line in elf.splitlines():
+                                  if line.strip().startswith("LOAD"):
+                                      align = int(line.split()[-1], 16)
+                                      if align < 16384:
+                                          misaligned_so.append(f"{name}:{hex(align)}")
+                  return {
+                      "ok": sig_res.returncode == 0 and "Verifies" in sig,
+                      "v1": v1, "v2": v2, "v3": v3, "cert": cert_hex,
+                      "za16": za.returncode == 0, "za_tail": " | ".join(za_fail),
+                      "mis": misaligned_so, "badg_rc": badg_res.returncode,
+                      "pkg": pkg_line, "sdk": " ".join(sdk_lines),
+                      "sig_tail": " | ".join(sig.strip().splitlines()[-6:]), "err": None,
+                  }
+              except Exception as exc:
+                  return {"ok": False, "err": repr(exc)}
 
           rows = []
-          built_summary = []
+          built = {}
+          failures = []
           for apk in sorted(pathlib.Path("release-apks").glob("*.apk")):
-              info = inspect_apk(str(apk), enforce=True)
+              d = inspect_apk(str(apk))
+              built[apk.name] = d
               digest = hashlib.sha256(apk.read_bytes()).hexdigest()
               size = apk.stat().st_size
               rows.append((apk.name, size, digest))
-              built_summary.append(f"{apk.name}(v1={info['v1']},v2={info['v2']},v3={info['v3']},za16={info['zipalign16']})")
-              print(f"VERIFIED {apk.name}: {info} sha256={digest}")
-          print("::notice::built APKs verified: " + "; ".join(built_summary))
+              print(f"INSPECTED {apk.name}: {d} sha256={digest}")
+              if d.get("err"):
+                  failures.append(f"{apk.name}: {d['err']}")
+              else:
+                  if not d["ok"]:
+                      failures.append(f"{apk.name}: apksigner failed ({d['sig_tail']})")
+                  if not (d["v1"] and d["v2"] and d["v3"]):
+                      failures.append(f"{apk.name}: v1={d['v1']} v2={d['v2']} v3={d['v3']}")
+                  if d["cert"] != expected_sha256:
+                      failures.append(f"{apk.name}: cert={d['cert']}")
+                  if not d["za16"]:
+                      failures.append(f"{apk.name}: zipalign16 failed ({d['za_tail']})")
+                  if d["mis"]:
+                      failures.append(f"{apk.name}: misaligned .so {d['mis']}")
+                  if "name='dev.anilbeesetti.nextplayer.release'" not in d["pkg"] or f"versionCode='{expected_vc}'" not in d["pkg"]:
+                      failures.append(f"{apk.name}: bad pkg ({d['pkg']})")
+                  if "testOnly" in d["sdk"] or "application-debuggable" in d["sdk"]:
+                      failures.append(f"{apk.name}: bad flags ({d['sdk']})")
+
+          def fmt(label, d):
+              if d.get("err"):
+                  return f"{label}: ERR={d['err']}"
+              return f"{label}: ok={d['ok']} v1={d['v1']} v2={d['v2']} v3={d['v3']} za16={d['za16']}({d['za_tail']}) cert={d['cert'][:12]} mis={d['mis']} {d['pkg']} {d['sdk']}"
+
+          items = list(built.items())
+          print("::notice::" + " || ".join(fmt(k, v) for k, v in items[:2]))
+          if len(items) > 2:
+              print("::notice::" + " || ".join(fmt(k, v) for k, v in items[2:]))
 
           lines = ["### APK SHA-256 Checksums", "| File | Size (bytes) | SHA-256 |", "| --- | ---: | --- |"]
           for name, size, digest in rows:
@@ -419,12 +445,21 @@ jobs:
 
           # Diagnostic inspection of published v1.0.22 vs v1.0.23 arm64-v8a APKs on PRs
           if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
+              prev_msgs = []
               with tempfile.TemporaryDirectory() as pd:
                   for tag in ("v1.0.22", "v1.0.23"):
-                      subprocess.run(["gh", "release", "download", tag, "-p", "*arm64-v8a*", "-D", pd, "--clobber"], check=True)
-                      p = next(pathlib.Path(pd).glob(f"*{tag}*arm64-v8a*.apk"))
-                      d = inspect_apk(str(p), enforce=False)
-                      print(f"::notice::{tag} arm64: ok={d['ok']} v1={d['v1']} v2={d['v2']} v3={d['v3']} za16={d['zipalign16']} cert={d['cert']} mis={d['misaligned']} {d['pkg']} {d['sdk']}")
+                      try:
+                          subprocess.run(["gh", "release", "download", tag, "-p", "*arm64-v8a*", "-D", pd, "--clobber"], check=True)
+                          p = next(pathlib.Path(pd).glob(f"*{tag}*arm64-v8a*.apk"))
+                          prev_msgs.append(fmt(f"{tag}-arm64", inspect_apk(str(p))))
+                      except Exception as exc:
+                          prev_msgs.append(f"{tag}-arm64: ERR={exc!r}")
+              print("::notice::" + " || ".join(prev_msgs))
+
+          if failures:
+              for f in failures[:5]:
+                  print(f"::error::{f}")
+              raise SystemExit(1)
           PY
 
       - name: Upload APK artifacts
