@@ -1,6 +1,8 @@
 package dev.anilbeesetti.nextplayer.feature.player
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -11,8 +13,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.ui.R
+import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 import dev.anilbeesetti.nextplayer.feature.player.buttons.PlayerButton
+import dev.anilbeesetti.nextplayer.feature.player.buttons.rememberEffectiveControlsStyle
 
 @Composable
 fun PlayerLockedControls(
@@ -20,15 +25,25 @@ fun PlayerLockedControls(
     modifier: Modifier = Modifier,
     unlockButtonModifier: Modifier = Modifier,
 ) {
+    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
     Column(
         modifier = modifier
             .fillMaxSize()
             .safeDrawingPadding()
-            .padding(top = 24.dp),
+            .padding(
+                top = 24.dp,
+                start = if (isExpressive) 16.dp else 0.dp,
+            ),
     ) {
         PlayerButton(
-            modifier = unlockButtonModifier,
+            modifier = unlockButtonModifier.thenIf(condition = isExpressive) {
+                defaultMinSize(
+                    minWidth = 48.dp,
+                    minHeight = 48.dp,
+                )
+            },
             containerColor = Color.Black.copy(alpha = 0.5f),
+            contentPadding = PaddingValues(if (isExpressive) 12.dp else 8.dp),
             onClick = onUnlockControls,
         ) {
             Icon(

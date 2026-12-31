@@ -531,7 +531,7 @@ private fun TopPlayerPreviewBar(
                         modifier = Modifier.horizontalScroll(state = scrollState),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(
-                            space = if (isExpressive) 2.dp else 6.dp,
+                            space = if (isExpressive) 3.dp else 6.dp,
                         ),
                     ) {
                         buttons.forEachIndexed { index, button ->
@@ -576,7 +576,7 @@ private fun MiddlePlayerPreviewBar(
 ) {
     val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
     val spacing = when {
-        isExpressive -> 3.dp
+        isExpressive -> 10.dp
         buttons.size <= 3 -> 28.dp
         buttons.size <= 5 -> 16.dp
         else -> 10.dp
@@ -664,10 +664,10 @@ private fun BottomPlayerPreviewBar(
     onAction: (PlayerLayoutUiEvent) -> Unit,
 ) {
     val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
-    val rowSpacing = if (isExpressive) 2.dp else 6.dp
+    val rowSpacing = if (isExpressive) 3.dp else 6.dp
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(space = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(space = if (isExpressive) 6.dp else 4.dp),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val maxSeekbarTopEndWidth = maxWidth * 0.62f
@@ -1170,14 +1170,18 @@ private fun previewExpressiveShape(
     if (controlsStyle != PlayerControlsStyle.MATERIAL_3_EXPRESSIVE) {
         return CircleShape
     }
-    if (region == PlayerLayoutRegion.MIDDLE && button == PlayerControlButton.PLAY_PAUSE) {
-        return RoundedCornerShape(size = 16.dp)
+    if (region == PlayerLayoutRegion.MIDDLE) {
+        return if (button == PlayerControlButton.PLAY_PAUSE) {
+            RoundedCornerShape(size = 18.dp)
+        } else {
+            CircleShape
+        }
     }
     if (count <= 1) {
         return CircleShape
     }
     val outer = 50.dp
-    val inner = 8.dp
+    val inner = 10.dp
     return when (index) {
         0 -> RoundedCornerShape(
             topStart = outer,
@@ -1277,10 +1281,11 @@ private fun EditableCirclePlayerButton(
         region == PlayerLayoutRegion.MIDDLE -> 48.dp
         else -> 40.dp
     }
-    val buttonWidth = if (isHeroPlayPause) 70.dp else buttonHeight
+    val buttonWidth = if (isHeroPlayPause) 76.dp else buttonHeight
     val iconSize = when {
+        isHeroPlayPause -> 32.dp
         region == PlayerLayoutRegion.MIDDLE && button == PlayerControlButton.PLAY_PAUSE -> 38.dp
-        region == PlayerLayoutRegion.MIDDLE -> 26.dp
+        region == PlayerLayoutRegion.MIDDLE -> 24.dp
         else -> 20.dp
     }
     val tonalColors = IconButtonDefaults.filledTonalIconButtonColors()
@@ -1349,6 +1354,16 @@ private fun EditableCirclePlayerButton(
                 isSelected -> BorderStroke(
                     width = 2.dp,
                     color = MaterialTheme.colorScheme.primary,
+                )
+
+                isHeroPlayPause -> BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.48f),
+                )
+
+                isExpressive -> BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
                 )
 
                 controlsStyle != PlayerControlsStyle.NORMAL -> null
@@ -1546,7 +1561,7 @@ private fun PreviewSeekbarTrack(controlsStyle: PlayerControlsStyle) {
                         path = path,
                         color = primaryColor,
                         style = Stroke(
-                            width = 4.dp.toPx(),
+                            width = 5.dp.toPx(),
                             cap = StrokeCap.Round,
                             join = StrokeJoin.Round,
                         ),
@@ -1562,7 +1577,7 @@ private fun PreviewSeekbarTrack(controlsStyle: PlayerControlsStyle) {
                 Box(
                     modifier = Modifier
                         .weight(weight = 0.75f)
-                        .height(height = 6.dp)
+                        .height(height = 5.dp)
                         .clip(shape = CircleShape)
                         .background(color = primaryColor.copy(alpha = 0.34f)),
                 )

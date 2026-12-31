@@ -37,7 +37,7 @@ fun PlaybackSpeedButton(player: Player?, onClick: () -> Unit, modifier: Modifier
         containerColor = PlayerButtonBlackAlpha,
         contentPadding = if (isExpressive) {
             PaddingValues(
-                horizontal = 8.dp,
+                horizontal = 10.dp,
                 vertical = 6.dp,
             )
         } else {
@@ -53,6 +53,7 @@ fun PlaybackSpeedButton(player: Player?, onClick: () -> Unit, modifier: Modifier
                 style = MaterialTheme.typography.labelLarge.copy(
                     color = LocalContentColor.current,
                     textAlign = TextAlign.Center,
+                    fontFeatureSettings = if (isExpressive) "tnum" else null,
                 ),
                 maxLines = 1,
                 autoSize = TextAutoSize.StepBased(

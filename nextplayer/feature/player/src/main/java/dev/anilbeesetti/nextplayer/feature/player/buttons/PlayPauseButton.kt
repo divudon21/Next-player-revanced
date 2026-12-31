@@ -34,7 +34,7 @@ fun PlayPauseButton(modifier: Modifier = Modifier, player: Player?, compact: Boo
     PlayerButton(
         modifier = modifier.thenIf(condition = !compact) {
             if (isExpressive) {
-                height(height = 64.dp).defaultMinSize(minWidth = 76.dp)
+                height(height = 64.dp).defaultMinSize(minWidth = 84.dp)
             } else {
                 size(64.dp)
             }
@@ -50,7 +50,7 @@ fun PlayPauseButton(modifier: Modifier = Modifier, player: Player?, compact: Boo
             modifier = Modifier.size(
                 size = when {
                     compact -> 24.dp
-                    isExpressive -> 40.dp
+                    isExpressive -> 34.dp
                     else -> 48.dp
                 },
             ),

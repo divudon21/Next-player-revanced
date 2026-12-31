@@ -115,15 +115,15 @@ fun ControlsMiddleView(
         ) {
             rows.forEach { rowButtons ->
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(state = rememberScrollState()),
+                    modifier = Modifier.horizontalScroll(state = rememberScrollState()),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ExpressiveButtonGroup(
                         items = rowButtons,
-                        expandedRatio = 0.22f,
+                        connected = false,
+                        expandedRatio = 0.1f,
+                        horizontalSpacing = if (rowButtons.size <= 3) 14.dp else 10.dp,
                     ) { button, itemModifier ->
                         PlayerControlButtonItem(
                             button = button,

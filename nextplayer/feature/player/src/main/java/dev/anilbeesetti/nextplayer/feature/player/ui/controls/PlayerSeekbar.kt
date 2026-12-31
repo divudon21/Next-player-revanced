@@ -219,7 +219,7 @@ private fun Material3ExpressiveSlider(
         onValueChange = onValueChange,
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interactionSource,
-        modifier = modifier.height(height = 30.dp),
+        modifier = modifier.height(height = 36.dp),
         track = { sliderState ->
             Canvas(
                 modifier = Modifier
@@ -239,7 +239,7 @@ private fun Material3ExpressiveSlider(
                     maximumValue = 1f,
                 )
                 val playedPixels = size.width * playedFraction
-                val gapHalf = 12.dp.toPx() / 2f
+                val gapHalf = (thumbWidth.toPx() + 8.dp.toPx()) / 2f
                 val leftEnd = (playedPixels - gapHalf).coerceIn(
                     minimumValue = 0f,
                     maximumValue = size.width,
@@ -249,7 +249,7 @@ private fun Material3ExpressiveSlider(
                     maximumValue = size.width,
                 )
 
-                val trackHeightPx = 6.dp.toPx()
+                val trackHeightPx = 5.dp.toPx()
                 val centerY = size.height / 2f
                 val trackTop = centerY - trackHeightPx / 2f
                 val endCornerRadius = trackHeightPx / 2f
@@ -257,15 +257,25 @@ private fun Material3ExpressiveSlider(
 
                 // Inactive remaining track
                 if (rightStart < size.width) {
+                    val remainingSize = Size(
+                        width = size.width - rightStart,
+                        height = trackHeightPx,
+                    )
+                    val remainingOffset = Offset(
+                        x = rightStart,
+                        y = trackTop,
+                    )
                     drawRoundedRect(
-                        offset = Offset(
-                            x = rightStart,
-                            y = trackTop,
-                        ),
-                        size = Size(
-                            width = size.width - rightStart,
-                            height = trackHeightPx,
-                        ),
+                        offset = remainingOffset,
+                        size = remainingSize,
+                        color = Color.Black.copy(alpha = 0.24f),
+                        startCornerRadius = insideCornerRadius,
+                        endCornerRadius = endCornerRadius,
+                        path = trackPath,
+                    )
+                    drawRoundedRect(
+                        offset = remainingOffset,
+                        size = remainingSize,
                         color = primaryColor.copy(alpha = 0.34f),
                         startCornerRadius = insideCornerRadius,
                         endCornerRadius = endCornerRadius,
@@ -303,10 +313,10 @@ private fun Material3ExpressiveSlider(
                         )
                     } else {
                         val wavelengthPx = 28.dp.toPx()
-                        val stepPx = 3.dp.toPx()
+                        val stepPx = 2.dp.toPx()
                         val taperPx = 8.dp.toPx()
                         val frequency = TWO_PI / wavelengthPx
-                        val strokeWidthPx = 4.5.dp.toPx()
+                        val strokeWidthPx = trackHeightPx
                         val halfStroke = strokeWidthPx / 2f
                         val startX = halfStroke.coerceAtMost(maximumValue = leftEnd)
                         val endX = (leftEnd - halfStroke).coerceAtLeast(minimumValue = startX)
@@ -314,12 +324,20 @@ private fun Material3ExpressiveSlider(
                         var x = startX
                         var started = false
                         while (x <= endX) {
+                            val startTaper = ((x - startX) / taperPx).coerceIn(
+                                minimumValue = 0f,
+                                maximumValue = 1f,
+                            )
                             val endTaper = ((endX - x) / taperPx).coerceIn(
                                 minimumValue = 0f,
                                 maximumValue = 1f,
                             )
                             val y =
-                                centerY + sin(x * frequency - wavePhase) * effectiveAmpPx * endTaper
+                                centerY +
+                                    sin(x * frequency - wavePhase) *
+                                    effectiveAmpPx *
+                                    startTaper *
+                                    endTaper
                             if (!started) {
                                 wavePath.moveTo(
                                     x,

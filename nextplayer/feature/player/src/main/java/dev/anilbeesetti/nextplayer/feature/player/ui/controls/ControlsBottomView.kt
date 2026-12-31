@@ -4,6 +4,7 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,9 +30,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -161,8 +165,22 @@ fun ControlsBottomView(
                 visibleBottomButtons
             }
         }
+        val bottomScrimBrush = remember {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.Black.copy(alpha = 0.24f),
+                    Color.Black.copy(alpha = 0.56f),
+                ),
+            )
+        }
         Column(
             modifier = Modifier
+                .thenIf(condition = isExpressive) {
+                    drawBehind {
+                        drawRect(brush = bottomScrimBrush)
+                    }
+                }
                 .padding(systemBarsPadding.copy(top = 0.dp))
                 .padding(horizontal = 16.dp)
                 .padding(top = 16.dp)
@@ -170,7 +188,7 @@ fun ControlsBottomView(
                     bottom =
                         16.dp.takeIf { systemBarsPadding.calculateBottomPadding() == 0.dp } ?: 0.dp,
                 ),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isExpressive) 6.dp else 4.dp),
         ) {
             Row(
                 modifier = Modifier
@@ -190,10 +208,17 @@ fun ControlsBottomView(
                         ),
                         onClick = onToggleTimeDisplay,
                         containerColor = PlayerButtonBlackAlpha,
-                        contentPadding = PaddingValues(
-                            horizontal = 8.dp,
-                            vertical = if (isExpressive) 3.dp else 1.dp,
-                        ),
+                        contentPadding = if (isExpressive) {
+                            PaddingValues(
+                                horizontal = 12.dp,
+                                vertical = 6.dp,
+                            )
+                        } else {
+                            PaddingValues(
+                                horizontal = 8.dp,
+                                vertical = 1.dp,
+                            )
+                        },
                     ) {
                         val timeTextPositionMs by remember(progressState) {
                             derivedStateOf {
@@ -219,7 +244,9 @@ fun ControlsBottomView(
                                 append(" / ")
                                 append(getStringForTime(progressState.durationMs))
                             },
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFeatureSettings = if (isExpressive) "tnum" else null,
+                            ),
                         )
                     }
 
@@ -231,10 +258,17 @@ fun ControlsBottomView(
                             ),
                             onClick = onChaptersClick,
                             containerColor = PlayerButtonBlackAlpha,
-                            contentPadding = PaddingValues(
-                                vertical = if (isExpressive) 3.dp else 1.dp,
-                                horizontal = 8.dp,
-                            ).copy(end = 2.dp),
+                            contentPadding = if (isExpressive) {
+                                PaddingValues(
+                                    vertical = 6.dp,
+                                    horizontal = 12.dp,
+                                ).copy(end = 6.dp)
+                            } else {
+                                PaddingValues(
+                                    vertical = 1.dp,
+                                    horizontal = 8.dp,
+                                ).copy(end = 2.dp)
+                            },
                         ) {
                             Row(
                                 modifier = Modifier,
@@ -324,43 +358,46 @@ fun ControlsBottomView(
                 isPlaying = !playPauseState.showPlay,
             )
             if (bottomRowButtons.isNotEmpty()) {
-                if (isExpressive) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(state = rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(
-                            space = 0.dp,
-                            alignment = controlsAlignment,
-                        ),
-                    ) {
-                        ExpressiveButtonGroup(items = bottomRowButtons) { button, itemModifier ->
-                            PlayerControlButtonItem(
-                                button = button,
-                                region = PlayerLayoutRegion.BOTTOM,
-                                actions = actions,
-                                modifier = itemModifier,
-                            )
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = if (controlsAlignment == Alignment.End) {
+                        Alignment.CenterEnd
+                    } else {
+                        Alignment.CenterStart
+                    },
+                ) {
+                    if (isExpressive) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(state = rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ExpressiveButtonGroup(
+                                items = bottomRowButtons,
+                            ) { button, itemModifier ->
+                                PlayerControlButtonItem(
+                                    button = button,
+                                    region = PlayerLayoutRegion.BOTTOM,
+                                    actions = actions,
+                                    modifier = itemModifier,
+                                )
+                            }
                         }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(state = rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(
-                            8.dp,
-                            alignment = controlsAlignment,
-                        ),
-                    ) {
-                        bottomRowButtons.forEach { button ->
-                            PlayerControlButtonItem(
-                                button = button,
-                                region = PlayerLayoutRegion.BOTTOM,
-                                actions = actions,
-                            )
+                    } else {
+                        Row(
+                            modifier = Modifier.horizontalScroll(state = rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(
+                                8.dp,
+                                alignment = controlsAlignment,
+                            ),
+                        ) {
+                            bottomRowButtons.forEach { button ->
+                                PlayerControlButtonItem(
+                                    button = button,
+                                    region = PlayerLayoutRegion.BOTTOM,
+                                    actions = actions,
+                                )
+                            }
                         }
                     }
                 }

@@ -28,7 +28,7 @@ internal fun NextButton(modifier: Modifier = Modifier, player: Player?, compact:
     PlayerButton(
         modifier = modifier.thenIf(condition = !compact) {
             if (isExpressive) {
-                height(height = 56.dp).defaultMinSize(minWidth = 52.dp)
+                height(height = 52.dp).defaultMinSize(minWidth = 56.dp)
             } else {
                 size(48.dp)
             }
@@ -42,7 +42,13 @@ internal fun NextButton(modifier: Modifier = Modifier, player: Player?, compact:
         Icon(
             painter = painterResource(coreUiR.drawable.ic_skip_next),
             contentDescription = stringResource(coreUiR.string.player_controls_next),
-            modifier = Modifier.size(if (compact) 24.dp else 28.dp),
+            modifier = Modifier.size(
+                size = when {
+                    compact -> 24.dp
+                    isExpressive -> 26.dp
+                    else -> 28.dp
+                },
+            ),
         )
     }
 }

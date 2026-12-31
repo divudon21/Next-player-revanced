@@ -20,9 +20,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.LineBreak
@@ -80,6 +82,17 @@ fun ControlsTopView(
     ) {
         buttons.filter { it != PlayerControlButton.PIP || isPipSupported }
     }
+    val isExpressive =
+        rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val topScrimBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.Black.copy(alpha = 0.48f),
+                Color.Black.copy(alpha = 0.18f),
+                Color.Transparent,
+            ),
+        )
+    }
     val actions = PlayerControlActions(
         player = player,
         videoDecoderMode = videoDecoderMode,
@@ -100,6 +113,11 @@ fun ControlsTopView(
     )
     Row(
         modifier = modifier
+            .thenIf(condition = isExpressive) {
+                drawBehind {
+                    drawRect(brush = topScrimBrush)
+                }
+            }
             .padding(systemBarsPadding.copy(bottom = 0.dp))
             .padding(horizontal = 16.dp)
             .padding(bottom = 16.dp)
@@ -130,8 +148,6 @@ fun ControlsTopView(
         )
 
         if (visibleButtons.isNotEmpty()) {
-            val isExpressive =
-                rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
             val firstButton = visibleButtons.first()
             if (isExpressive) {
                 Row(
