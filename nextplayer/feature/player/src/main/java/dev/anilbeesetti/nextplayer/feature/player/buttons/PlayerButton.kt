@@ -2,6 +2,7 @@ package dev.anilbeesetti.nextplayer.feature.player.buttons
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -121,20 +122,29 @@ fun PlayerButton(
 
     val resolvedContainerColor: Color
     val resolvedContentColor: Color
+    val resolvedBorderColor: Color
     if (isExpressive) {
         val colorScheme = MaterialTheme.colorScheme
         val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
         val targetContainer = when {
-            !enabled -> colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            !enabled -> colorScheme.secondaryContainer.copy(alpha = 0.38f)
             isHero && isActive -> colorScheme.primary
-            isHero || isActive -> colorScheme.primaryContainer
+            isHero -> colorScheme.primaryContainer
+            isActive -> colorScheme.primary
             else -> colorScheme.secondaryContainer.copy(alpha = 0.92f)
         }
         val targetContent = when {
-            !enabled -> colorScheme.onSurface.copy(alpha = 0.38f)
+            !enabled -> colorScheme.onSecondaryContainer.copy(alpha = 0.38f)
             isHero && isActive -> colorScheme.onPrimary
-            isHero || isActive -> colorScheme.onPrimaryContainer
+            isHero -> colorScheme.onPrimaryContainer
+            isActive -> colorScheme.onPrimary
             else -> colorScheme.onSecondaryContainer
+        }
+        val targetBorder = when {
+            !enabled -> colorScheme.outlineVariant.copy(alpha = 0.16f)
+            isHero && !isActive -> colorScheme.primary.copy(alpha = 0.48f)
+            isActive -> Color.Transparent
+            else -> colorScheme.outlineVariant.copy(alpha = 0.28f)
         }
         val animatedContainer by animateColorAsState(
             targetValue = targetContainer,
@@ -146,8 +156,14 @@ fun PlayerButton(
             animationSpec = effectsSpec,
             label = "expressiveContentColor",
         )
+        val animatedBorder by animateColorAsState(
+            targetValue = targetBorder,
+            animationSpec = effectsSpec,
+            label = "expressiveBorderColor",
+        )
         resolvedContainerColor = animatedContainer
         resolvedContentColor = animatedContent
+        resolvedBorderColor = animatedBorder
     } else {
         val colors = when (controlsStyle) {
             PlayerControlsStyle.MATERIAL_YOU -> IconButtonDefaults.filledTonalIconButtonColors()
@@ -165,6 +181,7 @@ fun PlayerButton(
             colors.disabledContainerColor
         }
         resolvedContentColor = if (enabled) colors.contentColor else colors.disabledContentColor
+        resolvedBorderColor = Color.Transparent
     }
 
     val contentColor = if (liquidGlass && glassShape != null) {
@@ -187,7 +204,7 @@ fun PlayerButton(
             modifier = modifier
                 .thenIf(condition = isExpressive && expressiveItem != null && !isHero) {
                     defaultMinSize(
-                        minWidth = 42.dp,
+                        minWidth = 44.dp,
                         minHeight = 40.dp,
                     )
                 }
@@ -198,6 +215,13 @@ fun PlayerButton(
                         Modifier
                             .clip(shape = buttonShape)
                             .background(color = resolvedContainerColor)
+                            .thenIf(condition = isExpressive && resolvedBorderColor.alpha > 0f) {
+                                border(
+                                    width = 1.dp,
+                                    color = resolvedBorderColor,
+                                    shape = buttonShape,
+                                )
+                            }
                     },
                 )
                 .clickable(

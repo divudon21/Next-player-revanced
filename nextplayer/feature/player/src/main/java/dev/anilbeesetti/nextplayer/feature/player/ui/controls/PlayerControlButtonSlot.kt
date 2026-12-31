@@ -1,6 +1,7 @@
 package dev.anilbeesetti.nextplayer.feature.player.ui.controls
 
 import androidx.annotation.OptIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -11,9 +12,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import dev.anilbeesetti.nextplayer.core.model.PlayerControlButton
+import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.model.PlayerLayoutRegion
 import dev.anilbeesetti.nextplayer.core.model.VideoContentScale
 import dev.anilbeesetti.nextplayer.core.ui.R
@@ -26,6 +29,7 @@ import dev.anilbeesetti.nextplayer.feature.player.buttons.PlayerButton
 import dev.anilbeesetti.nextplayer.feature.player.buttons.PreviousButton
 import dev.anilbeesetti.nextplayer.feature.player.buttons.RotateButton
 import dev.anilbeesetti.nextplayer.feature.player.buttons.ShuffleButton
+import dev.anilbeesetti.nextplayer.feature.player.buttons.rememberEffectiveControlsStyle
 import dev.anilbeesetti.nextplayer.feature.player.extensions.drawableRes
 import dev.anilbeesetti.nextplayer.feature.player.model.DecoderMode
 import dev.anilbeesetti.nextplayer.feature.player.model.labelRes
@@ -59,12 +63,21 @@ fun PlayerControlButtonItem(
     modifier: Modifier = Modifier,
 ) {
     val compactTransport = region != PlayerLayoutRegion.MIDDLE
+    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
     when (button) {
         PlayerControlButton.DECODER -> {
             val decoderDescription = stringResource(R.string.select_decoders)
             PlayerButton(
                 modifier = modifier.semantics { contentDescription = decoderDescription },
                 onClick = actions.onDecoderClick,
+                contentPadding = if (isExpressive) {
+                    PaddingValues(
+                        horizontal = 12.dp,
+                        vertical = 8.dp,
+                    )
+                } else {
+                    PaddingValues(8.dp)
+                },
             ) {
                 Text(
                     text = stringResource(

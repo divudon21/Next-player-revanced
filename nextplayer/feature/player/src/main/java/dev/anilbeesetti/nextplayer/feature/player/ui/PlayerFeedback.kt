@@ -3,6 +3,7 @@ package dev.anilbeesetti.nextplayer.feature.player.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -37,6 +38,7 @@ import dev.anilbeesetti.nextplayer.core.model.PlayerControlsStyle
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import dev.anilbeesetti.nextplayer.core.ui.R as coreUiR
 import dev.anilbeesetti.nextplayer.core.ui.extensions.copy
+import dev.anilbeesetti.nextplayer.feature.player.buttons.rememberEffectiveControlsStyle
 import dev.anilbeesetti.nextplayer.feature.player.extensions.formatted
 import dev.anilbeesetti.nextplayer.feature.player.state.TapGestureState
 import dev.anilbeesetti.nextplayer.feature.player.state.VerticalGesture
@@ -119,6 +121,7 @@ internal fun BoxScope.DpadSeekIndicator(visible: Boolean, offsetMs: Long, positi
 
 @Composable
 internal fun BoxScope.PlayerGestureIndicators(tapGestureState: TapGestureState) {
+    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
     DoubleTapIndicator(tapGestureState = tapGestureState)
 
     AnimatedVisibility(
@@ -129,7 +132,27 @@ internal fun BoxScope.PlayerGestureIndicators(tapGestureState: TapGestureState) 
         enter = fadeIn(),
         exit = fadeOut(),
     ) {
-        Surface(shape = CircleShape) {
+        Surface(
+            shape = CircleShape,
+            color = if (isExpressive) {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f)
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+            contentColor = if (isExpressive) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            border = if (isExpressive) {
+                BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                )
+            } else {
+                null
+            },
+        ) {
             Row(
                 modifier = Modifier.padding(
                     horizontal = 16.dp,

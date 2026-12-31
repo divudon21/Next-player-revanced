@@ -5,7 +5,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -56,8 +55,9 @@ internal fun rememberEffectiveControlsStyle(): PlayerControlsStyle {
 internal fun <T> ExpressiveButtonGroup(
     items: List<T>,
     modifier: Modifier = Modifier,
-    expandedRatio: Float = 0.2f,
-    horizontalSpacing: Dp = ButtonGroupDefaults.ConnectedSpaceBetween,
+    connected: Boolean = true,
+    expandedRatio: Float = 0.12f,
+    horizontalSpacing: Dp = 3.dp,
     itemContent: @Composable (item: T, itemModifier: Modifier) -> Unit,
 ) {
     if (items.isEmpty()) return
@@ -86,9 +86,10 @@ internal fun <T> ExpressiveButtonGroup(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEachIndexed { index, item ->
-            val position = when (index) {
-                0 -> ExpressiveGroupPosition.LEADING
-                items.lastIndex -> ExpressiveGroupPosition.TRAILING
+            val position = when {
+                !connected -> ExpressiveGroupPosition.STANDALONE
+                index == 0 -> ExpressiveGroupPosition.LEADING
+                index == items.lastIndex -> ExpressiveGroupPosition.TRAILING
                 else -> ExpressiveGroupPosition.MIDDLE
             }
             customItem(
@@ -133,8 +134,9 @@ internal fun rememberExpressiveButtonShape(
     when (position) {
         ExpressiveGroupPosition.STANDALONE -> {
             val radius = when {
+                isPressed && isHero -> 14.dp
                 isPressed -> 12.dp
-                isHero && isActive -> 18.dp
+                isHero && isActive -> 20.dp
                 isHero -> outerCorner
                 isActive -> 16.dp
                 else -> outerCorner
@@ -147,9 +149,9 @@ internal fun rememberExpressiveButtonShape(
 
         ExpressiveGroupPosition.LEADING -> {
             val inner = when {
-                isPressed -> 4.dp
+                isPressed -> 5.dp
                 isActive -> outerCorner
-                else -> 8.dp
+                else -> 10.dp
             }
             val outer = if (isPressed && isHero) 24.dp else outerCorner
             targetTopStart = outer
@@ -160,9 +162,9 @@ internal fun rememberExpressiveButtonShape(
 
         ExpressiveGroupPosition.MIDDLE -> {
             val radius = when {
-                isPressed && isHero -> 10.dp
-                isPressed -> 4.dp
-                isHero && isActive -> 18.dp
+                isPressed && isHero -> 12.dp
+                isPressed -> 5.dp
+                isHero && isActive -> 20.dp
                 isHero -> outerCorner
                 isActive -> outerCorner
                 else -> 10.dp
@@ -175,9 +177,9 @@ internal fun rememberExpressiveButtonShape(
 
         ExpressiveGroupPosition.TRAILING -> {
             val inner = when {
-                isPressed -> 4.dp
+                isPressed -> 5.dp
                 isActive -> outerCorner
-                else -> 8.dp
+                else -> 10.dp
             }
             val outer = if (isPressed && isHero) 24.dp else outerCorner
             targetTopStart = inner
