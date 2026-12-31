@@ -247,16 +247,25 @@ class PlayerPreferencesViewModel(
                     PlayerControlsStyle.NORMAL -> it.copy(
                         useMaterialYouControls = false,
                         useMaterial3ExpressiveControls = false,
+                        useCinemaControls = false,
                     )
 
                     PlayerControlsStyle.MATERIAL_YOU -> it.copy(
                         useMaterialYouControls = true,
                         useMaterial3ExpressiveControls = false,
+                        useCinemaControls = false,
                     )
 
                     PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> it.copy(
                         useMaterialYouControls = false,
                         useMaterial3ExpressiveControls = true,
+                        useCinemaControls = false,
+                    )
+
+                    PlayerControlsStyle.CINEMA -> it.copy(
+                        useMaterialYouControls = false,
+                        useMaterial3ExpressiveControls = false,
+                        useCinemaControls = true,
                     )
                 }
             }

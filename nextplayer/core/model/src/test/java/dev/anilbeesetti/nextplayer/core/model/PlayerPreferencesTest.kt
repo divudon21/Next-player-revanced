@@ -93,6 +93,7 @@ class PlayerPreferencesTest {
 
         assertFalse(preferences.useMaterialYouControls)
         assertFalse(preferences.useMaterial3ExpressiveControls)
+        assertFalse(preferences.useCinemaControls)
         assertEquals(
             PlayerControlsStyle.NORMAL,
             preferences.controlsStyle,
@@ -100,12 +101,21 @@ class PlayerPreferencesTest {
     }
 
     @Test
-    fun `controlsStyle prioritizes material you over expressive and falls back to normal`() {
+    fun `controlsStyle prioritizes material you over expressive and cinema`() {
         assertEquals(
             PlayerControlsStyle.NORMAL,
             PlayerPreferences(
                 useMaterialYouControls = false,
                 useMaterial3ExpressiveControls = false,
+                useCinemaControls = false,
+            ).controlsStyle,
+        )
+        assertEquals(
+            PlayerControlsStyle.CINEMA,
+            PlayerPreferences(
+                useMaterialYouControls = false,
+                useMaterial3ExpressiveControls = false,
+                useCinemaControls = true,
             ).controlsStyle,
         )
         assertEquals(
@@ -113,6 +123,7 @@ class PlayerPreferencesTest {
             PlayerPreferences(
                 useMaterialYouControls = false,
                 useMaterial3ExpressiveControls = true,
+                useCinemaControls = true,
             ).controlsStyle,
         )
         assertEquals(
@@ -120,6 +131,7 @@ class PlayerPreferencesTest {
             PlayerPreferences(
                 useMaterialYouControls = true,
                 useMaterial3ExpressiveControls = true,
+                useCinemaControls = true,
             ).controlsStyle,
         )
     }
@@ -140,6 +152,27 @@ class PlayerPreferencesTest {
         )
         assertEquals(
             PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
+            restored.controlsStyle,
+        )
+    }
+
+    @Test
+    fun `cinema preference survives serialization`() {
+        val preferences = PlayerPreferences(
+            useMaterialYouControls = false,
+            useMaterial3ExpressiveControls = false,
+            useCinemaControls = true,
+        )
+        val restored = Json.decodeFromString<PlayerPreferences>(
+            Json.encodeToString(value = preferences),
+        )
+
+        assertEquals(
+            preferences,
+            restored,
+        )
+        assertEquals(
+            PlayerControlsStyle.CINEMA,
             restored.controlsStyle,
         )
     }

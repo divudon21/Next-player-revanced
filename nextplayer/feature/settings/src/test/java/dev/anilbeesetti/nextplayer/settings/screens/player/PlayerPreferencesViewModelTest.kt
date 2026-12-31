@@ -248,8 +248,23 @@ class PlayerPreferencesViewModelTest {
         advanceUntilIdle()
         assertTrue(repository.playerPreferences.value.useMaterial3ExpressiveControls)
         assertFalse(repository.playerPreferences.value.useMaterialYouControls)
+        assertFalse(repository.playerPreferences.value.useCinemaControls)
         assertEquals(
             PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
+            viewModel.state.value.preferences.controlsStyle,
+        )
+
+        viewModel.onAction(
+            action = PlayerPreferencesUiEvent.UpdateControlsStyle(
+                value = PlayerControlsStyle.CINEMA,
+            ),
+        )
+        advanceUntilIdle()
+        assertTrue(repository.playerPreferences.value.useCinemaControls)
+        assertFalse(repository.playerPreferences.value.useMaterialYouControls)
+        assertFalse(repository.playerPreferences.value.useMaterial3ExpressiveControls)
+        assertEquals(
+            PlayerControlsStyle.CINEMA,
             viewModel.state.value.preferences.controlsStyle,
         )
 
@@ -261,6 +276,7 @@ class PlayerPreferencesViewModelTest {
         advanceUntilIdle()
         assertTrue(repository.playerPreferences.value.useMaterialYouControls)
         assertFalse(repository.playerPreferences.value.useMaterial3ExpressiveControls)
+        assertFalse(repository.playerPreferences.value.useCinemaControls)
         assertEquals(
             PlayerControlsStyle.MATERIAL_YOU,
             viewModel.state.value.preferences.controlsStyle,
@@ -274,6 +290,7 @@ class PlayerPreferencesViewModelTest {
         advanceUntilIdle()
         assertFalse(repository.playerPreferences.value.useMaterialYouControls)
         assertFalse(repository.playerPreferences.value.useMaterial3ExpressiveControls)
+        assertFalse(repository.playerPreferences.value.useCinemaControls)
         assertEquals(
             PlayerControlsStyle.NORMAL,
             viewModel.state.value.preferences.controlsStyle,

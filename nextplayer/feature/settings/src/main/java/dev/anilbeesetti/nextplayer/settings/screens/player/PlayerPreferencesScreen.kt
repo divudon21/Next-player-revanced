@@ -1244,6 +1244,7 @@ private fun PlayerControlsStyle.optionTitle(): String = stringResource(
         PlayerControlsStyle.NORMAL -> R.string.default_name
         PlayerControlsStyle.MATERIAL_YOU -> R.string.material_you_controls
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> R.string.material_3_expressive_controls
+        PlayerControlsStyle.CINEMA -> R.string.cinema_controls
     },
 )
 
@@ -1256,6 +1257,8 @@ private fun PlayerControlsStyle.optionDescription(): String = stringResource(
 
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE ->
             R.string.material_3_expressive_controls_description
+
+        PlayerControlsStyle.CINEMA -> R.string.cinema_controls_description
     },
 )
 

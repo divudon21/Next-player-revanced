@@ -25,25 +25,27 @@ fun PlayerLockedControls(
     modifier: Modifier = Modifier,
     unlockButtonModifier: Modifier = Modifier,
 ) {
-    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val controlsStyle = rememberEffectiveControlsStyle()
+    val useLargerTarget = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE ||
+        controlsStyle == PlayerControlsStyle.CINEMA
     Column(
         modifier = modifier
             .fillMaxSize()
             .safeDrawingPadding()
             .padding(
                 top = 24.dp,
-                start = if (isExpressive) 16.dp else 0.dp,
+                start = if (useLargerTarget) 16.dp else 0.dp,
             ),
     ) {
         PlayerButton(
-            modifier = unlockButtonModifier.thenIf(condition = isExpressive) {
+            modifier = unlockButtonModifier.thenIf(condition = useLargerTarget) {
                 defaultMinSize(
                     minWidth = 48.dp,
                     minHeight = 48.dp,
                 )
             },
             containerColor = Color.Black.copy(alpha = 0.5f),
-            contentPadding = PaddingValues(if (isExpressive) 12.dp else 8.dp),
+            contentPadding = PaddingValues(if (useLargerTarget) 12.dp else 8.dp),
             onClick = onUnlockControls,
         ) {
             Icon(

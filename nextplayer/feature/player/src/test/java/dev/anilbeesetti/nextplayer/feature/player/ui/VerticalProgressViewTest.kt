@@ -123,4 +123,40 @@ class VerticalProgressViewTest {
             expressive[trackOuterX, lowerFillY],
         )
     }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Test
+    fun cinemaControlsStyleRendersObsidianContainerAndSlimWhitePrecisionRail() {
+        composeRule.setContent {
+            MaterialTheme(
+                colorScheme = darkColorScheme(primary = Color.Cyan),
+                motionScheme = MotionScheme.expressive(),
+            ) {
+                Box {
+                    VerticalProgressView(
+                        modifier = Modifier.height(200.dp),
+                        controlsStyle = PlayerControlsStyle.CINEMA,
+                        value = 50,
+                        icon = painterResource(R.drawable.ic_volume),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = composeRule.density
+        val trackCenterX = with(density) { 24.dp.roundToPx() }
+        val trackOuterX = with(density) { 16.dp.roundToPx() }
+        val lowerFillY = with(density) { 140.dp.roundToPx() }
+
+        val cinema = composeRule.onRoot().captureToImage().toPixelMap()
+        assertEquals(
+            Color.White,
+            cinema[trackCenterX, lowerFillY],
+        )
+        assertNotEquals(
+            Color.White,
+            cinema[trackOuterX, lowerFillY],
+        )
+    }
 }

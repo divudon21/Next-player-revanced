@@ -173,6 +173,52 @@ class ControlsMiddleViewTest {
         }
     }
 
+    @Test
+    fun cinemaStylePreservesDpadFocusAndButtonActivation() {
+        val groupFocusRequester = FocusRequester()
+        val player = composeRule.runOnIdle { TestPlayer() }
+        try {
+            showControls(
+                player = player,
+                groupFocusRequester = groupFocusRequester,
+                controlsStyle = PlayerControlsStyle.CINEMA,
+            )
+            val playPause = composeRule.onNodeWithContentDescription(
+                composeRule.activity.getString(R.string.play_pause),
+            )
+            val next = composeRule.onNodeWithContentDescription(
+                composeRule.activity.getString(R.string.player_controls_next),
+            )
+            val previous = composeRule.onNodeWithContentDescription(
+                composeRule.activity.getString(R.string.player_controls_previous),
+            )
+
+            composeRule.runOnIdle { groupFocusRequester.requestFocus() }
+            playPause.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+            composeRule.runOnIdle { assertTrue(player.playWhenReady) }
+
+            playPause.performKeyInput { pressKey(Key.DirectionRight) }
+            next.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+            composeRule.runOnIdle {
+                assertEquals(
+                    2,
+                    player.currentMediaItemIndex,
+                )
+            }
+
+            playPause.requestFocus().performKeyInput { pressKey(Key.DirectionLeft) }
+            previous.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+            composeRule.runOnIdle {
+                assertEquals(
+                    1,
+                    player.currentMediaItemIndex,
+                )
+            }
+        } finally {
+            composeRule.runOnIdle { player.release() }
+        }
+    }
+
     private fun showControls(
         player: Player,
         groupFocusRequester: FocusRequester,

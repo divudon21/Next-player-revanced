@@ -274,4 +274,67 @@ class PlayerSeekbarTest {
             }
         }
     }
+
+    @Test
+    fun cinemaStyleTicksAcrossChaptersAndCompletesSeek() {
+        val ticks = mutableListOf<HapticFeedbackType>()
+        val haptics = object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                ticks += hapticFeedbackType
+            }
+        }
+        var position by mutableFloatStateOf(value = 100f)
+        var seekFinishedCount = 0
+        val chapters = listOf(
+            0L,
+            400L,
+            700L,
+        ).map { Chapter.Builder().setStartTimeMs(it).build() }
+
+        composeRule.setContent {
+            NextPlayerTheme {
+                CompositionLocalProvider(
+                    LocalHapticFeedback provides haptics,
+                    LocalPlayerControlsStyle provides PlayerControlsStyle.CINEMA,
+                ) {
+                    PlayerSeekbar(
+                        position = position,
+                        duration = 1_000f,
+                        chapters = chapters,
+                        onSeek = { position = it },
+                        onSeekFinished = { seekFinishedCount++ },
+                    )
+                }
+            }
+        }
+
+        val slider = composeRule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        slider.performTouchInput {
+            down(
+                position = Offset(
+                    x = width * 0.1f,
+                    y = centerY,
+                ),
+            )
+            moveTo(
+                position = Offset(
+                    x = width * 0.55f,
+                    y = centerY,
+                ),
+            )
+            up()
+        }
+        composeRule.runOnIdle {
+            assertEquals(
+                listOf(HapticFeedbackType.SegmentTick),
+                ticks,
+            )
+            assertEquals(
+                1,
+                seekFinishedCount,
+            )
+        }
+    }
 }

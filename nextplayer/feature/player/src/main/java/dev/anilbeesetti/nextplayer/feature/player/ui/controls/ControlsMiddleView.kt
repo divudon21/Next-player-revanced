@@ -90,7 +90,9 @@ fun ControlsMiddleView(
         onPlaybackSpeedClick = onPlaybackSpeedClick,
         onInfoClick = onInfoClick,
     )
-    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val controlsStyle = rememberEffectiveControlsStyle()
+    val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val isCinema = controlsStyle == PlayerControlsStyle.CINEMA
     if (isExpressive) {
         val rows = remember(visibleButtons) {
             if (visibleButtons.size <= 5) {
@@ -139,6 +141,7 @@ fun ControlsMiddleView(
         }
     } else {
         val horizontalSpacing = when {
+            isCinema && visibleButtons.size <= 3 -> 32.dp
             visibleButtons.size <= 3 -> 40.dp
             visibleButtons.size <= 5 -> 20.dp
             else -> 12.dp

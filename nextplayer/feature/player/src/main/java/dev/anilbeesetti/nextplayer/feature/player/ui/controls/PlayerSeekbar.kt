@@ -139,6 +139,16 @@ internal fun PlayerSeekbar(
                 onValueChangeFinished = onValueChangeFinished,
             )
 
+            PlayerControlsStyle.CINEMA -> CinemaSlider(
+                modifier = focusModifier,
+                isFocused = isFocused,
+                chapters = chapters,
+                value = position,
+                valueRange = valueRange,
+                onValueChange = onValueChange,
+                onValueChangeFinished = onValueChangeFinished,
+            )
+
             PlayerControlsStyle.NORMAL -> SimpleSlider(
                 modifier = focusModifier,
                 isFocused = isFocused,
@@ -580,6 +590,109 @@ private fun DrawScope.drawRoundedRect(
     drawPath(
         path = path,
         color = color,
+    )
+}
+
+@OptIn(UnstableApi::class)
+@kotlin.OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+)
+@Composable
+private fun CinemaSlider(
+    modifier: Modifier = Modifier,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    isFocused: Boolean = false,
+    chapters: List<Chapter> = emptyList(),
+) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val backingColor = remember { Color.Black.copy(alpha = 0.28f) }
+    val trackColor = remember { Color.White.copy(alpha = 0.28f) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isDragged by interactionSource.collectIsDraggedAsState()
+    val isInteracting = isFocused || isPressed || isDragged
+    val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
+    val trackHeight by animateDpAsState(
+        targetValue = if (isInteracting) 6.5.dp else 3.5.dp,
+        animationSpec = spatialSpec,
+        label = "cinemaTrackHeight",
+    )
+    val playheadWidth by animateDpAsState(
+        targetValue = if (isInteracting) 4.5.dp else 3.dp,
+        animationSpec = spatialSpec,
+        label = "cinemaPlayheadWidth",
+    )
+    val playheadHeight by animateDpAsState(
+        targetValue = if (isInteracting) 22.dp else 15.dp,
+        animationSpec = spatialSpec,
+        label = "cinemaPlayheadHeight",
+    )
+
+    Slider(
+        value = value,
+        valueRange = valueRange,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        interactionSource = interactionSource,
+        modifier = modifier.height(height = 32.dp),
+        thumb = {
+            Box(
+                modifier = Modifier
+                    .width(width = playheadWidth)
+                    .height(height = playheadHeight)
+                    .background(
+                        color = Color.White,
+                        shape = CircleShape,
+                    )
+                    .border(
+                        width = if (isFocused) 2.dp else 0.75.dp,
+                        color = if (isFocused) primaryColor else Color.Black.copy(alpha = 0.35f),
+                        shape = CircleShape,
+                    ),
+            )
+        },
+        track = { sliderState ->
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height = trackHeight)
+                    .chapterGaps(
+                        chapters = chapters,
+                        duration = valueRange.endInclusive,
+                    )
+                    .clip(shape = CircleShape),
+            ) {
+                drawRect(color = backingColor)
+                drawRect(color = trackColor)
+                val min = sliderState.valueRange.start
+                val max = sliderState.valueRange.endInclusive
+                val range = max - min
+                if (range > 0f) {
+                    val fraction = ((sliderState.value - min) / range).coerceIn(
+                        minimumValue = 0f,
+                        maximumValue = 1f,
+                    )
+                    if (fraction > 0f) {
+                        val cornerRadius = size.height * 0.5f
+                        drawRoundRect(
+                            color = primaryColor,
+                            size = Size(
+                                width = size.width * fraction,
+                                height = size.height,
+                            ),
+                            cornerRadius = CornerRadius(
+                                x = cornerRadius,
+                                y = cornerRadius,
+                            ),
+                        )
+                    }
+                }
+            }
+        },
     )
 }
 

@@ -27,14 +27,16 @@ internal fun PreviousButton(
 ) {
     val state = rememberPreviousButtonState(player = player)
     val controlsVisibilityState = LocalControlsVisibilityState.current
-    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val controlsStyle = rememberEffectiveControlsStyle()
+    val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val isCinema = controlsStyle == PlayerControlsStyle.CINEMA
 
     PlayerButton(
         modifier = modifier.thenIf(condition = !compact) {
-            if (isExpressive) {
-                height(height = 52.dp).defaultMinSize(minWidth = 56.dp)
-            } else {
-                size(48.dp)
+            when {
+                isExpressive -> height(height = 52.dp).defaultMinSize(minWidth = 56.dp)
+                isCinema -> size(52.dp)
+                else -> size(48.dp)
             }
         },
         enabled = state.isEnabled,
@@ -49,7 +51,7 @@ internal fun PreviousButton(
             modifier = Modifier.size(
                 size = when {
                     compact -> 24.dp
-                    isExpressive -> 26.dp
+                    isExpressive || isCinema -> 26.dp
                     else -> 28.dp
                 },
             ),

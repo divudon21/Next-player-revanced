@@ -121,7 +121,9 @@ internal fun BoxScope.DpadSeekIndicator(visible: Boolean, offsetMs: Long, positi
 
 @Composable
 internal fun BoxScope.PlayerGestureIndicators(tapGestureState: TapGestureState) {
-    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val controlsStyle = rememberEffectiveControlsStyle()
+    val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val isCinema = controlsStyle == PlayerControlsStyle.CINEMA
     DoubleTapIndicator(tapGestureState = tapGestureState)
 
     AnimatedVisibility(
@@ -134,23 +136,28 @@ internal fun BoxScope.PlayerGestureIndicators(tapGestureState: TapGestureState) 
     ) {
         Surface(
             shape = CircleShape,
-            color = if (isExpressive) {
-                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f)
-            } else {
-                MaterialTheme.colorScheme.surface
+            color = when {
+                isExpressive -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f)
+                isCinema -> Color(color = 0xFF0E1015).copy(alpha = 0.88f)
+                else -> MaterialTheme.colorScheme.surface
             },
-            contentColor = if (isExpressive) {
-                MaterialTheme.colorScheme.onSecondaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurface
+            contentColor = when {
+                isExpressive -> MaterialTheme.colorScheme.onSecondaryContainer
+                isCinema -> Color.White
+                else -> MaterialTheme.colorScheme.onSurface
             },
-            border = if (isExpressive) {
-                BorderStroke(
+            border = when {
+                isExpressive -> BorderStroke(
                     width = 1.dp,
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                 )
-            } else {
-                null
+
+                isCinema -> BorderStroke(
+                    width = 1.dp,
+                    color = Color.White.copy(alpha = 0.18f),
+                )
+
+                else -> null
             },
         ) {
             Row(

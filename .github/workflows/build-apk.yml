@@ -480,6 +480,17 @@ jobs:
           git push -f origin "refs/tags/$RELEASE_TAG"
           if [ -s RELEASE_NOTES.md ]; then
             NOTES="$(cat RELEASE_NOTES.md)"
+          elif [ "$RELEASE_TAG" = "v1.0.26" ]; then
+            NOTES=$(cat <<'EOF' | sed "s/__VERSION_NAME__/${VERSION_NAME}/g; s/__VERSION_CODE__/${VERSION_CODE}/g"
+          ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
+
+          ### Changelog
+          - **Added the 4th Player appearance option: Cinema (`Settings → Player → Player appearance → Cinema controls`)**:
+            - **Floating Smoked-Obsidian Docks**: Top, seekbar-top-end, and bottom button clusters sit inside compact obsidian glass docks (`#0E1015 @ 78%`, `1dp` hairline rim) tightly wrapping the toolbar buttons while keeping empty screen areas completely open for tap-to-hide controls and preserving individual capsules when **Liquid glass** is enabled.
+            - **High-Contrast Hero Transport & Editorial Title**: Features a solid pure-white `72dp` Play/Pause disc with obsidian glyph flanked by `52dp` rimmed obsidian skip discs, a `2.5dp × 18dp` theme-accent vertical editorial rule beside the video title, smooth 5-stop theater edge scrims, tabular-numeral (`tnum`) time/speed pills, and active toggles highlighted with `primary` tint + a `4dp` glowing indicator dot.
+            - **Cinema Precision Seekbar & Gesture HUDs**: Introduces `CinemaSlider` — a blooming hairline timeline (`3.5dp` → `6.5dp` while scrubbing/focused) paired with a crisp white vertical playhead bar and chapter notches — plus smoked-obsidian `6dp` precision vertical volume/brightness bars and fast-speed pills, reflected live in the **Player layout** preview editor.
+          EOF
+            )
           elif [ "$RELEASE_TAG" = "v1.0.25" ]; then
             NOTES=$(cat <<'EOF' | sed "s/__VERSION_NAME__/${VERSION_NAME}/g; s/__VERSION_CODE__/${VERSION_CODE}/g"
           ## NextPlayer __VERSION_NAME__ (build __VERSION_CODE__)
