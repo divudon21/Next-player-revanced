@@ -36,6 +36,7 @@ class PlayerLayoutViewModel(
             layout = PlayerControlLayout.from(preferences = initialPlayerPrefs),
             useMaterialYouControls = initialPlayerPrefs.useMaterialYouControls,
             useMaterial3ExpressiveControls = initialPlayerPrefs.useMaterial3ExpressiveControls,
+            useCinemaControls = initialPlayerPrefs.useCinemaControls,
             controlButtonsPosition = initialPlayerPrefs.controlButtonsPosition,
             appThemeColor = initialAppPrefs.appThemeColor,
             useHighContrastDarkTheme = initialAppPrefs.useHighContrastDarkTheme,
@@ -60,6 +61,7 @@ class PlayerLayoutViewModel(
                         },
                         useMaterialYouControls = preferences.useMaterialYouControls,
                         useMaterial3ExpressiveControls = preferences.useMaterial3ExpressiveControls,
+                        useCinemaControls = preferences.useCinemaControls,
                         controlButtonsPosition = preferences.controlButtonsPosition,
                         appThemeColor = appPreferences.appThemeColor,
                         useHighContrastDarkTheme = appPreferences.useHighContrastDarkTheme,
@@ -198,6 +200,7 @@ data class PlayerLayoutUiState(
     val showResetDialog: Boolean = false,
     val useMaterialYouControls: Boolean = false,
     val useMaterial3ExpressiveControls: Boolean = false,
+    val useCinemaControls: Boolean = false,
     val controlButtonsPosition: ControlButtonsPosition = ControlButtonsPosition.LEFT,
     val appThemeColor: AppThemeColor = AppThemeColor.TEAL,
     val useHighContrastDarkTheme: Boolean = false,
@@ -206,6 +209,7 @@ data class PlayerLayoutUiState(
         get() = PlayerPreferences.resolveControlsStyle(
             useMaterialYouControls = useMaterialYouControls,
             useMaterial3ExpressiveControls = useMaterial3ExpressiveControls,
+            useCinemaControls = useCinemaControls,
         )
 }
 

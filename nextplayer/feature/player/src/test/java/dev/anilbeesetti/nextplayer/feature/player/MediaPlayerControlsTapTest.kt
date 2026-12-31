@@ -70,6 +70,7 @@ class MediaPlayerControlsTapTest {
                     useMaterialYouControls = style == PlayerControlsStyle.MATERIAL_YOU,
                     useMaterial3ExpressiveControls =
                         style == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
+                    useCinemaControls = style == PlayerControlsStyle.CINEMA,
                     controlButtonsPosition = buttonsPosition,
                 )
                 val controlsVisibilityState = rememberControlsVisibilityState(
@@ -248,6 +249,102 @@ class MediaPlayerControlsTapTest {
                 val preferences = PlayerPreferences(
                     useMaterialYouControls = false,
                     useMaterial3ExpressiveControls = true,
+                )
+                val controlsVisibilityState = rememberControlsVisibilityState(
+                    player = player,
+                    hideAfter = 4.seconds,
+                )
+                visibilityState = controlsVisibilityState
+                val tapGestureState = rememberTapGestureState(
+                    player = player,
+                    doubleTapGesture = DoubleTapGesture.FAST_FORWARD_AND_REWIND,
+                    seekIncrementMillis = 10_000L,
+                    useLongPressGesture = true,
+                    longPressSpeed = 2.0f,
+                )
+                val seekGestureState = rememberSeekGestureState(
+                    player = player,
+                    sensitivity = 0.5f,
+                    enableSeekGesture = true,
+                )
+                val videoZoomState = rememberVideoZoomAndContentScaleState(
+                    player = player,
+                    initialContentScale = VideoContentScale.BEST_FIT,
+                    enableZoomGesture = true,
+                    enablePanGesture = true,
+                )
+                NextPlayerTheme(darkTheme = true) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) {
+                                    detectTapGestures(
+                                        onTap = {
+                                            controlsVisibilityState.toggleControlsVisibility()
+                                        },
+                                        onDoubleTap = {},
+                                    )
+                                },
+                        )
+                        MediaPlayerControls(
+                            player = player,
+                            state = PlayerUiState(playerPreferences = preferences),
+                            onAction = {},
+                            controlsVisibilityState = controlsVisibilityState,
+                            tapGestureState = tapGestureState,
+                            seekGestureState = seekGestureState,
+                            videoZoomAndContentScaleState = videoZoomState,
+                            isPipSupported = true,
+                            onPictureInPictureClick = {},
+                        )
+                    }
+                }
+            }
+
+            val playPauseCd = composeRule.activity.getString(R.string.play_pause)
+            val nextCd = composeRule.activity.getString(R.string.player_controls_next)
+            val previousCd = composeRule.activity.getString(R.string.player_controls_previous)
+
+            composeRule.onNodeWithContentDescription(playPauseCd).performClick()
+            composeRule.mainClock.advanceTimeBy(milliseconds = 500L)
+            composeRule.waitForIdle()
+            assertTrue(player.playWhenReady)
+            assertTrue(visibilityState.controlsVisible)
+
+            composeRule.onNodeWithContentDescription(nextCd).performClick()
+            composeRule.mainClock.advanceTimeBy(milliseconds = 500L)
+            composeRule.waitForIdle()
+            assertEquals(
+                2,
+                player.currentMediaItemIndex,
+            )
+            assertTrue(visibilityState.controlsVisible)
+
+            composeRule.onNodeWithContentDescription(previousCd).performClick()
+            composeRule.mainClock.advanceTimeBy(milliseconds = 500L)
+            composeRule.waitForIdle()
+            assertEquals(
+                1,
+                player.currentMediaItemIndex,
+            )
+            assertTrue(visibilityState.controlsVisible)
+        } finally {
+            composeRule.runOnIdle { player.release() }
+        }
+    }
+
+    @Test
+    fun tappingButtonsInCinemaStyleInvokesButtonsWithoutHidingControls() {
+        val player = composeRule.runOnIdle { TestPlayer() }
+        lateinit var visibilityState: ControlsVisibilityState
+
+        try {
+            composeRule.setContent {
+                val preferences = PlayerPreferences(
+                    useMaterialYouControls = false,
+                    useMaterial3ExpressiveControls = false,
+                    useCinemaControls = true,
                 )
                 val controlsVisibilityState = rememberControlsVisibilityState(
                     player = player,

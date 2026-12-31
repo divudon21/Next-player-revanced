@@ -75,7 +75,8 @@ internal fun VerticalProgressView(
         label = "verticalProgressFill",
     )
     val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
-    val fillFraction = if (isExpressive) animatedFillFraction else rawFillFraction
+    val isCinema = controlsStyle == PlayerControlsStyle.CINEMA
+    val fillFraction = if (isExpressive || isCinema) animatedFillFraction else rawFillFraction
     val isBoostActive = maxValue > NORMAL_MAX_PERCENTAGE && value > NORMAL_MAX_PERCENTAGE
 
     val colors = MaterialTheme.colorScheme
@@ -83,36 +84,51 @@ internal fun VerticalProgressView(
         PlayerControlsStyle.NORMAL -> Color.Black.copy(alpha = 0.5f)
         PlayerControlsStyle.MATERIAL_YOU -> colors.background
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> colors.surfaceContainerHigh.copy(alpha = 0.94f)
+        PlayerControlsStyle.CINEMA -> Color(color = 0xFF0E1015).copy(alpha = 0.86f)
     }
     val contentColor = when (controlsStyle) {
-        PlayerControlsStyle.NORMAL -> Color.White
+        PlayerControlsStyle.NORMAL,
+        PlayerControlsStyle.CINEMA,
+        -> Color.White
+
         PlayerControlsStyle.MATERIAL_YOU -> colors.onBackground
+
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> colors.onSurface
     }
     val trackColor = when (controlsStyle) {
         PlayerControlsStyle.NORMAL -> Color.White.copy(alpha = 0.5f)
         PlayerControlsStyle.MATERIAL_YOU -> colors.surfaceVariant
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> colors.secondaryContainer
+        PlayerControlsStyle.CINEMA -> Color.White.copy(alpha = 0.22f)
     }
     val trackWidth = when (controlsStyle) {
         PlayerControlsStyle.NORMAL -> 4.dp
+
+        PlayerControlsStyle.CINEMA -> 6.dp
 
         PlayerControlsStyle.MATERIAL_YOU,
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
         -> width
     }
     val trackShape = when (controlsStyle) {
-        PlayerControlsStyle.NORMAL -> CircleShape
+        PlayerControlsStyle.NORMAL,
+        PlayerControlsStyle.CINEMA,
+        -> CircleShape
+
         PlayerControlsStyle.MATERIAL_YOU -> MaterialTheme.shapes.medium
+
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> MaterialTheme.shapes.large
     }
     val fillColor = when {
         isBoostActive -> boostColor
-        controlsStyle != PlayerControlsStyle.NORMAL -> colors.primary
+
+        controlsStyle == PlayerControlsStyle.MATERIAL_YOU ||
+            controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> colors.primary
+
         else -> Color.White
     }
     val iconTint = when {
-        isExpressive && isBoostActive -> boostColor
+        (isExpressive || isCinema) && isBoostActive -> boostColor
         isExpressive && normalizedValue > 0 -> colors.primary
         else -> contentColor
     }
@@ -122,10 +138,14 @@ internal fun VerticalProgressView(
             .heightIn(max = 220.dp)
             .clip(shape = CircleShape)
             .background(backgroundColor)
-            .thenIf(condition = isExpressive) {
+            .thenIf(condition = isExpressive || isCinema) {
                 border(
                     width = 1.dp,
-                    color = colors.outlineVariant.copy(alpha = 0.5f),
+                    color = if (isCinema) {
+                        Color.White.copy(alpha = 0.18f)
+                    } else {
+                        colors.outlineVariant.copy(alpha = 0.5f)
+                    },
                     shape = CircleShape,
                 )
             }
@@ -141,6 +161,7 @@ internal fun VerticalProgressView(
                 text = normalizedValue.toString(),
                 style = MaterialTheme.typography.labelLarge.copy(
                     color = contentColor,
+                    fontFeatureSettings = if (isExpressive || isCinema) "tnum" else null,
                 ),
                 autoSize = TextAutoSize.StepBased(
                     maxFontSize = MaterialTheme.typography.labelLarge.fontSize,

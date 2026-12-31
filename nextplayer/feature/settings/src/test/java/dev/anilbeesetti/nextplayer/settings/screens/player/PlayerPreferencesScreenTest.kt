@@ -382,18 +382,27 @@ class PlayerPreferencesScreenTest {
                                     PlayerControlsStyle.NORMAL -> state.preferences.copy(
                                         useMaterialYouControls = false,
                                         useMaterial3ExpressiveControls = false,
+                                        useCinemaControls = false,
                                     )
 
                                     PlayerControlsStyle.MATERIAL_YOU -> state.preferences.copy(
                                         useMaterialYouControls = true,
                                         useMaterial3ExpressiveControls = false,
+                                        useCinemaControls = false,
                                     )
 
                                     PlayerControlsStyle.MATERIAL_3_EXPRESSIVE ->
                                         state.preferences.copy(
                                             useMaterialYouControls = false,
                                             useMaterial3ExpressiveControls = true,
+                                            useCinemaControls = false,
                                         )
+
+                                    PlayerControlsStyle.CINEMA -> state.preferences.copy(
+                                        useMaterialYouControls = false,
+                                        useMaterial3ExpressiveControls = false,
+                                        useCinemaControls = true,
+                                    )
                                 },
                             )
                         }
@@ -408,6 +417,7 @@ class PlayerPreferencesScreenTest {
         val expressiveTitle = composeRule.activity.getString(
             R.string.material_3_expressive_controls,
         )
+        val cinemaTitle = composeRule.activity.getString(R.string.cinema_controls)
         val radioRoleMatcher = SemanticsMatcher.expectValue(
             SemanticsProperties.Role,
             Role.RadioButton,
@@ -417,9 +427,12 @@ class PlayerPreferencesScreenTest {
         composeRule.onNodeWithText(defaultTitle).assertIsDisplayed()
         composeRule.onNodeWithText(materialYouTitle).assertDoesNotExist()
         composeRule.onNodeWithText(expressiveTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(cinemaTitle).assertDoesNotExist()
         composeRule.onNode(matcher = isToggleable() and hasText(materialYouTitle))
             .assertDoesNotExist()
         composeRule.onNode(matcher = isToggleable() and hasText(expressiveTitle))
+            .assertDoesNotExist()
+        composeRule.onNode(matcher = isToggleable() and hasText(cinemaTitle))
             .assertDoesNotExist()
 
         composeRule.onNodeWithText(appearanceTitle).performClick()
@@ -434,31 +447,48 @@ class PlayerPreferencesScreenTest {
         val expressiveOption = composeRule.onNode(
             matcher = isSelectable() and radioRoleMatcher and hasText(expressiveTitle),
         )
+        val cinemaOption = composeRule.onNode(
+            matcher = isSelectable() and radioRoleMatcher and hasText(cinemaTitle),
+        )
 
         defaultOption.assertIsDisplayed().assertIsSelected()
         materialYouOption.assertIsDisplayed().assertIsNotSelected()
         expressiveOption.assertIsDisplayed().assertIsNotSelected()
+        cinemaOption.assertIsDisplayed().assertIsNotSelected()
+
+        cinemaOption.performClick()
+        composeRule.waitForIdle()
+        cinemaOption.assertIsSelected()
+        defaultOption.assertIsNotSelected()
+        materialYouOption.assertIsNotSelected()
+        expressiveOption.assertIsNotSelected()
 
         expressiveOption.performClick()
         composeRule.waitForIdle()
         expressiveOption.assertIsSelected()
         defaultOption.assertIsNotSelected()
         materialYouOption.assertIsNotSelected()
+        cinemaOption.assertIsNotSelected()
 
         materialYouOption.performClick()
         composeRule.waitForIdle()
         materialYouOption.assertIsSelected()
         expressiveOption.assertIsNotSelected()
         defaultOption.assertIsNotSelected()
+        cinemaOption.assertIsNotSelected()
 
         defaultOption.performClick()
         composeRule.waitForIdle()
         defaultOption.assertIsSelected()
         materialYouOption.assertIsNotSelected()
         expressiveOption.assertIsNotSelected()
+        cinemaOption.assertIsNotSelected()
 
         assertEquals(
             listOf(
+                PlayerPreferencesUiEvent.UpdateControlsStyle(
+                    value = PlayerControlsStyle.CINEMA,
+                ),
                 PlayerPreferencesUiEvent.UpdateControlsStyle(
                     value = PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
                 ),

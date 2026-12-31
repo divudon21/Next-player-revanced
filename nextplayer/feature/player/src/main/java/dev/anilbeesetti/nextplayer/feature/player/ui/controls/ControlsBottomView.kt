@@ -59,6 +59,7 @@ import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 import dev.anilbeesetti.nextplayer.core.ui.extensions.copy
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
+import dev.anilbeesetti.nextplayer.feature.player.buttons.CinemaDock
 import dev.anilbeesetti.nextplayer.feature.player.buttons.ExpressiveButtonGroup
 import dev.anilbeesetti.nextplayer.feature.player.buttons.PlayerButton
 import dev.anilbeesetti.nextplayer.feature.player.buttons.PlayerButtonBlackAlpha
@@ -110,7 +111,10 @@ fun ControlsBottomView(
     val isTv = remember { context.isTelevision }
     val timeButtonFocusRequester = remember { FocusRequester() }
     val playPauseState = rememberPlayPauseButtonState(player = player)
-    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val controlsStyle = rememberEffectiveControlsStyle()
+    val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val isCinema = controlsStyle == PlayerControlsStyle.CINEMA
+    val useEnhancedMetrics = isExpressive || isCinema
     val visibleBottomButtons = remember(
         buttons,
         isPipSupported,
@@ -165,18 +169,30 @@ fun ControlsBottomView(
                 visibleBottomButtons
             }
         }
-        val bottomScrimBrush = remember {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    Color.Black.copy(alpha = 0.24f),
-                    Color.Black.copy(alpha = 0.56f),
-                ),
-            )
+        val bottomScrimBrush = remember(isCinema) {
+            if (isCinema) {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.Black.copy(alpha = 0.10f),
+                        Color.Black.copy(alpha = 0.30f),
+                        Color.Black.copy(alpha = 0.56f),
+                        Color.Black.copy(alpha = 0.78f),
+                    ),
+                )
+            } else {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.Black.copy(alpha = 0.24f),
+                        Color.Black.copy(alpha = 0.56f),
+                    ),
+                )
+            }
         }
         Column(
             modifier = Modifier
-                .thenIf(condition = isExpressive) {
+                .thenIf(condition = useEnhancedMetrics) {
                     drawBehind {
                         drawRect(brush = bottomScrimBrush)
                     }
@@ -188,7 +204,7 @@ fun ControlsBottomView(
                     bottom =
                         16.dp.takeIf { systemBarsPadding.calculateBottomPadding() == 0.dp } ?: 0.dp,
                 ),
-            verticalArrangement = Arrangement.spacedBy(if (isExpressive) 6.dp else 4.dp),
+            verticalArrangement = Arrangement.spacedBy(if (useEnhancedMetrics) 6.dp else 4.dp),
         ) {
             Row(
                 modifier = Modifier
@@ -208,7 +224,7 @@ fun ControlsBottomView(
                         ),
                         onClick = onToggleTimeDisplay,
                         containerColor = PlayerButtonBlackAlpha,
-                        contentPadding = if (isExpressive) {
+                        contentPadding = if (useEnhancedMetrics) {
                             PaddingValues(
                                 horizontal = 12.dp,
                                 vertical = 6.dp,
@@ -245,7 +261,7 @@ fun ControlsBottomView(
                                 append(getStringForTime(progressState.durationMs))
                             },
                             style = MaterialTheme.typography.labelLarge.copy(
-                                fontFeatureSettings = if (isExpressive) "tnum" else null,
+                                fontFeatureSettings = if (useEnhancedMetrics) "tnum" else null,
                             ),
                         )
                     }
@@ -258,7 +274,7 @@ fun ControlsBottomView(
                             ),
                             onClick = onChaptersClick,
                             containerColor = PlayerButtonBlackAlpha,
-                            contentPadding = if (isExpressive) {
+                            contentPadding = if (useEnhancedMetrics) {
                                 PaddingValues(
                                     vertical = 6.dp,
                                     horizontal = 12.dp,
@@ -301,8 +317,8 @@ fun ControlsBottomView(
                 }
 
                 if (shownSeekbarTopEndButtons.isNotEmpty()) {
-                    if (isExpressive) {
-                        Row(
+                    when {
+                        isExpressive -> Row(
                             modifier = Modifier
                                 .thenIf(condition = shownSeekbarTopEndButtons.size > 3) {
                                     weight(
@@ -324,8 +340,33 @@ fun ControlsBottomView(
                                 )
                             }
                         }
-                    } else {
-                        Row(
+
+                        isCinema -> CinemaDock(
+                            modifier = Modifier.thenIf(
+                                condition = shownSeekbarTopEndButtons.size > 3,
+                            ) {
+                                weight(
+                                    weight = 0.6f,
+                                    fill = false,
+                                )
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(state = rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(space = 2.dp),
+                            ) {
+                                shownSeekbarTopEndButtons.forEach { button ->
+                                    PlayerControlButtonItem(
+                                        button = button,
+                                        region = PlayerLayoutRegion.SEEKBAR_TOP_END,
+                                        actions = actions,
+                                    )
+                                }
+                            }
+                        }
+
+                        else -> Row(
                             modifier = Modifier.thenIf(
                                 condition = shownSeekbarTopEndButtons.size > 3,
                             ) {
@@ -366,8 +407,8 @@ fun ControlsBottomView(
                         Alignment.CenterStart
                     },
                 ) {
-                    if (isExpressive) {
-                        Row(
+                    when {
+                        isExpressive -> Row(
                             modifier = Modifier.horizontalScroll(state = rememberScrollState()),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -382,8 +423,24 @@ fun ControlsBottomView(
                                 )
                             }
                         }
-                    } else {
-                        Row(
+
+                        isCinema -> CinemaDock {
+                            Row(
+                                modifier = Modifier.horizontalScroll(state = rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(space = 2.dp),
+                            ) {
+                                bottomRowButtons.forEach { button ->
+                                    PlayerControlButtonItem(
+                                        button = button,
+                                        region = PlayerLayoutRegion.BOTTOM,
+                                        actions = actions,
+                                    )
+                                }
+                            }
+                        }
+
+                        else -> Row(
                             modifier = Modifier.horizontalScroll(state = rememberScrollState()),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(

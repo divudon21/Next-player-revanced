@@ -63,14 +63,16 @@ fun PlayerControlButtonItem(
     modifier: Modifier = Modifier,
 ) {
     val compactTransport = region != PlayerLayoutRegion.MIDDLE
-    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val controlsStyle = rememberEffectiveControlsStyle()
+    val usePillPadding = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE ||
+        controlsStyle == PlayerControlsStyle.CINEMA
     when (button) {
         PlayerControlButton.DECODER -> {
             val decoderDescription = stringResource(R.string.select_decoders)
             PlayerButton(
                 modifier = modifier.semantics { contentDescription = decoderDescription },
                 onClick = actions.onDecoderClick,
-                contentPadding = if (isExpressive) {
+                contentPadding = if (usePillPadding) {
                     PaddingValues(
                         horizontal = 12.dp,
                         vertical = 8.dp,

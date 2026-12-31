@@ -460,6 +460,15 @@ class SettingsBackupCodecTest {
             PlayerControlLayout.DEFAULT_TOP_BUTTONS,
             legacyImport.topControlButtons,
         )
+
+        val cinemaPrefs = player.copy(useCinemaControls = true)
+        val restoredCinema = decode(
+            content = codec.encode(
+                applicationPreferences = application,
+                playerPreferences = cinemaPrefs,
+            ),
+        ).playerPreferences
+        assertTrue(restoredCinema.useCinemaControls)
     }
 
     private fun decode(content: String) = codec.decode(

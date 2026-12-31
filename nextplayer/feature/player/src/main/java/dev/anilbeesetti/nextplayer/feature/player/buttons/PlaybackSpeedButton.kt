@@ -29,13 +29,15 @@ import dev.anilbeesetti.nextplayer.core.ui.R
 fun PlaybackSpeedButton(player: Player?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val state = rememberPlaybackSpeedState(player = player)
     val description = stringResource(R.string.select_playback_speed)
-    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val controlsStyle = rememberEffectiveControlsStyle()
+    val useEnhancedMetrics = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE ||
+        controlsStyle == PlayerControlsStyle.CINEMA
     PlayerButton(
         modifier = modifier.semantics { contentDescription = description },
         enabled = state.isEnabled,
         onClick = onClick,
         containerColor = PlayerButtonBlackAlpha,
-        contentPadding = if (isExpressive) {
+        contentPadding = if (useEnhancedMetrics) {
             PaddingValues(
                 horizontal = 10.dp,
                 vertical = 6.dp,
@@ -53,7 +55,7 @@ fun PlaybackSpeedButton(player: Player?, onClick: () -> Unit, modifier: Modifier
                 style = MaterialTheme.typography.labelLarge.copy(
                     color = LocalContentColor.current,
                     textAlign = TextAlign.Center,
-                    fontFeatureSettings = if (isExpressive) "tnum" else null,
+                    fontFeatureSettings = if (useEnhancedMetrics) "tnum" else null,
                 ),
                 maxLines = 1,
                 autoSize = TextAutoSize.StepBased(

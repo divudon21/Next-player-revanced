@@ -21,7 +21,9 @@ import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 @Composable
 fun PlayPauseButton(modifier: Modifier = Modifier, player: Player?, compact: Boolean = false) {
     val state = rememberPlayPauseButtonState(player = player)
-    val isExpressive = rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val controlsStyle = rememberEffectiveControlsStyle()
+    val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val isCinema = controlsStyle == PlayerControlsStyle.CINEMA
     val icon = when (state.showPlay) {
         true -> painterResource(coreUiR.drawable.ic_play)
         false -> painterResource(coreUiR.drawable.ic_pause)
@@ -33,15 +35,15 @@ fun PlayPauseButton(modifier: Modifier = Modifier, player: Player?, compact: Boo
 
     PlayerButton(
         modifier = modifier.thenIf(condition = !compact) {
-            if (isExpressive) {
-                height(height = 64.dp).defaultMinSize(minWidth = 84.dp)
-            } else {
-                size(64.dp)
+            when {
+                isExpressive -> height(height = 64.dp).defaultMinSize(minWidth = 84.dp)
+                isCinema -> size(72.dp)
+                else -> size(64.dp)
             }
         },
         enabled = state.isEnabled,
         onClick = state::onClick,
-        isActive = !state.showPlay,
+        isActive = if (isCinema && compact) false else !state.showPlay,
         isHero = !compact,
     ) {
         Icon(
@@ -50,7 +52,7 @@ fun PlayPauseButton(modifier: Modifier = Modifier, player: Player?, compact: Boo
             modifier = Modifier.size(
                 size = when {
                     compact -> 24.dp
-                    isExpressive -> 34.dp
+                    isExpressive || isCinema -> 34.dp
                     else -> 48.dp
                 },
             ),

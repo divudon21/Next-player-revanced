@@ -34,13 +34,18 @@ object PlayerPreferencesSerializer : Serializer<PlayerPreferences> {
                 hasSeekbarTopEndField = "seekbarTopEndControlButtons" in jsonObject,
                 hasBottomField = "bottomControlButtons" in jsonObject,
             )
-            return if (
+            return when {
                 migrated.useMaterialYouControls &&
-                migrated.useMaterial3ExpressiveControls
-            ) {
-                migrated.copy(useMaterial3ExpressiveControls = false)
-            } else {
-                migrated
+                    (migrated.useMaterial3ExpressiveControls || migrated.useCinemaControls) ->
+                    migrated.copy(
+                        useMaterial3ExpressiveControls = false,
+                        useCinemaControls = false,
+                    )
+
+                migrated.useMaterial3ExpressiveControls && migrated.useCinemaControls ->
+                    migrated.copy(useCinemaControls = false)
+
+                else -> migrated
             }
         } catch (exception: SerializationException) {
             throw CorruptionException(

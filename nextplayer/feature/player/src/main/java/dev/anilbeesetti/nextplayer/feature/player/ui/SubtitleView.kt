@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -75,6 +76,8 @@ fun SubtitleView(
 
         PlayerControlsStyle.MATERIAL_YOU ->
             IconButtonDefaults.filledTonalIconButtonColors().containerColor
+
+        PlayerControlsStyle.CINEMA -> Color(color = 0xFF0E1015).copy(alpha = 0.78f)
 
         PlayerControlsStyle.NORMAL -> PlayerButtonBlackAlpha
     }

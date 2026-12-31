@@ -1,6 +1,7 @@
 package dev.anilbeesetti.nextplayer.feature.player.buttons
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +31,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -106,8 +110,10 @@ fun PlayerButton(
     }
 
     val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val isCinema = controlsStyle == PlayerControlsStyle.CINEMA
+    val inCinemaDock = isCinema && LocalInCinemaDock.current
+    val isPressed by interactionSource.collectIsPressedAsState()
     val buttonShape = if (isExpressive) {
-        val isPressed by interactionSource.collectIsPressedAsState()
         rememberExpressiveButtonShape(
             position = expressiveItem?.position ?: ExpressiveGroupPosition.STANDALONE,
             isPressed = isPressed,
@@ -117,71 +123,133 @@ fun PlayerButton(
     } else {
         CircleShape
     }
+    val cinemaPressScale by animateFloatAsState(
+        targetValue = if (isCinema && isPressed) 0.92f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "cinemaPressScale",
+    )
     val liquidGlass = LocalLiquidGlassControls.current
     val glassShape = buttonShape as? CornerBasedShape
+    val cinemaActiveDotColor = MaterialTheme.colorScheme.primary
 
     val resolvedContainerColor: Color
     val resolvedContentColor: Color
     val resolvedBorderColor: Color
-    if (isExpressive) {
-        val colorScheme = MaterialTheme.colorScheme
-        val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
-        val targetContainer = when {
-            !enabled -> colorScheme.secondaryContainer.copy(alpha = 0.38f)
-            isHero && isActive -> colorScheme.primary
-            isHero -> colorScheme.primaryContainer
-            isActive -> colorScheme.primary
-            else -> colorScheme.secondaryContainer.copy(alpha = 0.92f)
-        }
-        val targetContent = when {
-            !enabled -> colorScheme.onSecondaryContainer.copy(alpha = 0.38f)
-            isHero && isActive -> colorScheme.onPrimary
-            isHero -> colorScheme.onPrimaryContainer
-            isActive -> colorScheme.onPrimary
-            else -> colorScheme.onSecondaryContainer
-        }
-        val targetBorder = when {
-            !enabled -> colorScheme.outlineVariant.copy(alpha = 0.16f)
-            isHero && !isActive -> colorScheme.primary.copy(alpha = 0.48f)
-            isActive -> Color.Transparent
-            else -> colorScheme.outlineVariant.copy(alpha = 0.28f)
-        }
-        val animatedContainer by animateColorAsState(
-            targetValue = targetContainer,
-            animationSpec = effectsSpec,
-            label = "expressiveContainerColor",
-        )
-        val animatedContent by animateColorAsState(
-            targetValue = targetContent,
-            animationSpec = effectsSpec,
-            label = "expressiveContentColor",
-        )
-        val animatedBorder by animateColorAsState(
-            targetValue = targetBorder,
-            animationSpec = effectsSpec,
-            label = "expressiveBorderColor",
-        )
-        resolvedContainerColor = animatedContainer
-        resolvedContentColor = animatedContent
-        resolvedBorderColor = animatedBorder
-    } else {
-        val colors = when (controlsStyle) {
-            PlayerControlsStyle.MATERIAL_YOU -> IconButtonDefaults.filledTonalIconButtonColors()
-
-            PlayerControlsStyle.NORMAL,
-            PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
-            -> IconButtonDefaults.iconButtonColors(
-                contentColor = Color.White,
-                containerColor = containerColor,
+    when {
+        isExpressive -> {
+            val colorScheme = MaterialTheme.colorScheme
+            val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
+            val targetContainer = when {
+                !enabled -> colorScheme.secondaryContainer.copy(alpha = 0.38f)
+                isHero && isActive -> colorScheme.primary
+                isHero -> colorScheme.primaryContainer
+                isActive -> colorScheme.primary
+                else -> colorScheme.secondaryContainer.copy(alpha = 0.92f)
+            }
+            val targetContent = when {
+                !enabled -> colorScheme.onSecondaryContainer.copy(alpha = 0.38f)
+                isHero && isActive -> colorScheme.onPrimary
+                isHero -> colorScheme.onPrimaryContainer
+                isActive -> colorScheme.onPrimary
+                else -> colorScheme.onSecondaryContainer
+            }
+            val targetBorder = when {
+                !enabled -> colorScheme.outlineVariant.copy(alpha = 0.16f)
+                isHero && !isActive -> colorScheme.primary.copy(alpha = 0.48f)
+                isActive -> Color.Transparent
+                else -> colorScheme.outlineVariant.copy(alpha = 0.28f)
+            }
+            val animatedContainer by animateColorAsState(
+                targetValue = targetContainer,
+                animationSpec = effectsSpec,
+                label = "expressiveContainerColor",
             )
+            val animatedContent by animateColorAsState(
+                targetValue = targetContent,
+                animationSpec = effectsSpec,
+                label = "expressiveContentColor",
+            )
+            val animatedBorder by animateColorAsState(
+                targetValue = targetBorder,
+                animationSpec = effectsSpec,
+                label = "expressiveBorderColor",
+            )
+            resolvedContainerColor = animatedContainer
+            resolvedContentColor = animatedContent
+            resolvedBorderColor = animatedBorder
         }
-        resolvedContainerColor = if (enabled) {
-            colors.containerColor
-        } else {
-            colors.disabledContainerColor
+
+        isCinema -> {
+            val colorScheme = MaterialTheme.colorScheme
+            val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
+            val targetContainer = when {
+                !enabled && isHero -> CinemaHeroDisabledContainer
+                !enabled && inCinemaDock -> Color.Transparent
+                !enabled -> CinemaObsidianSurface.copy(alpha = 0.45f)
+                isHero -> CinemaHeroContainer
+                inCinemaDock && isPressed -> Color.White.copy(alpha = 0.16f)
+                inCinemaDock && isActive -> colorScheme.primary.copy(alpha = 0.18f)
+                inCinemaDock -> Color.Transparent
+                else -> CinemaObsidianSurface
+            }
+            val targetContent = when {
+                !enabled && isHero -> CinemaHeroContent.copy(alpha = 0.45f)
+                !enabled -> Color.White.copy(alpha = 0.38f)
+                isHero -> CinemaHeroContent
+                isActive -> colorScheme.primary
+                else -> Color.White
+            }
+            val targetBorder = when {
+                inCinemaDock -> Color.Transparent
+                !enabled -> Color.White.copy(alpha = 0.10f)
+                isHero -> CinemaHeroBorder
+                isActive -> colorScheme.primary.copy(alpha = 0.52f)
+                else -> CinemaObsidianBorder
+            }
+            val animatedContainer by animateColorAsState(
+                targetValue = targetContainer,
+                animationSpec = effectsSpec,
+                label = "cinemaContainerColor",
+            )
+            val animatedContent by animateColorAsState(
+                targetValue = targetContent,
+                animationSpec = effectsSpec,
+                label = "cinemaContentColor",
+            )
+            val animatedBorder by animateColorAsState(
+                targetValue = targetBorder,
+                animationSpec = effectsSpec,
+                label = "cinemaBorderColor",
+            )
+            resolvedContainerColor = animatedContainer
+            resolvedContentColor = animatedContent
+            resolvedBorderColor = animatedBorder
         }
-        resolvedContentColor = if (enabled) colors.contentColor else colors.disabledContentColor
-        resolvedBorderColor = Color.Transparent
+
+        else -> {
+            val colors = when (controlsStyle) {
+                PlayerControlsStyle.MATERIAL_YOU -> IconButtonDefaults.filledTonalIconButtonColors()
+
+                PlayerControlsStyle.NORMAL,
+                PlayerControlsStyle.MATERIAL_3_EXPRESSIVE,
+                PlayerControlsStyle.CINEMA,
+                -> IconButtonDefaults.iconButtonColors(
+                    contentColor = Color.White,
+                    containerColor = containerColor,
+                )
+            }
+            resolvedContainerColor = if (enabled) {
+                colors.containerColor
+            } else {
+                colors.disabledContainerColor
+            }
+            resolvedContentColor = if (enabled) {
+                colors.contentColor
+            } else {
+                colors.disabledContentColor
+            }
+            resolvedBorderColor = Color.Transparent
+        }
     }
 
     val contentColor = if (liquidGlass && glassShape != null) {
@@ -202,10 +270,22 @@ fun PlayerButton(
     ) {
         Box(
             modifier = modifier
+                .thenIf(condition = isCinema) {
+                    graphicsLayer {
+                        scaleX = cinemaPressScale
+                        scaleY = cinemaPressScale
+                    }
+                }
                 .thenIf(condition = isExpressive && expressiveItem != null && !isHero) {
                     defaultMinSize(
                         minWidth = 44.dp,
                         minHeight = 40.dp,
+                    )
+                }
+                .thenIf(condition = isCinema && inCinemaDock && !isHero) {
+                    defaultMinSize(
+                        minWidth = 40.dp,
+                        minHeight = 38.dp,
                     )
                 }
                 .then(
@@ -215,7 +295,10 @@ fun PlayerButton(
                         Modifier
                             .clip(shape = buttonShape)
                             .background(color = resolvedContainerColor)
-                            .thenIf(condition = isExpressive && resolvedBorderColor.alpha > 0f) {
+                            .thenIf(
+                                condition = (isExpressive || isCinema) &&
+                                    resolvedBorderColor.alpha > 0f,
+                            ) {
                                 border(
                                     width = 1.dp,
                                     color = resolvedBorderColor,
@@ -224,6 +307,19 @@ fun PlayerButton(
                             }
                     },
                 )
+                .thenIf(condition = isCinema && isActive && !isHero) {
+                    drawWithContent {
+                        drawContent()
+                        drawCircle(
+                            color = cinemaActiveDotColor,
+                            radius = 2.dp.toPx(),
+                            center = Offset(
+                                x = size.width * 0.5f,
+                                y = size.height - 4.dp.toPx(),
+                            ),
+                        )
+                    }
+                }
                 .clickable(
                     interactionSource = interactionSource,
                     enabled = enabled,

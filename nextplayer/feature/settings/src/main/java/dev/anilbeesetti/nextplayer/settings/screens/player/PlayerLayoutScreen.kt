@@ -465,6 +465,7 @@ private fun TopPlayerPreviewBar(
     onAction: (PlayerLayoutUiEvent) -> Unit,
 ) {
     val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val isCinema = controlsStyle == PlayerControlsStyle.CINEMA
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val maxButtonsWidth = maxWidth * 0.62f
         Row(
@@ -489,13 +490,35 @@ private fun TopPlayerPreviewBar(
                     )
                 }
 
-                Text(
-                    text = stringResource(id = R.string.player_layout_sample_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(space = 8.dp),
+                ) {
+                    if (isCinema) {
+                        Box(
+                            modifier = Modifier
+                                .width(width = 2.5.dp)
+                                .height(height = 16.dp)
+                                .background(
+                                    color = MaterialTheme.colorScheme.primary,
+                                    shape = CircleShape,
+                                ),
+                        )
+                    }
+                    Text(
+                        text = stringResource(id = R.string.player_layout_sample_title),
+                        style = if (isCinema) {
+                            MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        } else {
+                            MaterialTheme.typography.titleMedium
+                        },
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             Box(
@@ -527,32 +550,38 @@ private fun TopPlayerPreviewBar(
                         },
                     )
                 } else {
-                    Row(
-                        modifier = Modifier.horizontalScroll(state = scrollState),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(
-                            space = if (isExpressive) 3.dp else 6.dp,
-                        ),
-                    ) {
-                        buttons.forEachIndexed { index, button ->
-                            EditableCirclePlayerButton(
-                                button = button,
-                                region = PlayerLayoutRegion.TOP,
-                                isSelected = selectedButton == button,
-                                controlsStyle = controlsStyle,
-                                previewShape = previewExpressiveShape(
-                                    controlsStyle = controlsStyle,
-                                    index = index,
-                                    count = buttons.size,
+                    PreviewCinemaDockWrapper(enabled = isCinema) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(state = scrollState),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(
+                                space = when {
+                                    isExpressive -> 3.dp
+                                    isCinema -> 2.dp
+                                    else -> 6.dp
+                                },
+                            ),
+                        ) {
+                            buttons.forEachIndexed { index, button ->
+                                EditableCirclePlayerButton(
                                     button = button,
                                     region = PlayerLayoutRegion.TOP,
-                                ),
-                                isRowScrollable = scrollState.maxValue > 0,
-                                coordinator = coordinator,
-                                layout = layout,
-                                zoneSlopPx = zoneSlopPx,
-                                onAction = onAction,
-                            )
+                                    isSelected = selectedButton == button,
+                                    controlsStyle = controlsStyle,
+                                    previewShape = previewExpressiveShape(
+                                        controlsStyle = controlsStyle,
+                                        index = index,
+                                        count = buttons.size,
+                                        button = button,
+                                        region = PlayerLayoutRegion.TOP,
+                                    ),
+                                    isRowScrollable = scrollState.maxValue > 0,
+                                    coordinator = coordinator,
+                                    layout = layout,
+                                    zoneSlopPx = zoneSlopPx,
+                                    onAction = onAction,
+                                )
+                            }
                         }
                     }
                 }
@@ -664,10 +693,17 @@ private fun BottomPlayerPreviewBar(
     onAction: (PlayerLayoutUiEvent) -> Unit,
 ) {
     val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
-    val rowSpacing = if (isExpressive) 3.dp else 6.dp
+    val isCinema = controlsStyle == PlayerControlsStyle.CINEMA
+    val rowSpacing = when {
+        isExpressive -> 3.dp
+        isCinema -> 2.dp
+        else -> 6.dp
+    }
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(space = if (isExpressive) 6.dp else 4.dp),
+        verticalArrangement = Arrangement.spacedBy(
+            space = if (isExpressive || isCinema) 6.dp else 4.dp,
+        ),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val maxSeekbarTopEndWidth = maxWidth * 0.62f
@@ -682,23 +718,37 @@ private fun BottomPlayerPreviewBar(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = if (isExpressive) {
-                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
+                        color = when {
+                            isExpressive ->
+                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
+
+                            isCinema -> PreviewCinemaObsidianSurface
+
+                            else -> PlayerPillScrim
+                        },
+                        border = if (isCinema) {
+                            BorderStroke(
+                                width = 1.dp,
+                                color = PreviewCinemaObsidianBorder,
+                            )
                         } else {
-                            PlayerPillScrim
+                            null
                         },
                     ) {
                         Text(
                             text = "00:00 / 00:10",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFeatureSettings =
+                                    if (isExpressive || isCinema) "tnum" else null,
+                            ),
                             color = if (isExpressive) {
                                 MaterialTheme.colorScheme.onSecondaryContainer
                             } else {
                                 Color.White
                             },
                             modifier = Modifier.padding(
-                                horizontal = 10.dp,
-                                vertical = 3.dp,
+                                horizontal = if (isCinema) 12.dp else 10.dp,
+                                vertical = if (isCinema) 5.dp else 3.dp,
                             ),
                         )
                     }
@@ -734,30 +784,34 @@ private fun BottomPlayerPreviewBar(
                             },
                         )
                     } else {
-                        Row(
-                            modifier = Modifier.horizontalScroll(state = seekbarTopEndScrollState),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(space = rowSpacing),
-                        ) {
-                            seekbarTopEndButtons.forEachIndexed { index, button ->
-                                EditableCirclePlayerButton(
-                                    button = button,
-                                    region = PlayerLayoutRegion.SEEKBAR_TOP_END,
-                                    isSelected = selectedButton == button,
-                                    controlsStyle = controlsStyle,
-                                    previewShape = previewExpressiveShape(
-                                        controlsStyle = controlsStyle,
-                                        index = index,
-                                        count = seekbarTopEndButtons.size,
+                        PreviewCinemaDockWrapper(enabled = isCinema) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(
+                                    state = seekbarTopEndScrollState,
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(space = rowSpacing),
+                            ) {
+                                seekbarTopEndButtons.forEachIndexed { index, button ->
+                                    EditableCirclePlayerButton(
                                         button = button,
                                         region = PlayerLayoutRegion.SEEKBAR_TOP_END,
-                                    ),
-                                    isRowScrollable = seekbarTopEndScrollState.maxValue > 0,
-                                    coordinator = coordinator,
-                                    layout = layout,
-                                    zoneSlopPx = zoneSlopPx,
-                                    onAction = onAction,
-                                )
+                                        isSelected = selectedButton == button,
+                                        controlsStyle = controlsStyle,
+                                        previewShape = previewExpressiveShape(
+                                            controlsStyle = controlsStyle,
+                                            index = index,
+                                            count = seekbarTopEndButtons.size,
+                                            button = button,
+                                            region = PlayerLayoutRegion.SEEKBAR_TOP_END,
+                                        ),
+                                        isRowScrollable = seekbarTopEndScrollState.maxValue > 0,
+                                        coordinator = coordinator,
+                                        layout = layout,
+                                        zoneSlopPx = zoneSlopPx,
+                                        onAction = onAction,
+                                    )
+                                }
                             }
                         }
                     }
@@ -801,30 +855,32 @@ private fun BottomPlayerPreviewBar(
                     },
                 )
             } else {
-                Row(
-                    modifier = Modifier.horizontalScroll(state = scrollState),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(space = rowSpacing),
-                ) {
-                    buttons.forEachIndexed { index, button ->
-                        EditableCirclePlayerButton(
-                            button = button,
-                            region = PlayerLayoutRegion.BOTTOM,
-                            isSelected = selectedButton == button,
-                            controlsStyle = controlsStyle,
-                            previewShape = previewExpressiveShape(
-                                controlsStyle = controlsStyle,
-                                index = index,
-                                count = buttons.size,
+                PreviewCinemaDockWrapper(enabled = isCinema) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(state = scrollState),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(space = rowSpacing),
+                    ) {
+                        buttons.forEachIndexed { index, button ->
+                            EditableCirclePlayerButton(
                                 button = button,
                                 region = PlayerLayoutRegion.BOTTOM,
-                            ),
-                            isRowScrollable = scrollState.maxValue > 0,
-                            coordinator = coordinator,
-                            layout = layout,
-                            zoneSlopPx = zoneSlopPx,
-                            onAction = onAction,
-                        )
+                                isSelected = selectedButton == button,
+                                controlsStyle = controlsStyle,
+                                previewShape = previewExpressiveShape(
+                                    controlsStyle = controlsStyle,
+                                    index = index,
+                                    count = buttons.size,
+                                    button = button,
+                                    region = PlayerLayoutRegion.BOTTOM,
+                                ),
+                                isRowScrollable = scrollState.maxValue > 0,
+                                coordinator = coordinator,
+                                layout = layout,
+                                zoneSlopPx = zoneSlopPx,
+                                onAction = onAction,
+                            )
+                        }
                     }
                 }
             }
@@ -1201,6 +1257,34 @@ private fun previewExpressiveShape(
     }
 }
 
+private val PreviewCinemaObsidianSurface = Color(color = 0xFF0E1015).copy(alpha = 0.78f)
+private val PreviewCinemaObsidianBorder = Color.White.copy(alpha = 0.16f)
+
+@Composable
+private fun PreviewCinemaDockWrapper(enabled: Boolean, content: @Composable () -> Unit) {
+    if (!enabled) {
+        content()
+        return
+    }
+    Surface(
+        shape = CircleShape,
+        color = PreviewCinemaObsidianSurface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = PreviewCinemaObsidianBorder,
+        ),
+    ) {
+        Box(
+            modifier = Modifier.padding(
+                horizontal = 4.dp,
+                vertical = 1.dp,
+            ),
+        ) {
+            content()
+        }
+    }
+}
+
 @Composable
 private fun PreviewStaticCircleButton(
     controlsStyle: PlayerControlsStyle,
@@ -1208,7 +1292,9 @@ private fun PreviewStaticCircleButton(
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val isTonalStyle = controlsStyle != PlayerControlsStyle.NORMAL
+    val isTonalStyle = controlsStyle == PlayerControlsStyle.MATERIAL_YOU ||
+        controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val isCinema = controlsStyle == PlayerControlsStyle.CINEMA
     val containerColor = when (controlsStyle) {
         PlayerControlsStyle.NORMAL -> PlayerPillScrim
 
@@ -1217,9 +1303,13 @@ private fun PreviewStaticCircleButton(
 
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE ->
             MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
+
+        PlayerControlsStyle.CINEMA -> PreviewCinemaObsidianSurface
     }
     val contentColor = when (controlsStyle) {
-        PlayerControlsStyle.NORMAL -> Color.White
+        PlayerControlsStyle.NORMAL,
+        PlayerControlsStyle.CINEMA,
+        -> Color.White
 
         PlayerControlsStyle.MATERIAL_YOU ->
             IconButtonDefaults.filledTonalIconButtonColors().contentColor
@@ -1238,10 +1328,15 @@ private fun PreviewStaticCircleButton(
         shape = CircleShape,
         color = containerColor,
         contentColor = contentColor,
-        border = if (isTonalStyle) {
-            null
-        } else {
-            BorderStroke(
+        border = when {
+            isCinema -> BorderStroke(
+                width = 1.dp,
+                color = PreviewCinemaObsidianBorder,
+            )
+
+            isTonalStyle -> null
+
+            else -> BorderStroke(
                 width = 1.dp,
                 color = Color.White.copy(alpha = 0.22f),
             )
@@ -1272,10 +1367,16 @@ private fun EditableCirclePlayerButton(
         label,
     )
     val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val isCinema = controlsStyle == PlayerControlsStyle.CINEMA
     val isHeroPlayPause =
         isExpressive &&
             region == PlayerLayoutRegion.MIDDLE &&
             button == PlayerControlButton.PLAY_PAUSE
+    val isCinemaHeroPlayPause =
+        isCinema &&
+            region == PlayerLayoutRegion.MIDDLE &&
+            button == PlayerControlButton.PLAY_PAUSE
+    val inCinemaDock = isCinema && region != PlayerLayoutRegion.MIDDLE
     val buttonHeight = when {
         region == PlayerLayoutRegion.MIDDLE && button == PlayerControlButton.PLAY_PAUSE -> 60.dp
         region == PlayerLayoutRegion.MIDDLE -> 48.dp
@@ -1283,7 +1384,7 @@ private fun EditableCirclePlayerButton(
     }
     val buttonWidth = if (isHeroPlayPause) 76.dp else buttonHeight
     val iconSize = when {
-        isHeroPlayPause -> 32.dp
+        isHeroPlayPause || isCinemaHeroPlayPause -> 32.dp
         region == PlayerLayoutRegion.MIDDLE && button == PlayerControlButton.PLAY_PAUSE -> 38.dp
         region == PlayerLayoutRegion.MIDDLE -> 24.dp
         else -> 20.dp
@@ -1291,6 +1392,9 @@ private fun EditableCirclePlayerButton(
     val tonalColors = IconButtonDefaults.filledTonalIconButtonColors()
     val containerColor = when {
         isSelected -> MaterialTheme.colorScheme.primaryContainer
+        isCinemaHeroPlayPause -> Color.White
+        inCinemaDock -> Color.Transparent
+        isCinema -> PreviewCinemaObsidianSurface
         isHeroPlayPause -> MaterialTheme.colorScheme.primaryContainer
         isExpressive -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
         controlsStyle == PlayerControlsStyle.MATERIAL_YOU -> tonalColors.containerColor
@@ -1298,6 +1402,8 @@ private fun EditableCirclePlayerButton(
     }
     val contentColor = when {
         isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+        isCinemaHeroPlayPause -> Color(color = 0xFF0B0D11)
+        isCinema -> Color.White
         isHeroPlayPause -> MaterialTheme.colorScheme.onPrimaryContainer
         isExpressive -> MaterialTheme.colorScheme.onSecondaryContainer
         controlsStyle == PlayerControlsStyle.MATERIAL_YOU -> tonalColors.contentColor
@@ -1354,6 +1460,18 @@ private fun EditableCirclePlayerButton(
                 isSelected -> BorderStroke(
                     width = 2.dp,
                     color = MaterialTheme.colorScheme.primary,
+                )
+
+                isCinemaHeroPlayPause -> BorderStroke(
+                    width = 1.5.dp,
+                    color = Color.White.copy(alpha = 0.36f),
+                )
+
+                inCinemaDock -> null
+
+                isCinema -> BorderStroke(
+                    width = 1.dp,
+                    color = PreviewCinemaObsidianBorder,
                 )
 
                 isHeroPlayPause -> BorderStroke(
@@ -1427,12 +1545,18 @@ private fun RemovedPlayerButtonChip(
     var chipCoords by remember { mutableStateOf<LayoutCoordinates?>(value = null) }
     val tonalColors = IconButtonDefaults.filledTonalIconButtonColors()
     val chipTint = when (controlsStyle) {
-        PlayerControlsStyle.NORMAL -> Color.White
+        PlayerControlsStyle.NORMAL,
+        PlayerControlsStyle.CINEMA,
+        -> Color.White
+
         PlayerControlsStyle.MATERIAL_YOU -> tonalColors.contentColor
+
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> MaterialTheme.colorScheme.onSecondaryContainer
     }
     val chipContainer = when (controlsStyle) {
         PlayerControlsStyle.NORMAL -> Color.White.copy(alpha = 0.14f)
+
+        PlayerControlsStyle.CINEMA -> PreviewCinemaObsidianSurface
 
         PlayerControlsStyle.MATERIAL_YOU -> tonalColors.containerColor
 
@@ -1616,6 +1740,37 @@ private fun PreviewSeekbarTrack(controlsStyle: PlayerControlsStyle) {
             }
         }
 
+        PlayerControlsStyle.CINEMA -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(weight = 0.25f)
+                        .height(height = 3.5.dp)
+                        .clip(shape = CircleShape)
+                        .background(color = primaryColor),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(width = 3.dp)
+                        .height(height = 16.dp)
+                        .clip(shape = CircleShape)
+                        .background(color = Color.White),
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(weight = 0.75f)
+                        .height(height = 3.5.dp)
+                        .clip(shape = CircleShape)
+                        .background(color = Color.White.copy(alpha = 0.28f)),
+                )
+            }
+        }
+
         PlayerControlsStyle.NORMAL -> {
             Box(
                 modifier = Modifier
@@ -1761,11 +1916,13 @@ private fun DragGhostOverlay(
     val containerColor = when (controlsStyle) {
         PlayerControlsStyle.MATERIAL_YOU -> tonalColors.containerColor
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> MaterialTheme.colorScheme.secondaryContainer
+        PlayerControlsStyle.CINEMA -> PreviewCinemaObsidianSurface
         PlayerControlsStyle.NORMAL -> MaterialTheme.colorScheme.primaryContainer
     }
     val contentColor = when (controlsStyle) {
         PlayerControlsStyle.MATERIAL_YOU -> tonalColors.contentColor
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> MaterialTheme.colorScheme.onSecondaryContainer
+        PlayerControlsStyle.CINEMA -> Color.White
         PlayerControlsStyle.NORMAL -> MaterialTheme.colorScheme.onPrimaryContainer
     }
     val shape = if (controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE) {

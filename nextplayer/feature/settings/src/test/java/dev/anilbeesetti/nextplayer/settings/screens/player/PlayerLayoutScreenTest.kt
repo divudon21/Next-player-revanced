@@ -235,4 +235,44 @@ class PlayerLayoutScreenTest {
             PlayerControlButton.AUDIO in repository.playerPreferences.value.bottomControlButtons,
         )
     }
+
+    @Test
+    fun cinemaControlsStylePreviewRendersAndSupportsButtonSwaps() = runTest {
+        val repository = FakePreferencesRepository()
+        repository.updatePlayerPreferences {
+            it.copy(
+                useMaterialYouControls = false,
+                useMaterial3ExpressiveControls = false,
+                useCinemaControls = true,
+            )
+        }
+        val viewModel = PlayerLayoutViewModel(
+            preferencesRepository = repository,
+            output = PlayerLayoutViewModel.Output(navigateUp = {}),
+        )
+
+        composeRule.setContent {
+            NextPlayerTheme {
+                PlayerLayoutScreen(viewModel = viewModel)
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            PlayerControlsStyle.CINEMA,
+            viewModel.state.value.controlsStyle,
+        )
+
+        val audioLabel = composeRule.activity.getString(R.string.player_layout_button_audio)
+        val lockLabel = composeRule.activity.getString(R.string.player_layout_button_lock)
+
+        composeRule.onNodeWithContentDescription(audioLabel).assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription(lockLabel).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(PlayerControlButton.LOCK in repository.playerPreferences.value.topControlButtons)
+        assertTrue(
+            PlayerControlButton.AUDIO in repository.playerPreferences.value.bottomControlButtons,
+        )
+    }
 }

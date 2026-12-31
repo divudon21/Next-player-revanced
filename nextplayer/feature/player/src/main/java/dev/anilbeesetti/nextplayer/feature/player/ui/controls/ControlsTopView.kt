@@ -1,17 +1,22 @@
 package dev.anilbeesetti.nextplayer.feature.player.ui.controls
 
 import androidx.annotation.OptIn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,6 +32,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -42,6 +48,7 @@ import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.components.thenIf
 import dev.anilbeesetti.nextplayer.core.ui.extensions.copy
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
+import dev.anilbeesetti.nextplayer.feature.player.buttons.CinemaDock
 import dev.anilbeesetti.nextplayer.feature.player.buttons.ExpressiveButtonGroup
 import dev.anilbeesetti.nextplayer.feature.player.buttons.PlayerButton
 import dev.anilbeesetti.nextplayer.feature.player.buttons.rememberEffectiveControlsStyle
@@ -82,16 +89,29 @@ fun ControlsTopView(
     ) {
         buttons.filter { it != PlayerControlButton.PIP || isPipSupported }
     }
-    val isExpressive =
-        rememberEffectiveControlsStyle() == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
-    val topScrimBrush = remember {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.Black.copy(alpha = 0.48f),
-                Color.Black.copy(alpha = 0.18f),
-                Color.Transparent,
-            ),
-        )
+    val controlsStyle = rememberEffectiveControlsStyle()
+    val isExpressive = controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE
+    val isCinema = controlsStyle == PlayerControlsStyle.CINEMA
+    val topScrimBrush = remember(isCinema) {
+        if (isCinema) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.Black.copy(alpha = 0.72f),
+                    Color.Black.copy(alpha = 0.46f),
+                    Color.Black.copy(alpha = 0.22f),
+                    Color.Black.copy(alpha = 0.06f),
+                    Color.Transparent,
+                ),
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.Black.copy(alpha = 0.48f),
+                    Color.Black.copy(alpha = 0.18f),
+                    Color.Transparent,
+                ),
+            )
+        }
     }
     val actions = PlayerControlActions(
         player = player,
@@ -113,7 +133,7 @@ fun ControlsTopView(
     )
     Row(
         modifier = modifier
-            .thenIf(condition = isExpressive) {
+            .thenIf(condition = isExpressive || isCinema) {
                 drawBehind {
                     drawRect(brush = topScrimBrush)
                 }
@@ -138,19 +158,43 @@ fun ControlsTopView(
                 contentDescription = null,
             )
         }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium.copy(lineBreak = LineBreak.Heading),
-            color = Color.White,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+        Row(
             modifier = Modifier.weight(weight = 1f),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(space = 10.dp),
+        ) {
+            if (isCinema) {
+                Box(
+                    modifier = Modifier
+                        .width(width = 2.5.dp)
+                        .height(height = 18.dp)
+                        .background(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = CircleShape,
+                        ),
+                )
+            }
+            Text(
+                text = title,
+                style = if (isCinema) {
+                    MaterialTheme.typography.titleMedium.copy(
+                        lineBreak = LineBreak.Heading,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                } else {
+                    MaterialTheme.typography.titleMedium.copy(lineBreak = LineBreak.Heading)
+                },
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(weight = 1f),
+            )
+        }
 
         if (visibleButtons.isNotEmpty()) {
             val firstButton = visibleButtons.first()
-            if (isExpressive) {
-                Row(
+            when {
+                isExpressive -> Row(
                     modifier = Modifier
                         .thenIf(condition = visibleButtons.size > 5) {
                             weight(
@@ -172,8 +216,34 @@ fun ControlsTopView(
                         )
                     }
                 }
-            } else {
-                Row(
+
+                isCinema -> CinemaDock(
+                    modifier = Modifier.thenIf(condition = visibleButtons.size > 5) {
+                        weight(
+                            weight = 1f,
+                            fill = false,
+                        )
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(state = rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(space = 2.dp),
+                    ) {
+                        visibleButtons.forEachIndexed { index, button ->
+                            PlayerControlButtonItem(
+                                button = button,
+                                region = PlayerLayoutRegion.TOP,
+                                actions = actions,
+                                modifier = Modifier.thenIf(condition = index == 0) {
+                                    focusRequester(focusRequester = firstControlFocusRequester)
+                                },
+                            )
+                        }
+                    }
+                }
+
+                else -> Row(
                     modifier = Modifier.thenIf(condition = visibleButtons.size > 5) {
                         weight(
                             weight = 1f,
