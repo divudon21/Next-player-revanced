@@ -77,6 +77,7 @@ fun SubtitleView(
             IconButtonDefaults.filledTonalIconButtonColors().containerColor
 
         PlayerControlsStyle.CINEMA -> Color(color = 0xFF0E1015).copy(alpha = 0.78f)
+
         PlayerControlsStyle.NORMAL -> PlayerButtonBlackAlpha
     }
     // The time row is drawn over the controls scrim, which disappears when dragging starts.

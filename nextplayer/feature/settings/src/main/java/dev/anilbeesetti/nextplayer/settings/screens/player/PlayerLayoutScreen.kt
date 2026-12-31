@@ -723,6 +723,7 @@ private fun BottomPlayerPreviewBar(
                                 MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
 
                             isCinema -> PreviewCinemaObsidianSurface
+
                             else -> PlayerPillScrim
                         },
                         border = if (isCinema) {
@@ -1549,6 +1550,7 @@ private fun RemovedPlayerButtonChip(
         -> Color.White
 
         PlayerControlsStyle.MATERIAL_YOU -> tonalColors.contentColor
+
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> MaterialTheme.colorScheme.onSecondaryContainer
     }
     val chipContainer = when (controlsStyle) {

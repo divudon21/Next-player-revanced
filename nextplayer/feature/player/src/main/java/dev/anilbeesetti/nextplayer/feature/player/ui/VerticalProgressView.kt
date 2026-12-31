@@ -92,6 +92,7 @@ internal fun VerticalProgressView(
         -> Color.White
 
         PlayerControlsStyle.MATERIAL_YOU -> colors.onBackground
+
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> colors.onSurface
     }
     val trackColor = when (controlsStyle) {
@@ -102,6 +103,7 @@ internal fun VerticalProgressView(
     }
     val trackWidth = when (controlsStyle) {
         PlayerControlsStyle.NORMAL -> 4.dp
+
         PlayerControlsStyle.CINEMA -> 6.dp
 
         PlayerControlsStyle.MATERIAL_YOU,
@@ -114,10 +116,12 @@ internal fun VerticalProgressView(
         -> CircleShape
 
         PlayerControlsStyle.MATERIAL_YOU -> MaterialTheme.shapes.medium
+
         PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> MaterialTheme.shapes.large
     }
     val fillColor = when {
         isBoostActive -> boostColor
+
         controlsStyle == PlayerControlsStyle.MATERIAL_YOU ||
             controlsStyle == PlayerControlsStyle.MATERIAL_3_EXPRESSIVE -> colors.primary
 
