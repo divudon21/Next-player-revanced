@@ -127,6 +127,7 @@ class MediaPlayerControlsTapTest {
             val playPauseCd = composeRule.activity.getString(R.string.play_pause)
             val speedCd = composeRule.activity.getString(R.string.select_playback_speed)
             val audioCd = composeRule.activity.getString(R.string.select_audio_track)
+            val infoCd = composeRule.activity.getString(R.string.info)
 
             for (currentStyle in PlayerControlsStyle.entries) {
                 composeRule.runOnIdle {
@@ -149,6 +150,10 @@ class MediaPlayerControlsTapTest {
                     .assertIsDisplayed()
                     .fetchSemanticsNode()
                     .boundsInRoot
+                val infoBounds = composeRule.onNodeWithContentDescription(infoCd)
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                    .boundsInRoot
 
                 val tapPoints = listOf(
                     Offset(
@@ -160,12 +165,28 @@ class MediaPlayerControlsTapTest {
                         y = playPauseBounds.center.y,
                     ),
                     Offset(
-                        x = rootBounds.width * 0.88f,
+                        x = rootBounds.width * 0.50f,
                         y = speedBounds.center.y,
+                    ),
+                    Offset(
+                        x = rootBounds.width * 0.88f,
+                        y = infoBounds.center.y,
                     ),
                     Offset(
                         x = rootBounds.width * 0.15f,
                         y = rootBounds.height * 0.28f,
+                    ),
+                    Offset(
+                        x = rootBounds.width * 0.85f,
+                        y = rootBounds.height * 0.28f,
+                    ),
+                    Offset(
+                        x = rootBounds.width * 0.15f,
+                        y = rootBounds.height * 0.60f,
+                    ),
+                    Offset(
+                        x = rootBounds.width * 0.85f,
+                        y = rootBounds.height * 0.60f,
                     ),
                     Offset(
                         x = rootBounds.width * 0.35f,
@@ -202,7 +223,7 @@ class MediaPlayerControlsTapTest {
                 composeRule.waitForIdle()
                 val bottomLeftEmpty = Offset(
                     x = rootBounds.width * 0.12f,
-                    y = speedBounds.center.y,
+                    y = infoBounds.center.y,
                 )
                 composeRule.onRoot().performTouchInput { click(position = bottomLeftEmpty) }
                 composeRule.mainClock.advanceTimeBy(milliseconds = 500L)
