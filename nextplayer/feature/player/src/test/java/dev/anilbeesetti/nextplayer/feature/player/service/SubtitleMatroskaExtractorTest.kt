@@ -167,27 +167,32 @@ class SubtitleMatroskaExtractorTest {
             },
         )
 
-        val input = DefaultExtractorInput(
-            DataReader { buffer, offset, readLength ->
-                val remaining = mkvBytes.size - currentOffset
-                if (remaining <= 0) return@DataReader C.RESULT_END_OF_INPUT
-                val toRead = minOf(
-                    readLength,
-                    remaining,
-                )
-                System.arraycopy(
-                    mkvBytes,
-                    currentOffset,
-                    buffer,
-                    offset,
-                    toRead,
-                )
-                currentOffset += toRead
-                toRead
-            },
-            0L,
-            mkvBytes.size.toLong(),
-        )
+        var readPosition = 0
+        fun newInput(startPos: Int): DefaultExtractorInput {
+            readPosition = startPos
+            return DefaultExtractorInput(
+                DataReader { buffer, offset, readLength ->
+                    val remaining = mkvBytes.size - readPosition
+                    if (remaining <= 0) return@DataReader C.RESULT_END_OF_INPUT
+                    val toRead = minOf(
+                        readLength,
+                        remaining,
+                    )
+                    System.arraycopy(
+                        mkvBytes,
+                        readPosition,
+                        buffer,
+                        offset,
+                        toRead,
+                    )
+                    readPosition += toRead
+                    toRead
+                },
+                startPos.toLong(),
+                mkvBytes.size.toLong(),
+            )
+        }
+        var input = newInput(startPos = 0)
         val positionHolder = PositionHolder()
         var iterations = 0
         try {
@@ -196,6 +201,10 @@ class SubtitleMatroskaExtractorTest {
                     input,
                     positionHolder,
                 )
+                if (res == Extractor.RESULT_SEEK) {
+                    input = newInput(startPos = positionHolder.position.toInt())
+                    continue
+                }
                 if (res != Extractor.RESULT_CONTINUE) break
             }
         } finally {
@@ -204,10 +213,7 @@ class SubtitleMatroskaExtractorTest {
         return emitted
     }
 
-    private var currentOffset = 0
-
     private fun buildMinimalMatroskaWithSubtitleFlags(): ByteArray {
-        currentOffset = 0
         val ebmlHeader = ebmlElement(
             id = 0x1A45DFA3,
             payload = concat(
