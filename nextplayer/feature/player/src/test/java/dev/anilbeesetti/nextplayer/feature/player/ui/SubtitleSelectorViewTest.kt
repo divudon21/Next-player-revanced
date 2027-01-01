@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -23,6 +24,7 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
@@ -33,6 +35,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@UnstableApi
 @RunWith(RobolectricTestRunner::class)
 @Config(
     sdk = [36],
@@ -44,9 +47,8 @@ class SubtitleSelectorViewTest {
 
     @Test
     fun displaysSubtitleTrackNamesWithFormatAndAccessibilityBadges() {
-        val externalConfig = MediaItem.SubtitleConfiguration.Builder(
-            Uri.parse("content://subs/Movie.en.srt"),
-        )
+        val subtitleUri = Uri.parse("content://subs/Movie.en.srt")
+        val externalConfig = MediaItem.SubtitleConfiguration.Builder(subtitleUri)
             .setId("content://subs/Movie.en.srt")
             .setMimeType(MimeTypes.APPLICATION_SUBRIP)
             .setLanguage("en")
@@ -160,9 +162,7 @@ class SubtitleSelectorViewTest {
         }
     }
 
-    private fun androidx.compose.ui.test.SemanticsNodeInteractionCollection.assertEqualsCount(
-        expected: Int,
-    ) {
+    private fun SemanticsNodeInteractionCollection.assertEqualsCount(expected: Int) {
         assertEquals(
             expected,
             fetchSemanticsNodes().size,

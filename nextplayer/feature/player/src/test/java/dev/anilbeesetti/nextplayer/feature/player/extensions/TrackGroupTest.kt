@@ -6,6 +6,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.TrackGroup
+import androidx.media3.common.util.UnstableApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,6 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@UnstableApi
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class TrackGroupTest {
@@ -171,9 +173,8 @@ class TrackGroupTest {
             .setLabel("Movie.2025.hi.srt")
             .setId("1:content://subs/Movie.2025.hi.srt")
             .build()
-        val externalConfig = MediaItem.SubtitleConfiguration.Builder(
-            Uri.parse("content://subs/Movie.2025.hi.srt"),
-        )
+        val subtitleUri = Uri.parse("content://subs/Movie.2025.hi.srt")
+        val externalConfig = MediaItem.SubtitleConfiguration.Builder(subtitleUri)
             .setId("content://subs/Movie.2025.hi.srt")
             .setMimeType(MimeTypes.APPLICATION_SUBRIP)
             .setLanguage("hi")

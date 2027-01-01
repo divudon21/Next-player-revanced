@@ -17,10 +17,7 @@ enum class SubtitleBadgeKind {
     STATUS,
 }
 
-data class SubtitleTrackBadge(
-    val label: String,
-    val kind: SubtitleBadgeKind,
-)
+data class SubtitleTrackBadge(val label: String, val kind: SubtitleBadgeKind)
 
 data class SubtitleTrackDisplayInfo(
     val title: String,
@@ -308,39 +305,20 @@ private fun Format.resolveSubtitleFormatBadge(
 
     val byMime = when (effectiveMime) {
         MimeTypes.APPLICATION_PGS -> "PGS"
-
         MimeTypes.APPLICATION_VOBSUB -> "VobSub"
-
         MimeTypes.APPLICATION_DVBSUBS -> "DVB"
-
-        MimeTypes.TEXT_SSA -> if (isSsaSubtitle(matchedExternal = matchedExternal)) {
-            "SSA"
-        } else {
-            "ASS"
-        }
-
+        MimeTypes.TEXT_SSA -> resolveSsaOrAssBadge(matchedExternal = matchedExternal)
         MimeTypes.APPLICATION_SUBRIP -> "SRT"
-
         MimeTypes.TEXT_VTT, MimeTypes.APPLICATION_MP4VTT -> "VTT"
-
         MimeTypes.APPLICATION_TTML -> "TTML"
-
         MimeTypes.APPLICATION_TX3G -> "TX3G"
-
         MimeTypes.APPLICATION_CEA608 -> "CEA-608"
-
         MimeTypes.APPLICATION_CEA708 -> "CEA-708"
-
         MimeTypes.APPLICATION_RAWCC -> "RAWCC"
-
         MimeTypes.APPLICATION_AIT -> "AIT"
-
         "text/x-sami", "application/x-sami" -> "SMI"
-
         "text/x-subviewer" -> "SUB"
-
         "application/x-lrc", "text/x-lrc" -> "LRC"
-
         else -> null
     }
     if (byMime != null) return byMime
@@ -370,6 +348,11 @@ private fun Format.resolveSubtitleFormatBadge(
         ?.removePrefix(prefix = "x-")
         ?.uppercase(Locale.ROOT)
     return fallbackSubtype
+}
+
+@UnstableApi
+private fun Format.resolveSsaOrAssBadge(external: MediaItem.SubtitleConfiguration?): String {
+    return if (isSsaSubtitle(matchedExternal = external)) "SSA" else "ASS"
 }
 
 @UnstableApi
@@ -410,11 +393,7 @@ private fun Format.isSsaSubtitle(matchedExternal: MediaItem.SubtitleConfiguratio
     return false
 }
 
-private fun resolveFormatBadgeFromUriOrName(
-    uri: Uri?,
-    id: String?,
-    label: String?,
-): String? {
+private fun resolveFormatBadgeFromUriOrName(uri: Uri?, id: String?, label: String?): String? {
     val candidates = listOfNotNull(
         uri?.lastPathSegment,
         uri?.toString(),
@@ -535,32 +514,30 @@ private fun cleanEmbeddedSubtitleLabel(rawLabel: String?): String? {
     return result.takeIf { it.isNotEmpty() }
 }
 
-private fun hasSdhMarker(text: String?): Boolean =
-    text != null && (
-        SdhWordRegex.containsMatchIn(input = text) ||
-            HearingImpairedRegex.containsMatchIn(input = text)
-        )
+private fun hasSdhMarker(text: String?): Boolean = text != null && (
+    SdhWordRegex.containsMatchIn(input = text) ||
+        HearingImpairedRegex.containsMatchIn(input = text)
+    )
 
-private fun hasHiMarker(text: String?): Boolean =
-    text != null && HiMarkerRegex.containsMatchIn(input = text)
+private fun hasHiMarker(text: String?): Boolean = text != null &&
+    HiMarkerRegex.containsMatchIn(input = text)
 
-private fun hasCcMarker(text: String?): Boolean =
-    text != null && (
-        CcWordRegex.containsMatchIn(input = text) ||
-            ClosedCaptionRegex.containsMatchIn(input = text)
-        )
+private fun hasCcMarker(text: String?): Boolean = text != null && (
+    CcWordRegex.containsMatchIn(input = text) ||
+        ClosedCaptionRegex.containsMatchIn(input = text)
+    )
 
-private fun hasForcedMarker(text: String?): Boolean =
-    text != null && ForcedWordRegex.containsMatchIn(input = text)
+private fun hasForcedMarker(text: String?): Boolean = text != null &&
+    ForcedWordRegex.containsMatchIn(input = text)
 
-private fun hasAdMarker(text: String?): Boolean =
-    text != null && AudioDescriptionRegex.containsMatchIn(input = text)
+private fun hasAdMarker(text: String?): Boolean = text != null &&
+    AudioDescriptionRegex.containsMatchIn(input = text)
 
-private fun hasDescriptionsMarker(text: String?): Boolean =
-    text != null && TextDescriptionRegex.containsMatchIn(input = text)
+private fun hasDescriptionsMarker(text: String?): Boolean = text != null &&
+    TextDescriptionRegex.containsMatchIn(input = text)
 
-private fun hasCommentaryMarker(text: String?): Boolean =
-    text != null && CommentaryWordRegex.containsMatchIn(input = text)
+private fun hasCommentaryMarker(text: String?): Boolean = text != null &&
+    CommentaryWordRegex.containsMatchIn(input = text)
 
 private val SdhWordRegex = Regex(
     pattern = "(?i)(?:^|[\\s._\\-\\[\\(/])sdh(?:$|[\\s._\\-\\]\\)/])",

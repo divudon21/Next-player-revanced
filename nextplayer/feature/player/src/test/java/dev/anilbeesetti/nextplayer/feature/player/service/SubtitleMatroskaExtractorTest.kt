@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.DefaultExtractorInput
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.DiscardingTrackOutput
@@ -23,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@UnstableApi
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SubtitleMatroskaExtractorTest {
@@ -428,12 +430,13 @@ class SubtitleMatroskaExtractorTest {
     private fun encodeId(id: Int): ByteArray {
         val bytes = mutableListOf<Byte>()
         var started = false
-        for (shift in intArrayOf(
+        val shifts = intArrayOf(
             24,
             16,
             8,
             0,
-        )) {
+        )
+        for (shift in shifts) {
             val b = (id ushr shift) and 0xFF
             if (b != 0 || started) {
                 started = true
