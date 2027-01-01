@@ -307,7 +307,7 @@ private fun Format.resolveSubtitleFormatBadge(
         MimeTypes.APPLICATION_PGS -> "PGS"
         MimeTypes.APPLICATION_VOBSUB -> "VobSub"
         MimeTypes.APPLICATION_DVBSUBS -> "DVB"
-        MimeTypes.TEXT_SSA -> resolveSsaOrAssBadge(matchedExternal = matchedExternal)
+        MimeTypes.TEXT_SSA -> resolveSsaOrAssBadge(external = matchedExternal)
         MimeTypes.APPLICATION_SUBRIP -> "SRT"
         MimeTypes.TEXT_VTT, MimeTypes.APPLICATION_MP4VTT -> "VTT"
         MimeTypes.APPLICATION_TTML -> "TTML"
@@ -351,9 +351,8 @@ private fun Format.resolveSubtitleFormatBadge(
 }
 
 @UnstableApi
-private fun Format.resolveSsaOrAssBadge(external: MediaItem.SubtitleConfiguration?): String {
-    return if (isSsaSubtitle(matchedExternal = external)) "SSA" else "ASS"
-}
+private fun Format.resolveSsaOrAssBadge(external: MediaItem.SubtitleConfiguration?): String =
+    if (isSsaSubtitle(matchedExternal = external)) "SSA" else "ASS"
 
 @UnstableApi
 private fun Format.isSsaSubtitle(matchedExternal: MediaItem.SubtitleConfiguration?): Boolean {
