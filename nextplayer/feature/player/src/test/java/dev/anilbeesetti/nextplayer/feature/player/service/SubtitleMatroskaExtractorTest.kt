@@ -2,8 +2,10 @@ package dev.anilbeesetti.nextplayer.feature.player.service
 
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.common.DataReader
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.DefaultExtractorInput
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -114,14 +116,50 @@ class SubtitleMatroskaExtractorTest {
         ).first { it.underlyingImplementation is MatroskaExtractor }
 
         val emitted = linkedMapOf<Int, Format>()
+        val discard = DiscardingTrackOutput()
         extractor.init(
             object : ExtractorOutput {
-                override fun track(id: Int, type: Int): TrackOutput =
-                    object : DiscardingTrackOutput() {
-                        override fun format(format: Format) {
-                            emitted[id] = format
-                        }
+                override fun track(id: Int, type: Int): TrackOutput = object : TrackOutput {
+                    override fun format(format: Format) {
+                        emitted[id] = format
                     }
+
+                    override fun sampleData(
+                        input: DataReader,
+                        length: Int,
+                        allowEndOfInput: Boolean,
+                        sampleDataPart: Int,
+                    ): Int = discard.sampleData(
+                        input,
+                        length,
+                        allowEndOfInput,
+                        sampleDataPart,
+                    )
+
+                    override fun sampleData(
+                        data: ParsableByteArray,
+                        length: Int,
+                        sampleDataPart: Int,
+                    ) = discard.sampleData(
+                        data,
+                        length,
+                        sampleDataPart,
+                    )
+
+                    override fun sampleMetadata(
+                        timeUs: Long,
+                        flags: Int,
+                        size: Int,
+                        offset: Int,
+                        cryptoData: TrackOutput.CryptoData?,
+                    ) = discard.sampleMetadata(
+                        timeUs,
+                        flags,
+                        size,
+                        offset,
+                        cryptoData,
+                    )
+                }
 
                 override fun endTracks() = Unit
 
@@ -130,7 +168,7 @@ class SubtitleMatroskaExtractorTest {
         )
 
         val input = DefaultExtractorInput(
-            androidx.media3.common.DataReader { buffer, offset, readLength ->
+            DataReader { buffer, offset, readLength ->
                 val remaining = mkvBytes.size - currentOffset
                 if (remaining <= 0) return@DataReader C.RESULT_END_OF_INPUT
                 val toRead = minOf(

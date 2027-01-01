@@ -21,7 +21,6 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.TrackGroup
-import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
@@ -211,7 +210,7 @@ class SubtitleSelectorViewTest {
         ): ListenableFuture<*> {
             selectionParameters = trackSelectionParameters
             val selectedGroup = trackSelectionParameters.overrides.values
-                .firstOrNull(TrackSelectionOverride::mediaTrackGroup)
+                .firstOrNull()?.mediaTrackGroup
             currentTracks = Tracks(
                 currentTracks.groups.map { group ->
                     val isSelected = selectedGroup == group.mediaTrackGroup
