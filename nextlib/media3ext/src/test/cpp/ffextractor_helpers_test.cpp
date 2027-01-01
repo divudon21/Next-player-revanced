@@ -119,6 +119,20 @@ int main() {
         assert(t1 > t0 && t2 > t1);
     }
 
+    // 6. Stream dispositions map cleanly to Media3 C.ROLE_FLAG_* bits.
+    {
+        assert(mapDispositionToRoleFlags(0) == 0);
+        assert(mapDispositionToRoleFlags(AV_DISPOSITION_DEFAULT | AV_DISPOSITION_FORCED) == 0);
+        assert(mapDispositionToRoleFlags(AV_DISPOSITION_COMMENT) == (1 << 3));
+        assert(mapDispositionToRoleFlags(AV_DISPOSITION_DUB) == (1 << 4));
+        assert(mapDispositionToRoleFlags(AV_DISPOSITION_CAPTIONS) == (1 << 6));
+        assert(mapDispositionToRoleFlags(AV_DISPOSITION_VISUAL_IMPAIRED) == (1 << 9));
+        assert(mapDispositionToRoleFlags(AV_DISPOSITION_HEARING_IMPAIRED) == (1 << 10));
+        assert(mapDispositionToRoleFlags(AV_DISPOSITION_DESCRIPTIONS) == (1 << 12));
+        const int combined = AV_DISPOSITION_HEARING_IMPAIRED | AV_DISPOSITION_COMMENT | AV_DISPOSITION_CAPTIONS;
+        assert(mapDispositionToRoleFlags(combined) == ((1 << 10) | (1 << 3) | (1 << 6)));
+    }
+
     puts("PASS: ffextractor helper checks succeeded");
     return 0;
 }

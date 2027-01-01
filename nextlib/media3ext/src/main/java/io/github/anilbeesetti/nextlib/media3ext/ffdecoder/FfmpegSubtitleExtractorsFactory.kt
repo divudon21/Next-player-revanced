@@ -80,7 +80,8 @@ class FfmpegSubtitleExtractorsFactory @JvmOverloads constructor(
                             output
                         }
                         matroska.init(object : ExtractorOutput by target {
-                            override fun track(id: Int, type: Int): TrackOutput = matroska.wrap(target.track(id, type))
+                            override fun track(id: Int, type: Int): TrackOutput =
+                                matroska.wrap(id, target.track(id, type))
                         })
                     }
                 }
@@ -107,7 +108,7 @@ private fun readLocalSubtitleArchive(
     }
     val transcoder = SubtitleTranscodingExtractorOutput(archive.wrap(sink, selectedTrackId = trackId), parsers)
     extractor.init(object : ExtractorOutput by transcoder {
-        override fun track(id: Int, type: Int): TrackOutput = extractor.wrap(transcoder.track(id, type))
+        override fun track(id: Int, type: Int): TrackOutput = extractor.wrap(id, transcoder.track(id, type))
     })
     val source = dataSources.createDataSource()
     val seek = PositionHolder()
@@ -153,6 +154,9 @@ private class SubtitleMatroskaExtractor(parsers: SubtitleParser.Factory, flags: 
     private var attachment: ByteArray? = null
     private var totalBytes = 0
     private var webmWebvtt = false
+    private val trackRoleFlags = mutableMapOf<Int, Int>()
+    private var currentTrackNumber = -1
+    private var currentTrackRoleFlags = 0
     private var segmentStart = 0L
     private var segmentEnd = Long.MAX_VALUE
     private val ebmlScratch = ByteArray(8)
@@ -237,13 +241,25 @@ private class SubtitleMatroskaExtractor(parsers: SubtitleParser.Factory, flags: 
 
     private object ReadIndexedAttachments : RuntimeException(null, null, false, false)
 
-    fun wrap(output: TrackOutput): TrackOutput = if (webmWebvtt) WebmWebvttOutput(output) else object : ForwardingTrackOutput(output) {
-        override fun format(format: Format) {
-            if (format.sampleMimeType == MimeTypes.TEXT_SSA) {
-                outputs.removeAll { it.first === output }
-                outputs += output to format
-                output.format(withFonts(format))
-            } else output.format(format)
+    fun wrap(trackId: Int, output: TrackOutput): TrackOutput {
+        val extraRoleFlags = trackRoleFlags[trackId] ?: 0
+        val isWebmVtt = webmWebvtt
+        val baseOutput = if (isWebmVtt) WebmWebvttOutput(output) else output
+        return object : ForwardingTrackOutput(baseOutput) {
+            override fun format(format: Format) {
+                val withRoles = if (extraRoleFlags != 0) {
+                    format.buildUpon().setRoleFlags(format.roleFlags or extraRoleFlags).build()
+                } else {
+                    format
+                }
+                if (withRoles.sampleMimeType == MimeTypes.TEXT_SSA && !isWebmVtt) {
+                    outputs.removeAll { it.first === baseOutput }
+                    outputs += baseOutput to withRoles
+                    baseOutput.format(withFonts(withRoles))
+                } else {
+                    baseOutput.format(withRoles)
+                }
+            }
         }
     }
 
@@ -264,6 +280,8 @@ private class SubtitleMatroskaExtractor(parsers: SubtitleParser.Factory, flags: 
         }
         ATTACHMENTS, ATTACHED_FILE -> EbmlProcessor.ELEMENT_TYPE_MASTER
         FILE_DATA -> EbmlProcessor.ELEMENT_TYPE_BINARY
+        FLAG_HEARING_IMPAIRED, FLAG_VISUAL_IMPAIRED, FLAG_TEXT_DESCRIPTIONS, FLAG_COMMENTARY ->
+            EbmlProcessor.ELEMENT_TYPE_UNSIGNED_INT
         else -> super.getElementType(id)
     }
 
@@ -279,7 +297,12 @@ private class SubtitleMatroskaExtractor(parsers: SubtitleParser.Factory, flags: 
             seekIndexesAttachments = false
             seekOffset = -1L
         }
-        if (id == TRACK_ENTRY) webmWebvtt = false
+        if (id == TRACKS) trackRoleFlags.clear()
+        if (id == TRACK_ENTRY) {
+            webmWebvtt = false
+            currentTrackNumber = -1
+            currentTrackRoleFlags = 0
+        }
         if (id == ATTACHED_FILE) {
             attachmentPosition = contentPosition
             attachment = null
@@ -290,6 +313,9 @@ private class SubtitleMatroskaExtractor(parsers: SubtitleParser.Factory, flags: 
         if (id == CODEC_ID) {
             if (value == "S_TEXT/ASS" || value == "S_TEXT/SSA") hasAssTrack = true
             webmWebvtt = value == "D_WEBVTT/SUBTITLES" || value == "D_WEBVTT/CAPTIONS"
+            if (value == "D_WEBVTT/CAPTIONS") {
+                currentTrackRoleFlags = currentTrackRoleFlags or C.ROLE_FLAG_CAPTION
+            }
             if (webmWebvtt) {
                 // Reuse Matroska block timing; WebmWebvttOutput relocates the ID and settings.
                 super.stringElement(id, "S_TEXT/WEBVTT")
@@ -300,7 +326,22 @@ private class SubtitleMatroskaExtractor(parsers: SubtitleParser.Factory, flags: 
     }
 
     override fun integerElement(id: Int, value: Long) {
-        if (id == SEEK_POSITION) seekOffset = value
+        when (id) {
+            SEEK_POSITION -> seekOffset = value
+            TRACK_NUMBER -> currentTrackNumber = value.toInt()
+            FLAG_HEARING_IMPAIRED -> if (value == 1L) {
+                currentTrackRoleFlags = currentTrackRoleFlags or C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND
+            }
+            FLAG_VISUAL_IMPAIRED -> if (value == 1L) {
+                currentTrackRoleFlags = currentTrackRoleFlags or C.ROLE_FLAG_DESCRIBES_VIDEO
+            }
+            FLAG_TEXT_DESCRIPTIONS -> if (value == 1L) {
+                currentTrackRoleFlags = currentTrackRoleFlags or C.ROLE_FLAG_TRANSCRIBES_DIALOG
+            }
+            FLAG_COMMENTARY -> if (value == 1L) {
+                currentTrackRoleFlags = currentTrackRoleFlags or C.ROLE_FLAG_COMMENTARY
+            }
+        }
         super.integerElement(id, value)
     }
 
@@ -326,6 +367,9 @@ private class SubtitleMatroskaExtractor(parsers: SubtitleParser.Factory, flags: 
     }
 
     override fun endMasterElement(id: Int) {
+        if (id == TRACK_ENTRY && currentTrackNumber != -1 && currentTrackRoleFlags != 0) {
+            trackRoleFlags[currentTrackNumber] = currentTrackRoleFlags
+        }
         super.endMasterElement(id)
         if (id == TRACKS) readTracks = true
         if (id == SEEK && seekIndexesAttachments && seekOffset in 0 until (segmentEnd - segmentStart)) {
@@ -364,7 +408,12 @@ private class SubtitleMatroskaExtractor(parsers: SubtitleParser.Factory, flags: 
         private const val CLUSTER = 0x1F43B675
         private const val TRACKS = 0x1654AE6B
         private const val TRACK_ENTRY = 0xAE
+        private const val TRACK_NUMBER = 0xD7
         private const val CODEC_ID = 0x86
+        private const val FLAG_HEARING_IMPAIRED = 0x55AB
+        private const val FLAG_VISUAL_IMPAIRED = 0x55AC
+        private const val FLAG_TEXT_DESCRIPTIONS = 0x55AD
+        private const val FLAG_COMMENTARY = 0x55AF
         private const val ATTACHMENTS = 0x1941A469
         private const val ATTACHED_FILE = 0x61A7
         private const val FILE_DATA = 0x465C

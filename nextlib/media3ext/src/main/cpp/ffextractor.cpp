@@ -217,6 +217,26 @@ bool needsFfmpegAudioNormalization(const AVCodecParameters *p) {
         (p->sample_rate > 0 && p->sample_rate < 4000);
 }
 
+int mapDispositionToRoleFlags(int disposition) {
+    int flags = 0;
+    if (disposition & AV_DISPOSITION_COMMENT) flags |= 1 << 3;
+    if (disposition & AV_DISPOSITION_DUB) flags |= 1 << 4;
+    if (disposition & AV_DISPOSITION_CAPTIONS) flags |= 1 << 6;
+    if (disposition & AV_DISPOSITION_VISUAL_IMPAIRED) flags |= 1 << 9;
+    if (disposition & AV_DISPOSITION_HEARING_IMPAIRED) flags |= 1 << 10;
+    if (disposition & AV_DISPOSITION_DESCRIPTIONS) flags |= 1 << 12;
+    return flags;
+}
+
+jbyteArray utf8Bytes(JNIEnv *env, const char *value) {
+    if (!value || !value[0]) return nullptr;
+    const size_t len = strnlen(value, 4096);
+    jbyteArray bytes = env->NewByteArray(static_cast<jsize>(len));
+    if (!bytes) return nullptr;
+    env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(len), reinterpret_cast<const jbyte *>(value));
+    return bytes;
+}
+
 const char *resolveTrackMime(const AVCodecParameters *p, char *dynamicBuf, size_t bufSize) {
     const char *known = mime(p->codec_id);
     if (known) {
@@ -462,6 +482,8 @@ Java_io_github_anilbeesetti_nextlib_media3ext_ffdecoder_FfmpegProgressiveMediaEx
     d->startUs = d->format->start_time == AV_NOPTS_VALUE ? 0 : d->format->start_time;
     cls = env->GetObjectClass(owner);
     jmethodID font = env->GetMethodID(cls, "onFont", "([B)V");
+    jmethodID chapter = env->GetMethodID(cls, "onChapter", "([BJJ)V");
+    jmethodID trackMeta = env->GetMethodID(cls, "onTrackMeta", "(I[BI)V");
     env->DeleteLocalRef(cls);
     int fontBytes = 0;
     for (unsigned i = 0; i < d->format->nb_streams && !env->ExceptionCheck(); i++) {
@@ -474,6 +496,25 @@ Java_io_github_anilbeesetti_nextlib_media3ext_ffdecoder_FfmpegProgressiveMediaEx
         env->CallVoidMethod(owner, font, bytes);
         env->DeleteLocalRef(bytes);
         fontBytes += p->extradata_size;
+    }
+    for (unsigned i = 0; i < d->format->nb_chapters && !env->ExceptionCheck(); i++) {
+        const AVChapter *ch = d->format->chapters[i];
+        if (!ch || ch->start == AV_NOPTS_VALUE || ch->time_base.num <= 0 || ch->time_base.den <= 0) continue;
+        const int64_t startUs = av_sat_sub64(av_rescale_q(ch->start, ch->time_base, AV_TIME_BASE_Q), d->startUs);
+        const int64_t endUs = (ch->end != AV_NOPTS_VALUE && ch->end >= ch->start)
+            ? av_sat_sub64(av_rescale_q(ch->end, ch->time_base, AV_TIME_BASE_Q), d->startUs)
+            : kTimeUnset;
+        if (endUs != kTimeUnset && endUs <= 0) continue;
+        const jlong startMs = static_cast<jlong>(std::max<int64_t>(0, startUs / 1000));
+        const jlong endMs = endUs == kTimeUnset
+            ? kTimeUnset
+            : static_cast<jlong>(std::max<int64_t>(startMs, endUs / 1000));
+        AVDictionaryEntry *chTitle = av_dict_get(ch->metadata, "title", nullptr, 0);
+        jbyteArray titleBytes = chTitle ? utf8Bytes(env, chTitle->value) : nullptr;
+        if (!env->ExceptionCheck()) {
+            env->CallVoidMethod(owner, chapter, titleBytes, startMs, endMs);
+        }
+        if (titleBytes) env->DeleteLocalRef(titleBytes);
     }
     d->supported.resize(d->format->nb_streams, false);
     d->trueHdClocks.resize(d->format->nb_streams);
@@ -520,13 +561,22 @@ Java_io_github_anilbeesetti_nextlib_media3ext_ffdecoder_FfmpegProgressiveMediaEx
         }
         jstring lang = validLanguage ? env->NewStringUTF(language->value) : nullptr;
         const jint effectivePcmEncoding = std::strcmp(type, "audio/raw") == 0 ? pcmEncoding(p->codec_id) : -1;
-        env->CallVoidMethod(owner, track, static_cast<jint>(i), jmime, p->width, p->height,
-                            p->ch_layout.nb_channels, p->sample_rate, effectivePcmEncoding,
-                            ((stream->disposition & AV_DISPOSITION_DEFAULT) ? 1 : 0) |
-                            ((stream->disposition & AV_DISPOSITION_FORCED) ? 2 : 0),
-                            p->bit_rate > 0 && p->bit_rate <= INT32_MAX ? static_cast<jint>(p->bit_rate) : -1,
-                            p->block_align, static_cast<jint>(p->codec_tag), p->bits_per_coded_sample,
-                            extra, lang);
+        const jint roleFlags = mapDispositionToRoleFlags(stream->disposition);
+        AVDictionaryEntry *streamTitle = av_dict_get(stream->metadata, "title", nullptr, 0);
+        jbyteArray titleBytes = streamTitle ? utf8Bytes(env, streamTitle->value) : nullptr;
+        if ((titleBytes || roleFlags != 0) && !env->ExceptionCheck()) {
+            env->CallVoidMethod(owner, trackMeta, static_cast<jint>(i), titleBytes, roleFlags);
+        }
+        if (titleBytes) env->DeleteLocalRef(titleBytes);
+        if (!env->ExceptionCheck()) {
+            env->CallVoidMethod(owner, track, static_cast<jint>(i), jmime, p->width, p->height,
+                                p->ch_layout.nb_channels, p->sample_rate, effectivePcmEncoding,
+                                ((stream->disposition & AV_DISPOSITION_DEFAULT) ? 1 : 0) |
+                                ((stream->disposition & AV_DISPOSITION_FORCED) ? 2 : 0),
+                                p->bit_rate > 0 && p->bit_rate <= INT32_MAX ? static_cast<jint>(p->bit_rate) : -1,
+                                p->block_align, static_cast<jint>(p->codec_tag), p->bits_per_coded_sample,
+                                extra, lang);
+        }
         if (p->codec_type == AVMEDIA_TYPE_VIDEO && !env->ExceptionCheck()) {
             const AVPacketSideData *matrix = av_packet_side_data_get(p->coded_side_data,
                 p->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);

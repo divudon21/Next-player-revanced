@@ -25,7 +25,9 @@ import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.ts.AdtsReader
 import androidx.media3.extractor.ts.TsPayloadReader.TrackIdGenerator
 import androidx.media3.common.Metadata
+import androidx.media3.common.Label
 import androidx.media3.container.OpusUtil
+import androidx.media3.extractor.metadata.Chapter
 import androidx.media3.extractor.metadata.id3.BinaryFrame
 import io.github.anilbeesetti.nextlib.media3ext.renderer.EmbeddedCueArchive
 import java.util.Locale
@@ -47,6 +49,10 @@ internal class FfmpegProgressiveMediaExtractor(
     private val mimes = mutableMapOf<Int, String>()
     private val adtsReaders = mutableMapOf<Int, AdtsReader>()
     private val fonts = mutableListOf<ByteArray>()
+    private val pendingLabels = mutableMapOf<Int, String>()
+    private val pendingRoleFlags = mutableMapOf<Int, Int>()
+    private val chapters = mutableListOf<Chapter>()
+    private var chaptersAttached = false
     private var cueArchive = EmbeddedCueArchive()
     private var handle = 0L
     private var started = false
@@ -98,6 +104,7 @@ internal class FfmpegProgressiveMediaExtractor(
     override fun release() {
         if (handle != 0L) { nativeRelease(handle); handle = 0L }
         tracks.clear(); formats.clear(); fonts.clear(); mimes.clear(); nalLengths.clear()
+        pendingLabels.clear(); pendingRoleFlags.clear(); chapters.clear(); chaptersAttached = false
         adtsReaders.clear()
         cueArchive = EmbeddedCueArchive()
         started = false
@@ -142,7 +149,15 @@ internal class FfmpegProgressiveMediaExtractor(
             }
         }
         var initializationData = if (extra.isEmpty()) emptyList() else listOf(extra)
-        val format = Format.Builder().setId(index.toString()).setSampleMimeType(mime).setLanguage(language).setSelectionFlags(selectionFlags)
+        val label = pendingLabels.remove(index)
+        val roleFlags = pendingRoleFlags.remove(index) ?: 0
+        val format = Format.Builder()
+            .setId(index.toString())
+            .setSampleMimeType(mime)
+            .setLabel(label)
+            .setLanguage(language)
+            .setSelectionFlags(selectionFlags)
+            .setRoleFlags(roleFlags)
         if (mime == MimeTypes.VIDEO_H264 || mime == MimeTypes.VIDEO_H265) {
             if (extra.firstOrNull() == 1.toByte()) {
                 if (mime == MimeTypes.VIDEO_H264) {
@@ -171,6 +186,10 @@ internal class FfmpegProgressiveMediaExtractor(
             fonts.forEach { add(BinaryFrame(MATROSKA_FONT_ID, it)) }
             if (codecTag != 0 || bitsPerCodedSample > 0 || blockAlign > 0) {
                 add(FfmpegCodecMetadata.encode(codecTag, bitsPerCodedSample, blockAlign))
+            }
+            if (!chaptersAttached && chapters.isNotEmpty()) {
+                addAll(chapters)
+                chaptersAttached = true
             }
         }
         if (metadataEntries.isNotEmpty()) {
@@ -211,20 +230,49 @@ internal class FfmpegProgressiveMediaExtractor(
 
     private fun addAdtsTrack(index: Int, selectionFlags: Int, bitRate: Int, language: String?) {
         // FFmpeg's ADTS packets carry the decoder configuration in their headers.
+        val label = pendingLabels.remove(index)
+        val roleFlags = pendingRoleFlags.remove(index) ?: 0
         val track = output.track(index, C.TRACK_TYPE_AUDIO)
         val adtsOutput = object : ExtractorOutput by output {
             override fun track(id: Int, type: Int): TrackOutput = object : TrackOutput by track {
                 override fun format(format: Format) {
-                    track.format(format.buildUpon()
+                    val builder = format.buildUpon()
                         .setSelectionFlags(selectionFlags)
+                        .setRoleFlags(roleFlags)
                         .setAverageBitrate(bitRate)
-                        .build())
+                    if (label != null) builder.setLabel(label)
+                    if (!chaptersAttached && chapters.isNotEmpty()) {
+                        chaptersAttached = true
+                        val existing = format.metadata
+                        val merged = existing?.copyWithAppendedEntries(*chapters.toTypedArray())
+                            ?: Metadata(chapters)
+                        builder.setMetadata(merged)
+                    }
+                    track.format(builder.build())
                 }
             }
         }
         adtsReaders[index] = AdtsReader(false, language, 0, MimeTypes.AUDIO_AAC).apply {
             createTracks(adtsOutput, TrackIdGenerator(index, 1))
         }
+    }
+
+    private fun onChapter(titleBytes: ByteArray?, startMs: Long, endMs: Long) {
+        if (startMs < 0) return
+        val title = titleBytes?.toString(Charsets.UTF_8)?.trim()?.takeIf { it.isNotEmpty() }
+        val builder = Chapter.Builder()
+            .setStartTimeMs(startMs)
+            .setEndTimeMs(endMs)
+        if (title != null) {
+            builder.setTitle(Label(null, title))
+        }
+        chapters += builder.build()
+    }
+
+    private fun onTrackMeta(index: Int, titleBytes: ByteArray?, roleFlags: Int) {
+        val title = titleBytes?.toString(Charsets.UTF_8)?.trim()?.takeIf { it.isNotEmpty() }
+        if (title != null) pendingLabels[index] = title
+        if (roleFlags != 0) pendingRoleFlags[index] = roleFlags
     }
 
     private fun onVideoFormat(

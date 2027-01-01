@@ -18,6 +18,7 @@ import androidx.media3.extractor.metadata.Chapter
 import androidx.media3.ui.compose.state.PlayerStateObserver
 import androidx.media3.ui.compose.state.ProgressStateWithTickInterval
 import androidx.media3.ui.compose.state.observeState
+import dev.anilbeesetti.nextplayer.feature.player.ui.displayTitleOrNull
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -113,7 +114,12 @@ private fun Tracks.chapters(durationMs: Long, periodOffsetMs: Long = 0): List<Ch
                 .setTitle(chapter.title)
                 .build()
         }
-    }.sortedBy { it.startTimeMs }.distinctBy { it.startTimeMs }
+    }.groupBy { it.startTimeMs }
+        .toSortedMap()
+        .values
+        .map { candidates ->
+            candidates.firstOrNull { it.displayTitleOrNull() != null } ?: candidates.first()
+        }
 }
 
 @OptIn(UnstableApi::class)

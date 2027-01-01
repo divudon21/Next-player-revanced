@@ -72,8 +72,35 @@ fun BoxScope.ChaptersView(
 }
 
 @Composable
-internal fun Chapter.titleOrDefault(index: Int): String =
-    title?.value?.takeIf { it.isNotBlank() } ?: stringResource(
-        R.string.chapter_number,
-        index + 1,
-    )
+internal fun Chapter.titleOrDefault(index: Int): String = displayTitleOrNull() ?: stringResource(
+    R.string.chapter_number,
+    index + 1,
+)
+
+internal fun Chapter.displayTitleOrNull(): String? {
+    val raw = title?.value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val unwrapped = if (
+        (raw.startsWith(prefix = "[") && raw.endsWith(suffix = "]")) ||
+        (raw.startsWith(prefix = "(") && raw.endsWith(suffix = ")"))
+    ) {
+        raw.substring(
+            startIndex = 1,
+            endIndex = raw.length - 1,
+        ).trim()
+    } else {
+        raw
+    }
+    if (unwrapped.isEmpty()) return null
+    if (HmsTimestampRegex.matches(input = unwrapped)) return null
+    if (MsFractionTimestampRegex.matches(input = unwrapped)) return null
+    if (startTimeMs >= 0 && unwrapped == startTimeMs.milliseconds.formatted()) return null
+    return raw
+}
+
+private val HmsTimestampRegex = Regex(
+    pattern = "^\\d{1,3}:[0-5]\\d:[0-5]\\d(?:[.,:]\\d{1,9})?$",
+)
+
+private val MsFractionTimestampRegex = Regex(
+    pattern = "^\\d{1,3}:[0-5]\\d[.,]\\d{1,9}$",
+)
