@@ -238,7 +238,8 @@ class PlaybackMediaInfoTest {
                 Tracks.Group(
                     TrackGroup(
                         Format.Builder()
-                            .setSampleMimeType(MimeTypes.APPLICATION_SUBRIP)
+                            .setSampleMimeType(MimeTypes.APPLICATION_MEDIA3_CUES)
+                            .setCodecs(MimeTypes.APPLICATION_SUBRIP)
                             .setLanguage("en")
                             .setLabel("English")
                             .build(),

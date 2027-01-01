@@ -39,6 +39,8 @@
     private long seekInput(long);
     private void onSample(int, long, long, int, byte[], byte[]);
     private void onTrack(int, java.lang.String, int, int, int, int, int, int, int, int, int, int, byte[], java.lang.String);
+    private void onTrackMeta(int, byte[], int);
+    private void onChapter(byte[], long, long);
     private void onVideoFormat(int, int, float, int, int, int, int, int, byte[]);
     private void onTracksEnded(long, boolean);
     private void onFont(byte[]);

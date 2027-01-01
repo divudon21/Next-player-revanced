@@ -25,7 +25,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import dev.anilbeesetti.nextplayer.core.ui.R
-import dev.anilbeesetti.nextplayer.feature.player.extensions.getName
+import dev.anilbeesetti.nextplayer.feature.player.extensions.getSubtitleDisplayInfo
 import dev.anilbeesetti.nextplayer.feature.player.state.SubtitleOptionsEvent
 import dev.anilbeesetti.nextplayer.feature.player.state.rememberSubtitleOptionsState
 import dev.anilbeesetti.nextplayer.feature.player.state.rememberTracksState
@@ -62,13 +62,17 @@ fun BoxScope.SubtitleSelectorView(
                 .padding(horizontal = 24.dp)
                 .selectableGroup(),
         ) {
+            val externalSubtitles =
+                player.currentMediaItem?.localConfiguration?.subtitleConfigurations.orEmpty()
             subtitleTracksState.tracks.forEachIndexed { index, track ->
+                val displayInfo = track.mediaTrackGroup.getSubtitleDisplayInfo(
+                    index = index,
+                    externalSubtitleConfigurations = externalSubtitles,
+                )
                 RadioButtonRow(
                     selected = track.isSelected,
-                    text = track.mediaTrackGroup.getName(
-                        C.TRACK_TYPE_TEXT,
-                        index = index,
-                    ),
+                    text = displayInfo.title,
+                    badges = displayInfo.badges,
                     onClick = {
                         subtitleTracksState.switchTrack(index = index)
                         onDismiss()

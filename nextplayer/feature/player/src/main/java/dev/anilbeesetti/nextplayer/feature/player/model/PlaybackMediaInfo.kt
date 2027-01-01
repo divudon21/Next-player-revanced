@@ -275,15 +275,21 @@ object PlaybackMediaInfoBuilder {
 
         return textGroups.mapIndexed { index, group ->
             val format = group.mediaTrackGroup.getFormat(0)
-            val isExternal = format.id?.startsWith("external:") == true
+            val isExternal = format.id?.startsWith(prefix = "external:") == true ||
+                format.id?.contains(other = "://") == true
             val probed = if (!isExternal) probedSubtitles.getOrNull(index) else null
+            val subtitleMime = if (format.sampleMimeType == MimeTypes.APPLICATION_MEDIA3_CUES) {
+                format.codecs?.takeIf { it.isNotBlank() } ?: format.sampleMimeType
+            } else {
+                format.sampleMimeType
+            }
             PlaybackSubtitleInfo(
                 index = index,
                 isSelected = group.isSelected,
                 title = probed?.title?.takeIf { it.isNotBlank() }
                     ?: format.label?.takeIf { it.isNotBlank() },
                 codec = probed?.codecName?.takeIf { it.isNotBlank() }
-                    ?: formatMimeType(format.sampleMimeType),
+                    ?: formatMimeType(subtitleMime),
                 language = formatLanguageCode(probed?.language ?: format.language),
             )
         }
@@ -375,9 +381,12 @@ object PlaybackMediaInfoBuilder {
             MimeTypes.AUDIO_MPEG -> "MP3"
             MimeTypes.AUDIO_RAW -> "PCM"
             MimeTypes.TEXT_SSA -> "ASS / SSA"
-            MimeTypes.TEXT_VTT -> "WebVTT"
+            MimeTypes.TEXT_VTT, MimeTypes.APPLICATION_MP4VTT -> "WebVTT"
             MimeTypes.APPLICATION_SUBRIP -> "SRT"
             MimeTypes.APPLICATION_TTML -> "TTML"
+            MimeTypes.APPLICATION_TX3G -> "TX3G"
+            MimeTypes.APPLICATION_CEA608 -> "CEA-608"
+            MimeTypes.APPLICATION_CEA708 -> "CEA-708"
             MimeTypes.APPLICATION_PGS -> "PGS"
             MimeTypes.APPLICATION_VOBSUB -> "VobSub"
             MimeTypes.APPLICATION_DVBSUBS -> "DVB"

@@ -27,11 +27,21 @@ struct AVStream {
     int64_t duration = AV_NOPTS_VALUE;
 };
 
+struct AVChapter {
+    int64_t id = 0;
+    AVRational time_base{};
+    int64_t start = AV_NOPTS_VALUE;
+    int64_t end = AV_NOPTS_VALUE;
+    AVDictionary *metadata = nullptr;
+};
+
 struct AVFormatContext {
     const AVInputFormat *iformat = nullptr;
     AVIOContext *pb = nullptr;
     unsigned int nb_streams = 0;
     AVStream **streams = nullptr;
+    unsigned int nb_chapters = 0;
+    AVChapter **chapters = nullptr;
     int64_t start_time = AV_NOPTS_VALUE;
     int64_t duration = AV_NOPTS_VALUE;
     int flags = 0;
