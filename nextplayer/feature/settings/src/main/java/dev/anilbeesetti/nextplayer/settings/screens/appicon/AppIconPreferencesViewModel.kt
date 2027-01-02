@@ -56,7 +56,6 @@ class AppIconPreferencesViewModel(
     override fun onAction(action: AppIconPreferencesUiEvent) {
         when (action) {
             is AppIconPreferencesUiEvent.NavigateUp -> output.navigateUp()
-
             is AppIconPreferencesUiEvent.SelectAppIcon -> selectAppIcon(action.style)
         }
     }

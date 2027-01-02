@@ -12,9 +12,7 @@ import dev.anilbeesetti.nextplayer.R
 import dev.anilbeesetti.nextplayer.core.data.icon.AppIconManager
 import dev.anilbeesetti.nextplayer.core.model.AppIconStyle
 
-class AndroidAppIconManager(
-    private val context: Context,
-) : AppIconManager {
+class AndroidAppIconManager(private val context: Context) : AppIconManager {
 
     override fun availableIcons(): List<AppIconStyle> = AppIconStyle.entries
 
@@ -25,18 +23,17 @@ class AndroidAppIconManager(
         val pm = context.packageManager
         for (style in entries) {
             val component = aliasComponentName(style = style)
-            if (!componentExists(
-                    pm = pm,
-                    component = component,
-                )
-            ) {
-                continue
-            }
+            val exists = componentExists(
+                pm = pm,
+                component = component,
+            )
+            if (!exists) continue
             val state = pm.getComponentEnabledSetting(component)
-            if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
-                (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT &&
-                    style == AppIconStyle.DEFAULT)
-            ) {
+            val isEnabled = state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            val isDefaultFallback =
+                state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT &&
+                    style == AppIconStyle.DEFAULT
+            if (isEnabled || isDefaultFallback) {
                 return style
             }
         }
@@ -50,13 +47,11 @@ class AndroidAppIconManager(
 
         val pm = context.packageManager
         val targetComponent = aliasComponentName(style = style)
-        if (!componentExists(
-                pm = pm,
-                component = targetComponent,
-            )
-        ) {
-            return false
-        }
+        val hasTarget = componentExists(
+            pm = pm,
+            component = targetComponent,
+        )
+        if (!hasTarget) return false
 
         // Enable target alias first, then reset non-target aliases so one entry always exists.
         pm.setComponentEnabledSetting(
@@ -66,11 +61,11 @@ class AndroidAppIconManager(
         )
         entries.filter { it != style }.forEach { other ->
             val otherComponent = aliasComponentName(style = other)
-            if (componentExists(
-                    pm = pm,
-                    component = otherComponent,
-                )
-            ) {
+            val hasOther = componentExists(
+                pm = pm,
+                component = otherComponent,
+            )
+            if (hasOther) {
                 val resetState = if (other == AppIconStyle.DEFAULT) {
                     PackageManager.COMPONENT_ENABLED_STATE_DISABLED
                 } else {
@@ -107,10 +102,7 @@ class AndroidAppIconManager(
         )
     }
 
-    private fun componentExists(
-        pm: PackageManager,
-        component: ComponentName,
-    ): Boolean = try {
+    private fun componentExists(pm: PackageManager, component: ComponentName): Boolean = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             pm.getActivityInfo(
                 component,
