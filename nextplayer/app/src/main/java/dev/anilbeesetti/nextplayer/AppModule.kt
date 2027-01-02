@@ -8,6 +8,7 @@ import coil3.request.CachePolicy
 import coil3.request.crossfade
 import dev.anilbeesetti.nextplayer.core.common.di.DispatchersModule
 import dev.anilbeesetti.nextplayer.core.data.DataModule
+import dev.anilbeesetti.nextplayer.core.data.icon.AppIconManager
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
 import dev.anilbeesetti.nextplayer.core.data.update.AppUpdateNotifier
 import dev.anilbeesetti.nextplayer.core.data.update.AppUpdateRepository
@@ -17,6 +18,7 @@ import dev.anilbeesetti.nextplayer.feature.network.NetworkModule
 import dev.anilbeesetti.nextplayer.feature.player.PlayerModule
 import dev.anilbeesetti.nextplayer.feature.playlist.PlaylistModule
 import dev.anilbeesetti.nextplayer.feature.videopicker.VideoPickerModule
+import dev.anilbeesetti.nextplayer.icon.AndroidAppIconManager
 import dev.anilbeesetti.nextplayer.settings.SettingsModule
 import dev.anilbeesetti.nextplayer.update.AndroidAppUpdateNotifier
 import okio.FileSystem
@@ -42,6 +44,10 @@ class AppModule {
     @Single
     fun provideAppUpdateNotifier(context: Context): AppUpdateNotifier =
         AndroidAppUpdateNotifier(context = context)
+
+    @Single
+    fun provideAppIconManager(context: Context): AppIconManager =
+        AndroidAppIconManager(context = context)
 
     @KoinViewModel
     fun provideMainViewModel(

@@ -5,6 +5,7 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import dev.anilbeesetti.nextplayer.settings.Setting
 import dev.anilbeesetti.nextplayer.settings.navigation.aboutPreferencesEntry
+import dev.anilbeesetti.nextplayer.settings.navigation.appIconPreferencesEntry
 import dev.anilbeesetti.nextplayer.settings.navigation.appearancePreferencesEntry
 import dev.anilbeesetti.nextplayer.settings.navigation.audioPreferencesEntry
 import dev.anilbeesetti.nextplayer.settings.navigation.folderPreferencesEntry
@@ -13,6 +14,7 @@ import dev.anilbeesetti.nextplayer.settings.navigation.gesturePreferencesEntry
 import dev.anilbeesetti.nextplayer.settings.navigation.librariesEntry
 import dev.anilbeesetti.nextplayer.settings.navigation.mediaLibraryPreferencesEntry
 import dev.anilbeesetti.nextplayer.settings.navigation.navigateToAboutPreferences
+import dev.anilbeesetti.nextplayer.settings.navigation.navigateToAppIconPreferences
 import dev.anilbeesetti.nextplayer.settings.navigation.navigateToAppearancePreferences
 import dev.anilbeesetti.nextplayer.settings.navigation.navigateToAudioPreferences
 import dev.anilbeesetti.nextplayer.settings.navigation.navigateToFolderPreferencesScreen
@@ -44,6 +46,7 @@ fun EntryProviderScope<NavKey>.settingsNavGraph(backStack: NavBackStack<NavKey>)
                 Setting.AUDIO -> backStack.navigateToAudioPreferences()
                 Setting.SUBTITLE -> backStack.navigateToSubtitlePreferences()
                 Setting.GENERAL -> backStack.navigateToGeneralPreferences()
+                Setting.APP_ICON -> backStack.navigateToAppIconPreferences()
                 Setting.UPDATES -> backStack.navigateToUpdatesPreferences()
                 Setting.ABOUT -> backStack.navigateToAboutPreferences()
             }
@@ -80,6 +83,9 @@ fun EntryProviderScope<NavKey>.settingsNavGraph(backStack: NavBackStack<NavKey>)
         onNavigateUp = { backStack.removeLastIfNotRoot() },
     )
     generalPreferencesEntry(
+        onNavigateUp = { backStack.removeLastIfNotRoot() },
+    )
+    appIconPreferencesEntry(
         onNavigateUp = { backStack.removeLastIfNotRoot() },
     )
     updatesPreferencesEntry(

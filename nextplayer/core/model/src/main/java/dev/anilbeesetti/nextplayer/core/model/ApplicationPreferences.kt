@@ -43,6 +43,7 @@ data class ApplicationPreferences(
     val updateNotificationsEnabled: Boolean = true,
     val includeBetaUpdates: Boolean = false,
     val showUpdatePopup: Boolean = true,
+    val appIcon: AppIconStyle = AppIconStyle.DEFAULT,
 ) {
 
     companion object {

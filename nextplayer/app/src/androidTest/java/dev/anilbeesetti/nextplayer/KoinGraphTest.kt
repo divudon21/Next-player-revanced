@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.anilbeesetti.nextplayer.core.common.di.DiQualifiers
+import dev.anilbeesetti.nextplayer.core.data.icon.AppIconManager
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
 import dev.anilbeesetti.nextplayer.core.media.network.datasource.NextDataSourceFactory
 import dev.anilbeesetti.nextplayer.core.media.services.MediaOperationsService
@@ -30,6 +31,7 @@ import dev.anilbeesetti.nextplayer.feature.videopicker.screens.vault.VaultViewMo
 import dev.anilbeesetti.nextplayer.settings.screens.about.AboutPreferencesViewModel
 import dev.anilbeesetti.nextplayer.settings.screens.about.LibrariesViewModel
 import dev.anilbeesetti.nextplayer.settings.screens.appearance.AppearancePreferencesViewModel
+import dev.anilbeesetti.nextplayer.settings.screens.appicon.AppIconPreferencesViewModel
 import dev.anilbeesetti.nextplayer.settings.screens.audio.AudioPreferencesViewModel
 import dev.anilbeesetti.nextplayer.settings.screens.general.GeneralPreferencesViewModel
 import dev.anilbeesetti.nextplayer.settings.screens.gesture.GesturePreferencesViewModel
@@ -64,6 +66,10 @@ class KoinGraphTest {
             assertSame(
                 koin.get<PreferencesRepository>(),
                 koin.get<PreferencesRepository>(),
+            )
+            assertSame(
+                koin.get<AppIconManager>(),
+                koin.get<AppIconManager>(),
             )
             assertSame(
                 koin.get<MediaOperationsService>(),
@@ -255,6 +261,10 @@ class KoinGraphTest {
                 viewModel<UpdatesPreferencesViewModel>(
                     store = store,
                     UpdatesPreferencesViewModel.Output(navigateUp = {}),
+                )
+                viewModel<AppIconPreferencesViewModel>(
+                    store = store,
+                    AppIconPreferencesViewModel.Output(navigateUp = {}),
                 )
 
                 val output = MediaPickerViewModel.Output(
