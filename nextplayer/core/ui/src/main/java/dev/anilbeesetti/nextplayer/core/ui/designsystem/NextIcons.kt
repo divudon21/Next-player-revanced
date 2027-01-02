@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Announcement
 import androidx.compose.material.icons.rounded.AppSettingsAlt
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Audiotrack
@@ -128,6 +129,7 @@ import androidx.compose.material.icons.rounded.WaterDrop
 
 object NextIcons {
     val Add = Icons.Rounded.Add
+    val AppIcon = Icons.Rounded.Apps
     val Appearance = Icons.Rounded.Palette
     val ArrowBack = Icons.AutoMirrored.Rounded.ArrowBack
     val ArrowForward = Icons.AutoMirrored.Rounded.ArrowForward

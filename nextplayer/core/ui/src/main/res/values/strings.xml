@@ -600,6 +600,14 @@
     <string name="theme_dark">Dark</string>
     <string name="updates">Updates</string>
     <string name="updates_desc">Check for updates and release settings</string>
+    <string name="app_icon">App icon</string>
+    <string name="app_icon_desc">View and choose launcher icon</string>
+    <string name="app_icon_available">Available icons</string>
+    <string name="app_icon_preview">Preview</string>
+    <string name="app_icon_default">Default</string>
+    <string name="app_icon_default_desc">Classic dark slate and mint play icon</string>
+    <string name="app_icon_active">Active</string>
+    <string name="app_icon_selected_desc">Current launcher icon</string>
     <string name="check_for_updates">Check for updates</string>
     <string name="check_for_updates_desc">Find the latest available version</string>
     <string name="checking_for_updates">Checking for updates…</string>

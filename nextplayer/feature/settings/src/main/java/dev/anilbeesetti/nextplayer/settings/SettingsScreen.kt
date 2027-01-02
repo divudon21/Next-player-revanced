@@ -112,6 +112,7 @@ enum class Setting {
     AUDIO,
     SUBTITLE,
     GENERAL,
+    APP_ICON,
     UPDATES,
     ABOUT,
 }
@@ -163,6 +164,12 @@ private enum class SettingRow(
         descriptionResId = R.string.general_description,
         icon = NextIcons.ExtraSettings,
         setting = Setting.GENERAL,
+    ),
+    APP_ICON(
+        titleResId = R.string.app_icon,
+        descriptionResId = R.string.app_icon_desc,
+        icon = NextIcons.AppIcon,
+        setting = Setting.APP_ICON,
     ),
     UPDATES(
         titleResId = R.string.updates,
